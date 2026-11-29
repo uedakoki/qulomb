@@ -4,7 +4,6 @@ import copy
 import inspect
 import math
 import os
-from importlib.metadata import version
 
 import numpy as np
 import pytest
@@ -47,12 +46,6 @@ from quri_parts.circuit.noise.noise_model import NoiseModel
 from quri_parts.core.state import GeneralCircuitQuantumState, QuantumStateVector
 
 from examples.quri_stochastic_sampler import main as stochastic_sampler_example
-
-_QURI_0270_MEASUREMENT_SELECTOR_XFAIL = pytest.mark.xfail(
-    condition=version("quri-parts-circuit") == "0.27.0",
-    reason="quri-parts-circuit 0.27.0 drops non-empty MeasurementNoise.qubit_indices",
-    strict=True,
-)
 
 
 def _require_cuda_stochastic_runtime() -> None:
@@ -296,23 +289,37 @@ def test_stochastic_sampler_preserves_direct_then_interval_noise_order() -> None
     assert counts.get(1, 0) / shots == pytest.approx(0.5, abs=0.03)
 
 
-@pytest.mark.parametrize("device", ["cpu", "cuda"], ids=["cpu", "cuda_f32"])
+@pytest.mark.parametrize(
+    ("device", "precision"),
+    [
+        ("cpu", "f32"),
+        ("cpu", "f64"),
+        ("cuda", "f32"),
+        pytest.param("metal", "f32", marks=pytest.mark.requires_metal),
+    ],
+    ids=["cpu_f32", "cpu_f64", "cuda_f32", "metal_f32"],
+)
 @pytest.mark.parametrize(
     ("qubit_indices", "expected_counts"),
     [
-        pytest.param((0,), {1: 8}, marks=_QURI_0270_MEASUREMENT_SELECTOR_XFAIL, id="qubit-0"),
-        pytest.param((1,), {2: 8}, marks=_QURI_0270_MEASUREMENT_SELECTOR_XFAIL, id="qubit-1"),
+        pytest.param((0,), {1: 8}, id="qubit-0"),
+        pytest.param((1,), {2: 8}, id="qubit-1"),
         pytest.param((), {3: 8}, id="all-qubits"),
     ],
 )
 def test_stochastic_measurement_noise_honors_qubit_indices(
-    device: str, qubit_indices: tuple[int, ...], expected_counts: dict[int, int]
+    device: str,
+    precision: str,
+    qubit_indices: tuple[int, ...],
+    expected_counts: dict[int, int],
 ) -> None:
     if device == "cuda":
         _require_cuda_stochastic_runtime()
     circuit = QuantumCircuit(2)
     noise = MeasurementNoise([BitFlipNoise(1.0)], qubit_indices=qubit_indices)
-    sampler = create_stochastic_vector_sampler(NoiseModel([noise]), device=device, seed=16)
+    sampler = create_stochastic_vector_sampler(
+        NoiseModel([noise]), device=device, precision=precision, seed=16
+    )
 
     assert sampler(circuit, 8) == expected_counts
 

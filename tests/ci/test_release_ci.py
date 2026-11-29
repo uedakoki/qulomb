@@ -159,7 +159,7 @@ def candidate(identity, monkeypatch, tmp_path):
             "toolchain": {
                 "compiler": "Apple clang version 21.0.0" if mac else "gcc (GCC) 14.2.1",
                 "rust": "rustc 1.99.1 (fixture)",
-                "maturin": "maturin 1.15.0",
+                "maturin": "maturin 1.16.0",
                 "python": "3.13.13",
                 **(
                     {"os": "27.0", "sdk": "27.0", "arch": "arm64", "uv": "uv 0.11.14"}
@@ -258,7 +258,7 @@ def test_macos_compiler_evidence_excludes_installed_directory(monkeypatch):
             f"{compiler_version}\nTarget: arm64-apple-darwin\nInstalledDir: /Users/fixture/bin"
         ),
         ("rustc", "--version"): "rustc 1.99.1 (fixture)",
-        ("maturin", "--version"): "maturin 1.15.0",
+        ("maturin", "--version"): "maturin 1.16.0",
         ("uv", "--version"): "uv 0.11.14",
     }
     monkeypatch.setattr(
@@ -407,7 +407,7 @@ def test_mac_qualification_accepts_os_patch_and_rejects_new_baseline(monkeypatch
         "/usr/bin/xcrun": "27.0",
         "/usr/bin/clang": "Apple clang",
         "rustc": "rustc 1.99.1 (fixture)",
-        "maturin": "maturin 1.15.0",
+        "maturin": "maturin 1.16.0",
         "uv": "uv 0.11.14",
     }
     monkeypatch.setattr(
@@ -536,9 +536,9 @@ def test_candidate_hides_consumer_output_when_validation_fails(
                     {
                         "device": device,
                         "qulomb": identity["version"],
-                        "quri_parts_core": "0.27.0",
-                        "quri_parts_circuit": "0.27.0",
-                        "quri_parts_rust": "0.27.0",
+                        "quri_parts_core": "0.28.0",
+                        "quri_parts_circuit": "0.28.0",
+                        "quri_parts_rust": "0.28.0",
                         "native_path": private_path,
                     }
                 )

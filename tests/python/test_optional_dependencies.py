@@ -97,9 +97,9 @@ def _dependency_names(package: dict[str, Any]) -> set[str]:
 def _assert_dependency_contract(project: dict[str, Any], lock: dict[str, Any]) -> None:
     expected_optional = {
         "quri": {
-            _Requirement("quri-parts-core", ">=0.27.0"),
-            _Requirement("quri-parts-circuit", ">=0.27.0"),
-            _Requirement("quri-parts-rust", ">=0.27.0"),
+            _Requirement("quri-parts-core", ">=0.28.0"),
+            _Requirement("quri-parts-circuit", ">=0.28.0"),
+            _Requirement("quri-parts-rust", ">=0.28.0"),
         },
         "reference": {_Requirement("qulacs", "")},
     }
@@ -128,15 +128,15 @@ def _assert_dependency_contract(project: dict[str, Any], lock: dict[str, Any]) -
     }
     expected_requires = {
         _Requirement("numpy", ">=2.0"),
-        _Requirement("quri-parts-core", ">=0.27.0", "extra==quri"),
-        _Requirement("quri-parts-circuit", ">=0.27.0", "extra==quri"),
-        _Requirement("quri-parts-rust", ">=0.27.0", "extra==quri"),
+        _Requirement("quri-parts-core", ">=0.28.0", "extra==quri"),
+        _Requirement("quri-parts-circuit", ">=0.28.0", "extra==quri"),
+        _Requirement("quri-parts-rust", ">=0.28.0", "extra==quri"),
         _Requirement("qulacs", "", "extra==reference"),
     }
     assert requires_dist == expected_requires
     assert set(metadata["provides-extras"]) == {"quri", "reference"}
 
-    # Rust has a version floor because upstream 0.27 metadata leaves it unbounded.
+    # Rust has a version floor because upstream 0.28 metadata leaves it unbounded.
     # Qulacs may remain in the transitive closure, but it is never a Qulomb edge.
     assert "qulacs" not in _dependency_names(_package(lock, "qulomb"))
 

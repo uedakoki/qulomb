@@ -18,7 +18,7 @@ QUALITY_WORKFLOW = Path(__file__).parents[2] / ".github" / "workflows" / "qualit
 PERIODIC_WORKFLOW = Path(__file__).parents[2] / ".github" / "workflows" / "periodic.yml"
 
 CHECKOUT_ACTION = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
-INSTALL_NIX_ACTION = "cachix/install-nix-action@448cde739abec1eaf0646249e3d25bb8d9bc7702"
+INSTALL_NIX_ACTION = "cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877"
 MAGIC_NIX_CACHE_ACTION = (
     "DeterminateSystems/magic-nix-cache-action@84c0677f58dcedf3b91f8223ce36a9ea5b3c84b7"
 )
@@ -187,6 +187,9 @@ def test_quality_workflow_gate_semantics_are_explicit() -> None:
         "nix develop --command just lint-workflows",
         "nix develop --command just test-msrv",
         "nix develop --command just dependency-matrix",
+        "nix develop --command uv python install --no-bin 3.14",
+        "nix develop --command uv python find --no-project --managed-python 3.14",
+        'nix develop --command just dependency-matrix --forward-python "$forward_python"',
         "nix develop --command just audit-dependencies rust",
         "nix develop --command just audit-dependencies python",
     ):
@@ -230,7 +233,10 @@ def test_periodic_workflow_runs_forward_matrix_latest_rust_and_audits() -> None:
     assert "ref: ${{ github.sha }}" in workflow
     for command in (
         "just check",
-        "just dependency-matrix --forward",
+        "uv python install --no-bin 3.14",
+        "uv python find --no-project --managed-python 3.14",
+        'just dependency-matrix --forward-python "$forward_python"',
+        "set -euo pipefail",
         "just test-msrv",
         "just audit-dependencies",
         "just lint-workflows",

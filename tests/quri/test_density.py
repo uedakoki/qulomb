@@ -263,20 +263,16 @@ def test_density_circuit_samplers_return_seeded_counts_and_probability_weights()
     assert weights == {0: pytest.approx(50.0), 1: pytest.approx(50.0)}
 
 
-def test_density_measurement_noise_records_locked_quri_selected_target_behavior() -> None:
+@pytest.mark.parametrize("precision", ["f32", "f64"])
+@pytest.mark.parametrize(("qubit_indices", "expected_basis"), [([0], 1), ([1], 2), ([], 3)])
+def test_density_measurement_noise_preserves_selected_qubits(
+    precision: str, qubit_indices: list[int], expected_basis: int
+) -> None:
     circuit = QuantumCircuit(2)
-    model = NoiseModel([MeasurementNoise([BitFlipNoise(1.0)], qubit_indices=[0])])
-    sampler = create_density_matrix_ideal_sampler(model, device="cpu", precision="f64")
+    model = NoiseModel([MeasurementNoise([BitFlipNoise(1.0)], qubit_indices=qubit_indices)])
+    sampler = create_density_matrix_ideal_sampler(model, device="cpu", precision=precision)
 
-    observed = sampler(circuit, shots=8)
-    intended_if_quri_preserved_targets = {1: 8.0}
-
-    # QURI Parts 0.25.1 drops MeasurementNoise.qubit_indices in its terminal resolver,
-    # so the selected bit flip reaches both qubits and produces state 3. This assertion
-    # intentionally captures that documented upstream limitation; it must change when
-    # the locked QURI behavior is fixed or the adapter can recover the original targets.
-    assert observed == {3: pytest.approx(8.0)}
-    assert observed != intended_if_quri_preserved_targets
+    assert sampler(circuit, shots=8) == {expected_basis: pytest.approx(8.0)}
 
 
 def test_density_state_samplers_match_qsv_probabilities_and_keep_seeded_counts() -> None:
@@ -575,13 +571,14 @@ def test_cuda_density_placements_all_factories_and_qsv_input() -> None:
     )
     np.testing.assert_array_equal(vector, original)
 
-    selected_measurement_noise = NoiseModel(
-        [MeasurementNoise([BitFlipNoise(1.0)], qubit_indices=[0])]
-    )
-    selected_measurement_weights = create_density_matrix_ideal_sampler(
-        selected_measurement_noise, device="cuda", precision="f32"
-    )(QuantumCircuit(2), shots=8)
-    assert selected_measurement_weights == {3: pytest.approx(8.0)}
+    for qubit_indices, expected_basis in (([0], 1), ([1], 2), ([], 3)):
+        selected_measurement_noise = NoiseModel(
+            [MeasurementNoise([BitFlipNoise(1.0)], qubit_indices=qubit_indices)]
+        )
+        selected_measurement_weights = create_density_matrix_ideal_sampler(
+            selected_measurement_noise, device="cuda", precision="f32"
+        )(QuantumCircuit(2), shots=8)
+        assert selected_measurement_weights == {expected_basis: pytest.approx(8.0)}
 
     attached_vector = np.array([np.sqrt(0.75), 0.5j], dtype=np.complex128)
     attached_original = attached_vector.copy()

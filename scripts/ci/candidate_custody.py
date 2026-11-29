@@ -216,7 +216,7 @@ def collect(run_id: int) -> None:
                     "--python",
                     python,
                     "--with",
-                    "maturin==1.15.0",
+                    "maturin==1.16.0",
                     "python",
                     "-m",
                     "scripts.ci.candidate_check",

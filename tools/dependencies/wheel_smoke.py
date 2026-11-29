@@ -522,9 +522,9 @@ def quri_requirements(
         return list(explicit)
     if mode == "lower":
         return [
-            "quri-parts-core==0.27.0",
-            "quri-parts-circuit==0.27.0",
-            "quri-parts-rust==0.27.0",
+            "quri-parts-core==0.28.0",
+            "quri-parts-circuit==0.28.0",
+            "quri-parts-rust==0.28.0",
         ]
     if mode == "current":
         return _locked_quri_requirements(project_root, uv=uv, python=python)

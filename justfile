@@ -101,7 +101,7 @@ build-linux-wheel python output:
 # Build for the current Apple Silicon macOS only; older OS support needs its own validation.
 # Keep symbols: Nix Rust 1.94 stripping corrupts Mach-O string pools with Apple linker 27.
 build-metal-wheel python output="dist":
-    uv run --no-project --python "{{ python }}" --with maturin==1.15.0 "{{ python }}" -m tools.dependencies.wheel_build --python "{{ python }}" --output "{{ output }}"
+    uv run --no-project --python "{{ python }}" --with maturin==1.16.0 "{{ python }}" -m tools.dependencies.wheel_build --python "{{ python }}" --output "{{ output }}"
 
 dependency-audit:
     uv lock --check

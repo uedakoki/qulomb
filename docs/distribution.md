@@ -28,9 +28,18 @@ python3.13 -m venv .venv
 .venv/bin/python -m pip check
 ```
 
-For QURI support, install the same local file with the extra, for example
-`'./qulomb-0.1.0a1-cp313-cp313-macosx_27_0_arm64.whl[quri]'`. On Linux use the
-matching `manylinux_2_28_x86_64` wheel filename instead. Rust and Nix are not
+For QURI support, install the same local file with the `[quri]` extra. To
+reproduce the candidate's QURI setup, pin all three dependencies in the same
+install command:
+
+```sh
+.venv/bin/python -m pip install --only-binary=:all: \
+  './qulomb-0.1.0a1-cp313-cp313-macosx_27_0_arm64.whl[quri]' \
+  quri-parts-core==0.28.0 quri-parts-circuit==0.28.0 quri-parts-rust==0.28.0
+.venv/bin/python -m pip check
+```
+
+On Linux use the matching `manylinux_2_28_x86_64` wheel filename instead. Rust and Nix are not
 required to install a compatible wheel.
 
 Start with the [user guide](user_guide.md) or the [small research
