@@ -43,9 +43,9 @@ gcc --version
 test "$(rustc --version | cut -d' ' -f2)" = 1.99.1
 if [ ! -x /io/tools/bin/maturin ]; then
     "$python" -m venv /io/tools
-    /io/tools/bin/python -m pip install --only-binary=:all: maturin==1.15.0
+    /io/tools/bin/python -m pip install --only-binary=:all: maturin==1.16.0
 fi
-test "$(/io/tools/bin/maturin --version)" = 'maturin 1.15.0'
+test "$(/io/tools/bin/maturin --version)" = 'maturin 1.16.0'
 cd /src
 "$python" --version
 "$python" - <<'PYTHON'

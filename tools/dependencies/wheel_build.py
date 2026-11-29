@@ -147,8 +147,8 @@ def main() -> None:
         else ["--features", "metal"]
     )
     command += ["--interpreter", args.python, "--out", str(output)]
-    if read("maturin", "--version") != "maturin 1.15.0":
-        raise ValueError("maturin 1.15.0 required")
+    if read("maturin", "--version") != "maturin 1.16.0":
+        raise ValueError("maturin 1.16.0 required")
     forbidden = [str(path) for path in (source, cache, sysroot, Path.home())]
     forbidden += [str(Path(path).resolve()) for path in forbidden]
     # Container paths /src and /io are already neutral; remaps remain required.

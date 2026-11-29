@@ -167,7 +167,7 @@ def test_build_overrides_poisoned_flags_before_maturin(
             ("/usr/bin/sw_vers", "-productVersion"): "27.0",
             ("rustc", "--print", "sysroot"): str(sysroot_alias),
             ("rustc", "--version"): "rustc 1.99.1",
-            ("maturin", "--version"): "maturin 1.15.0",
+            ("maturin", "--version"): "maturin 1.16.0",
         }[args],
     )
     monkeypatch.setattr(

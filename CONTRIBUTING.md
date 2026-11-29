@@ -37,9 +37,9 @@ uv run --locked --extra quri python examples/bell_state.py
 
 This creates `.venv`, builds the native extension, and installs the locked test,
 API documentation, and development tools. The `dev` group provides Ruff
-0.17.0, ty 0.0.86, and maturin 1.15.0, also making them available to subprocesses
+0.17.6, ty 0.0.111, and maturin 1.16.0, also making them available to subprocesses
 such as the schema generator and wheel smoke checks. The isolated PEP 517
-backend is independently constrained to maturin 1.15.0 in `pyproject.toml`;
+backend is independently constrained to maturin 1.16.0 in `pyproject.toml`;
 `tool.maturin.locked` requires the tracked `Cargo.lock`. `uv --locked` separately
 requires the tracked `uv.lock`. Build and check commands must not update either
 lock implicitly. Other build frontends must provide the same maturin constraint.

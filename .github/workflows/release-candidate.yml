@@ -101,7 +101,7 @@ jobs:
         run: |
           nix develop --command uv python install "$PYTHON_MINOR"
           interpreter="$(nix develop --command uv python find --no-project "$PYTHON_MINOR")"
-          nix develop --command uv run --no-project --python "$interpreter" --with maturin==1.15.0 "$interpreter" scripts/ci/release.py qualify-mac
+          nix develop --command uv run --no-project --python "$interpreter" --with maturin==1.16.0 "$interpreter" scripts/ci/release.py qualify-mac
           nix develop --command just build-metal-wheel "$interpreter" built
           mv toolchain.json built/toolchain.json
       - name: Use the existing digest-pinned manylinux CPU recipe

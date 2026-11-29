@@ -36,9 +36,9 @@ uv run --locked --extra quri python examples/bell_state.py
 ```
 
 これにより `.venv` を作成し、ネイティブ拡張をビルドして、固定されたテスト・API 文書・開発ツールを
-インストールします。`dev` グループは Ruff 0.17.0、ty 0.0.86、maturin 1.15.0 を提供し、
+インストールします。`dev` グループは Ruff 0.17.6、ty 0.0.111、maturin 1.16.0 を提供し、
 スキーマ生成器や wheel スモークチェックなどの子プロセスからも利用できるようにします。
-分離された PEP 517 バックエンドにも `pyproject.toml` で maturin 1.15.0 の制約を独立に指定しています。
+分離された PEP 517 バックエンドにも `pyproject.toml` で maturin 1.16.0 の制約を独立に指定しています。
 `tool.maturin.locked` は追跡対象の `Cargo.lock` を要求し、`uv --locked` は別途
 追跡対象の `uv.lock` を要求します。ビルド・検証コマンドで両ロックを暗黙に更新してはいけません。
 別のビルドフロントエンドでも同じ maturin の制約を指定してください。

@@ -176,7 +176,7 @@ def qualify_mac() -> dict[str, str]:
         "macOS 27.0.x / SDK 27.0 / arm64 qualification failed; no fallback",
     )
     require(
-        record["rust"].startswith("rustc 1.99.1 ") and record["maturin"] == "maturin 1.15.0",
+        record["rust"].startswith("rustc 1.99.1 ") and record["maturin"] == "maturin 1.16.0",
         "builder toolchain mismatch",
     )
     return record
@@ -277,7 +277,7 @@ def validate_toolchain(toolchain: dict[str, Any], *, mac: bool) -> None:
         "toolchain evidence must be independent of installation paths",
     )
     require(
-        toolchain["rust"].startswith("rustc 1.99.1 ") and toolchain["maturin"] == "maturin 1.15.0",
+        toolchain["rust"].startswith("rustc 1.99.1 ") and toolchain["maturin"] == "maturin 1.16.0",
         "toolchain evidence missing",
     )
     if mac:
