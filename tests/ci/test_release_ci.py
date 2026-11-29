@@ -745,6 +745,7 @@ def test_preflight_requires_exact_source_and_successful_main_quality(
     identity, monkeypatch, tmp_path
 ):
     monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("QUALITY_RUN", raising=False)
     for name in (*release.LEGAL, "Cargo.lock", "uv.lock"):
         (tmp_path / name).write_text("fixture")
     (tmp_path / "Cargo.toml").write_text('[workspace.package]\nversion = "0.1.0-alpha.1"\n')
