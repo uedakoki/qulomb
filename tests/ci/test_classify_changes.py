@@ -18,7 +18,7 @@ QUALITY_WORKFLOW = Path(__file__).parents[2] / ".github" / "workflows" / "qualit
 PERIODIC_WORKFLOW = Path(__file__).parents[2] / ".github" / "workflows" / "periodic.yml"
 
 CHECKOUT_ACTION = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
-INSTALL_NIX_ACTION = "cachix/install-nix-action@448cde739abec1eaf0646249e3d25bb8d9bc7702"
+INSTALL_NIX_ACTION = "cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877"
 MAGIC_NIX_CACHE_ACTION = (
     "DeterminateSystems/magic-nix-cache-action@84c0677f58dcedf3b91f8223ce36a9ea5b3c84b7"
 )
