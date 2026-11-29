@@ -71,8 +71,9 @@ def inputs() -> dict[str, str]:
 
 def api(path: str) -> dict[str, Any]:
     """Read GitHub metadata from the fixed public API, without write operations."""
+    base = f"https://api.github.com/repos/{inputs()['repository']}"
     request = urllib.request.Request(
-        f"https://api.github.com/repos/{inputs()['repository']}/{path}",
+        f"{base}/{path}" if path else base,
         headers={
             "Authorization": f"Bearer {os.environ['GH_TOKEN']}",
             "Accept": "application/vnd.github+json",

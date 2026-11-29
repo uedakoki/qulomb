@@ -76,6 +76,21 @@ def test_dispatch_inputs_fail_closed(identity, monkeypatch, key, value):
         release.inputs()
 
 
+@pytest.mark.parametrize("path", ["", "git/ref/heads/main", "actions/runs?per_page=1"])
+def test_api_uses_canonical_repo_url(identity, monkeypatch, path):
+    monkeypatch.setenv("GH_TOKEN", "test-token")
+
+    def capture(request, *, timeout):
+        base = "https://api.github.com/repos/" + identity["repository"]
+        assert request.full_url == (f"{base}/{path}" if path else base)
+        assert request.get_header("Authorization") == "Bearer test-token"
+        assert timeout == 30
+        return io.StringIO('{"ok": true}')
+
+    monkeypatch.setattr(release.urllib.request, "urlopen", capture)
+    assert release.api(path) == {"ok": True}
+
+
 def test_private_repository_is_rejected(identity, monkeypatch):
     monkeypatch.setattr(
         release, "api", lambda _: {"private": True, "full_name": identity["repository"]}
