@@ -5,12 +5,12 @@ components or certify that every redistribution condition has been resolved.
 The earlier package list below records the previous normal/build Cargo graph.
 The CURRENT SOURCE GRAPH SUPPLEMENT supersedes its graph/version claims for
 Rust 1.99.1 / CubeCL 0.11 source preparation and retains additional exact texts.
+The CURRENT COMPONENT UPDATE below records the latest locked component versions.
 Earlier evaluated artifact observations below do not qualify new wheel bytes.
 It includes build tools
 whose code may not remain in the final binary. CPU-only wheels share this file.
 Python Requires-Dist dependencies are installed separately and are not bundled.
 CUDA and other unverified platform artifacts require their own review before publication.
-The owner has not authorized publication.
 
 Alternative upstream license texts are retained, not rewritten into Apache-2.0.
 An AND expression retains each applicable license. The generic MIT text is
@@ -65798,3 +65798,173 @@ DEALINGS IN THE SOFTWARE.
 </body>
 </html>
 --- END UNCHANGED UPSTREAM TEXT ---
+
+CURRENT COMPONENT UPDATE: CUBECL 0.11.4 AND PYTHON BINDINGS 0.30
+==============================================================
+
+This section updates the component versions of the earlier source graph for
+new builds. The normal/build Cargo graph contains 330 third-party crate
+versions across Apple Silicon CPU and Metal and Linux x86_64 CPU. The 21
+updated or newly catalogued versions below supplement the unchanged entries.
+This is source dependency evidence, not qualification of released wheel bytes.
+
+cubecl 0.11.4
+  Declared license: MIT OR Apache-2.0
+  Crate source: https://static.crates.io/crates/cubecl/cubecl-0.11.4.crate
+  Crate SHA-256: 7d44bb3fb8559ef4e7e107df09df37b7f5a5a7d45ab063148a0d25c1cdd13990
+  Text SHA-256: bdd26d197850a30393da963f01e97c78e91d69245089c543903f96a5dab95930; source: LICENSE-APACHE
+  Text SHA-256: b3b77503e5498c5fb0a1a0b102d748d7baed9cae9f502086a3cfedad62d503a4; source: LICENSE-MIT
+  Text SHA-256: 70a9ae1dc17b8efb603c3fdb5f7798041a5450754f524ee6c57c764e18427b13; source: https://raw.githubusercontent.com/tracel-ai/cubecl/d092bd99b1323d58c3c58c042da237b46bb17dfd/NOTICE.md
+
+cubecl-common 0.11.4
+  Declared license: MIT OR Apache-2.0
+  Crate source: https://static.crates.io/crates/cubecl-common/cubecl-common-0.11.4.crate
+  Crate SHA-256: 7ec818209d97ad8f62e4ac9bb22c15f8ed8301698d46d61a92721d28f2a3f5c9
+  Text SHA-256: bdd26d197850a30393da963f01e97c78e91d69245089c543903f96a5dab95930; source: LICENSE-APACHE
+  Text SHA-256: b3b77503e5498c5fb0a1a0b102d748d7baed9cae9f502086a3cfedad62d503a4; source: LICENSE-MIT
+  Text SHA-256: 70a9ae1dc17b8efb603c3fdb5f7798041a5450754f524ee6c57c764e18427b13; source: https://raw.githubusercontent.com/tracel-ai/cubecl/d092bd99b1323d58c3c58c042da237b46bb17dfd/NOTICE.md
+
+cubecl-core 0.11.4
+  Declared license: MIT OR Apache-2.0
+  Crate source: https://static.crates.io/crates/cubecl-core/cubecl-core-0.11.4.crate
+  Crate SHA-256: 5ae7fef8923f1362f3d211b93144097744f2e46232d9a63f99858480c492a2ed
+  Text SHA-256: bdd26d197850a30393da963f01e97c78e91d69245089c543903f96a5dab95930; source: LICENSE-APACHE
+  Text SHA-256: b3b77503e5498c5fb0a1a0b102d748d7baed9cae9f502086a3cfedad62d503a4; source: LICENSE-MIT
+  Text SHA-256: 70a9ae1dc17b8efb603c3fdb5f7798041a5450754f524ee6c57c764e18427b13; source: https://raw.githubusercontent.com/tracel-ai/cubecl/d092bd99b1323d58c3c58c042da237b46bb17dfd/NOTICE.md
+
+cubecl-cpp 0.11.4
+  Declared license: MIT OR Apache-2.0
+  Crate source: https://static.crates.io/crates/cubecl-cpp/cubecl-cpp-0.11.4.crate
+  Crate SHA-256: d89bf5c2b694af7e5316e37bc5fd9056a7c855b64772763aae0924bfcc3319e6
+  Text SHA-256: bdd26d197850a30393da963f01e97c78e91d69245089c543903f96a5dab95930; source: https://raw.githubusercontent.com/tracel-ai/cubecl/d092bd99b1323d58c3c58c042da237b46bb17dfd/LICENSE-APACHE
+  Text SHA-256: b3b77503e5498c5fb0a1a0b102d748d7baed9cae9f502086a3cfedad62d503a4; source: https://raw.githubusercontent.com/tracel-ai/cubecl/d092bd99b1323d58c3c58c042da237b46bb17dfd/LICENSE-MIT
+  Text SHA-256: 70a9ae1dc17b8efb603c3fdb5f7798041a5450754f524ee6c57c764e18427b13; source: https://raw.githubusercontent.com/tracel-ai/cubecl/d092bd99b1323d58c3c58c042da237b46bb17dfd/NOTICE.md
+
+cubecl-environment 0.11.4
+  Declared license: MIT OR Apache-2.0
+  Crate source: https://static.crates.io/crates/cubecl-environment/cubecl-environment-0.11.4.crate
+  Crate SHA-256: d47cca02047e7b3ceae0b53dc544887f48408cc6f670b0a911b42db83caabea3
+  Text SHA-256: bdd26d197850a30393da963f01e97c78e91d69245089c543903f96a5dab95930; source: https://raw.githubusercontent.com/tracel-ai/cubecl/d092bd99b1323d58c3c58c042da237b46bb17dfd/LICENSE-APACHE
+  Text SHA-256: b3b77503e5498c5fb0a1a0b102d748d7baed9cae9f502086a3cfedad62d503a4; source: https://raw.githubusercontent.com/tracel-ai/cubecl/d092bd99b1323d58c3c58c042da237b46bb17dfd/LICENSE-MIT
+  Text SHA-256: 70a9ae1dc17b8efb603c3fdb5f7798041a5450754f524ee6c57c764e18427b13; source: https://raw.githubusercontent.com/tracel-ai/cubecl/d092bd99b1323d58c3c58c042da237b46bb17dfd/NOTICE.md
+
+cubecl-ir 0.11.4
+  Declared license: MIT OR Apache-2.0
+  Crate source: https://static.crates.io/crates/cubecl-ir/cubecl-ir-0.11.4.crate
+  Crate SHA-256: 9714b8124a7736c9c694e23944048e77d6c1b33f3de8d13379a3a02d497eb0f5
+  Text SHA-256: 9cff568488e9d56aae60f162404acdb15d8533a0202cf01f6eb0843b264f20ff; source: LICENSE-APACHE
+  Text SHA-256: 94949dd83279f3ca3d0ce42ce0fc154d0ed817444454ee2925e903eec93949b6; source: LICENSE-MIT
+  Text SHA-256: 70a9ae1dc17b8efb603c3fdb5f7798041a5450754f524ee6c57c764e18427b13; source: https://raw.githubusercontent.com/tracel-ai/cubecl/d092bd99b1323d58c3c58c042da237b46bb17dfd/NOTICE.md
+
+cubecl-macros 0.11.4
+  Declared license: MIT OR Apache-2.0
+  Crate source: https://static.crates.io/crates/cubecl-macros/cubecl-macros-0.11.4.crate
+  Crate SHA-256: 0c67962ecb52dc6fd493df1ef6c01990bc8c98a29039765a5e58bef00d9ab304
+  Text SHA-256: 9cff568488e9d56aae60f162404acdb15d8533a0202cf01f6eb0843b264f20ff; source: LICENSE-APACHE
+  Text SHA-256: 94949dd83279f3ca3d0ce42ce0fc154d0ed817444454ee2925e903eec93949b6; source: LICENSE-MIT
+  Text SHA-256: 70a9ae1dc17b8efb603c3fdb5f7798041a5450754f524ee6c57c764e18427b13; source: https://raw.githubusercontent.com/tracel-ai/cubecl/d092bd99b1323d58c3c58c042da237b46bb17dfd/NOTICE.md
+
+cubecl-macros-internal 0.11.4
+  Declared license: MIT OR Apache-2.0
+  Crate source: https://static.crates.io/crates/cubecl-macros-internal/cubecl-macros-internal-0.11.4.crate
+  Crate SHA-256: 450576459be780afa4158ed3b2481935342834df79cd2293928b223044056f37
+  Text SHA-256: 9cff568488e9d56aae60f162404acdb15d8533a0202cf01f6eb0843b264f20ff; source: LICENSE-APACHE
+  Text SHA-256: 94949dd83279f3ca3d0ce42ce0fc154d0ed817444454ee2925e903eec93949b6; source: LICENSE-MIT
+  Text SHA-256: 70a9ae1dc17b8efb603c3fdb5f7798041a5450754f524ee6c57c764e18427b13; source: https://raw.githubusercontent.com/tracel-ai/cubecl/d092bd99b1323d58c3c58c042da237b46bb17dfd/NOTICE.md
+
+cubecl-metal 0.11.4
+  Declared license: MIT OR Apache-2.0
+  Crate source: https://static.crates.io/crates/cubecl-metal/cubecl-metal-0.11.4.crate
+  Crate SHA-256: 888e4a690a66a484e8fec9e61598b0af1c44a6af20fed64d7c8fd4e628843d64
+  Text SHA-256: bdd26d197850a30393da963f01e97c78e91d69245089c543903f96a5dab95930; source: LICENSE-APACHE
+  Text SHA-256: b3b77503e5498c5fb0a1a0b102d748d7baed9cae9f502086a3cfedad62d503a4; source: LICENSE-MIT
+  Text SHA-256: 70a9ae1dc17b8efb603c3fdb5f7798041a5450754f524ee6c57c764e18427b13; source: https://raw.githubusercontent.com/tracel-ai/cubecl/d092bd99b1323d58c3c58c042da237b46bb17dfd/NOTICE.md
+
+cubecl-monitoring 0.11.4
+  Declared license: MIT OR Apache-2.0
+  Crate source: https://static.crates.io/crates/cubecl-monitoring/cubecl-monitoring-0.11.4.crate
+  Crate SHA-256: 41a159090b55e83641a823b6ea1dc1f205db0931e59210cc19e329a7d256b481
+  Text SHA-256: bdd26d197850a30393da963f01e97c78e91d69245089c543903f96a5dab95930; source: https://raw.githubusercontent.com/tracel-ai/cubecl/d092bd99b1323d58c3c58c042da237b46bb17dfd/LICENSE-APACHE
+  Text SHA-256: b3b77503e5498c5fb0a1a0b102d748d7baed9cae9f502086a3cfedad62d503a4; source: https://raw.githubusercontent.com/tracel-ai/cubecl/d092bd99b1323d58c3c58c042da237b46bb17dfd/LICENSE-MIT
+  Text SHA-256: 70a9ae1dc17b8efb603c3fdb5f7798041a5450754f524ee6c57c764e18427b13; source: https://raw.githubusercontent.com/tracel-ai/cubecl/d092bd99b1323d58c3c58c042da237b46bb17dfd/NOTICE.md
+
+cubecl-opt 0.11.4
+  Declared license: MIT OR Apache-2.0
+  Crate source: https://static.crates.io/crates/cubecl-opt/cubecl-opt-0.11.4.crate
+  Crate SHA-256: 156c1d3b476cf1465680361d8b0eebe6ab76b4a944dc10ecccf53abaf8af6c75
+  Text SHA-256: bdd26d197850a30393da963f01e97c78e91d69245089c543903f96a5dab95930; source: https://raw.githubusercontent.com/tracel-ai/cubecl/d092bd99b1323d58c3c58c042da237b46bb17dfd/LICENSE-APACHE
+  Text SHA-256: b3b77503e5498c5fb0a1a0b102d748d7baed9cae9f502086a3cfedad62d503a4; source: https://raw.githubusercontent.com/tracel-ai/cubecl/d092bd99b1323d58c3c58c042da237b46bb17dfd/LICENSE-MIT
+  Text SHA-256: 70a9ae1dc17b8efb603c3fdb5f7798041a5450754f524ee6c57c764e18427b13; source: https://raw.githubusercontent.com/tracel-ai/cubecl/d092bd99b1323d58c3c58c042da237b46bb17dfd/NOTICE.md
+
+cubecl-runtime 0.11.4
+  Declared license: MIT OR Apache-2.0
+  Crate source: https://static.crates.io/crates/cubecl-runtime/cubecl-runtime-0.11.4.crate
+  Crate SHA-256: cc18c95e3b851f50f807c40056e02b70d46773ca478b97ae4e93516d97cf9933
+  Text SHA-256: bdd26d197850a30393da963f01e97c78e91d69245089c543903f96a5dab95930; source: LICENSE-APACHE
+  Text SHA-256: b3b77503e5498c5fb0a1a0b102d748d7baed9cae9f502086a3cfedad62d503a4; source: LICENSE-MIT
+  Text SHA-256: 70a9ae1dc17b8efb603c3fdb5f7798041a5450754f524ee6c57c764e18427b13; source: https://raw.githubusercontent.com/tracel-ai/cubecl/d092bd99b1323d58c3c58c042da237b46bb17dfd/NOTICE.md
+
+cubecl-server 0.11.4
+  Declared license: MIT OR Apache-2.0
+  Crate source: https://static.crates.io/crates/cubecl-server/cubecl-server-0.11.4.crate
+  Crate SHA-256: c8494d0b834cd9319ea0b0a6c756f7b163ad94a096d964cb91b9d1e0757b3295
+  Text SHA-256: bdd26d197850a30393da963f01e97c78e91d69245089c543903f96a5dab95930; source: LICENSE-APACHE
+  Text SHA-256: b3b77503e5498c5fb0a1a0b102d748d7baed9cae9f502086a3cfedad62d503a4; source: LICENSE-MIT
+  Text SHA-256: 70a9ae1dc17b8efb603c3fdb5f7798041a5450754f524ee6c57c764e18427b13; source: https://raw.githubusercontent.com/tracel-ai/cubecl/d092bd99b1323d58c3c58c042da237b46bb17dfd/NOTICE.md
+
+cubecl-std 0.11.4
+  Declared license: MIT OR Apache-2.0
+  Crate source: https://static.crates.io/crates/cubecl-std/cubecl-std-0.11.4.crate
+  Crate SHA-256: 7f38816234f4a864ae06587dc3430a4d75eeaac3aa53a9a14cfa5d25295a8da9
+  Text SHA-256: bdd26d197850a30393da963f01e97c78e91d69245089c543903f96a5dab95930; source: https://raw.githubusercontent.com/tracel-ai/cubecl/d092bd99b1323d58c3c58c042da237b46bb17dfd/LICENSE-APACHE
+  Text SHA-256: b3b77503e5498c5fb0a1a0b102d748d7baed9cae9f502086a3cfedad62d503a4; source: https://raw.githubusercontent.com/tracel-ai/cubecl/d092bd99b1323d58c3c58c042da237b46bb17dfd/LICENSE-MIT
+  Text SHA-256: 70a9ae1dc17b8efb603c3fdb5f7798041a5450754f524ee6c57c764e18427b13; source: https://raw.githubusercontent.com/tracel-ai/cubecl/d092bd99b1323d58c3c58c042da237b46bb17dfd/NOTICE.md
+
+cubecl-zspace 0.11.4
+  Declared license: MIT OR Apache-2.0
+  Crate source: https://static.crates.io/crates/cubecl-zspace/cubecl-zspace-0.11.4.crate
+  Crate SHA-256: 30b3a4ad34a20287783a2c9859322e86980bcf166bac5bce0e0febe7c267f470
+  Text SHA-256: bdd26d197850a30393da963f01e97c78e91d69245089c543903f96a5dab95930; source: https://raw.githubusercontent.com/tracel-ai/cubecl/d092bd99b1323d58c3c58c042da237b46bb17dfd/LICENSE-APACHE
+  Text SHA-256: b3b77503e5498c5fb0a1a0b102d748d7baed9cae9f502086a3cfedad62d503a4; source: https://raw.githubusercontent.com/tracel-ai/cubecl/d092bd99b1323d58c3c58c042da237b46bb17dfd/LICENSE-MIT
+  Text SHA-256: 70a9ae1dc17b8efb603c3fdb5f7798041a5450754f524ee6c57c764e18427b13; source: https://raw.githubusercontent.com/tracel-ai/cubecl/d092bd99b1323d58c3c58c042da237b46bb17dfd/NOTICE.md
+
+numpy 0.30.0
+  Declared license: BSD-2-Clause
+  Crate source: https://static.crates.io/crates/numpy/numpy-0.30.0.crate
+  Crate SHA-256: aa0b9111761885449e894981fa8051dcf69e0bd114aecbd4bcdd830b6be4ed92
+  Text SHA-256: 57088c28c5ea50e729a06c3b04de70c41e496a5b753d75a744e2abbf60a2448f; source: LICENSE
+
+pyo3 0.30.1
+  Declared license: MIT OR Apache-2.0
+  Crate source: https://static.crates.io/crates/pyo3/pyo3-0.30.1.crate
+  Crate SHA-256: 229ca13b8a15bb0d1487b81ab975bfcd97513416499a8312011b6036e42e0de4
+  Text SHA-256: 32c76dbe0e73d79100d5ece77c158399f2e2541bc5c78548a4ba45c1cb53c5c9; source: LICENSE-APACHE
+  Text SHA-256: afcbe3b2e6b37172b5a9ca869ee4c0b8cdc09316e5d4384864154482c33e5af6; source: LICENSE-MIT
+
+pyo3-build-config 0.30.1
+  Declared license: MIT OR Apache-2.0
+  Crate source: https://static.crates.io/crates/pyo3-build-config/pyo3-build-config-0.30.1.crate
+  Crate SHA-256: 70130e2b6dd1ee589a8788026a429561ca5c40fa7a2fa7914c2282eddae24700
+  Text SHA-256: 32c76dbe0e73d79100d5ece77c158399f2e2541bc5c78548a4ba45c1cb53c5c9; source: LICENSE-APACHE
+  Text SHA-256: afcbe3b2e6b37172b5a9ca869ee4c0b8cdc09316e5d4384864154482c33e5af6; source: LICENSE-MIT
+
+pyo3-ffi 0.30.1
+  Declared license: MIT OR Apache-2.0
+  Crate source: https://static.crates.io/crates/pyo3-ffi/pyo3-ffi-0.30.1.crate
+  Crate SHA-256: 5e7ff73c555c286d212d4ce7e5fbda845a973c4f61bd5f160f5f2c3c2a04d1c4
+  Text SHA-256: 32c76dbe0e73d79100d5ece77c158399f2e2541bc5c78548a4ba45c1cb53c5c9; source: LICENSE-APACHE
+  Text SHA-256: afcbe3b2e6b37172b5a9ca869ee4c0b8cdc09316e5d4384864154482c33e5af6; source: LICENSE-MIT
+
+pyo3-macros 0.30.1
+  Declared license: MIT OR Apache-2.0
+  Crate source: https://static.crates.io/crates/pyo3-macros/pyo3-macros-0.30.1.crate
+  Crate SHA-256: c46d2e5862c7bb8207e3b639f713dda3c499933444784154c11d013c5a691b60
+  Text SHA-256: 32c76dbe0e73d79100d5ece77c158399f2e2541bc5c78548a4ba45c1cb53c5c9; source: LICENSE-APACHE
+  Text SHA-256: afcbe3b2e6b37172b5a9ca869ee4c0b8cdc09316e5d4384864154482c33e5af6; source: LICENSE-MIT
+
+pyo3-macros-backend 0.30.1
+  Declared license: MIT OR Apache-2.0
+  Crate source: https://static.crates.io/crates/pyo3-macros-backend/pyo3-macros-backend-0.30.1.crate
+  Crate SHA-256: 38b89f066f2ae72a2aef52d1537ca2fcd104440ebfadee06e97aa90738a25b9b
+  Text SHA-256: 32c76dbe0e73d79100d5ece77c158399f2e2541bc5c78548a4ba45c1cb53c5c9; source: LICENSE-APACHE
+  Text SHA-256: afcbe3b2e6b37172b5a9ca869ee4c0b8cdc09316e5d4384864154482c33e5af6; source: LICENSE-MIT

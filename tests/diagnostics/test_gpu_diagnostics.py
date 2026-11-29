@@ -197,6 +197,7 @@ def test_probe_id_generates_the_canonical_descriptor(
     record = cli._probe_record(probe_id, diagnostic)
 
     assert record["probe_result"] == "passed"
+    assert record["cubecl"] == "0.11.4"
     assert record["status"] == "available"
     assert record["exit_status"] == 0
     assert (record["device"], record["precision"], record["initial_state"]) == (
@@ -402,7 +403,7 @@ def test_cuda_host_evidence_is_complete_and_fail_closed(
     assert record["os"]
     assert record["arch"]
     assert record["retrieved_at_utc"].endswith("Z")
-    assert record["cubecl"] == "0.11.0"
+    assert record["cubecl"] == "0.11.4"
     assert record["gpu"] == "NVIDIA GeForce RTX 4090"
     assert record["gpu_count"] == 1
     assert record["ordinal"] == 0

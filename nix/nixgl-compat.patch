@@ -1,8 +1,18 @@
 --- a/nixGL.nix
 +++ b/nixGL.nix
-@@ -90 +89,0 @@
+@@ -31,0 +32,2 @@
++        # Reject unmatched globs instead of letting stdenv's nullglob hide missing paths.
++        shopt -s failglob
+@@ -33 +35,2 @@
+-        for i in $(${pcre2.bin}/bin/pcre2grep  -o0 '/nix/store/.*?/[^ ":]+' $out/bin/${name})
++        references=$(${pcre2.bin}/bin/pcre2grep  -o0 '/nix/store/.*?/[^ ":)]+' "$out/bin/${name}")
++        for i in $references
+@@ -35 +38 @@
+-          ls $i > /dev/null || (echo "File $i, referenced in $out/bin/${name} does not exists."; exit -1)
++          ls "$i" > /dev/null || (echo "File $i, referenced in $out/bin/${name} does not exists."; exit -1)
+@@ -90 +92,0 @@
 -        kernel = null;
-@@ -134,4 +133,8 @@
+@@ -134,4 +136,8 @@
 -                ''export VK_ICD_FILENAMES=${nvidiaLibsOnly}/share/vulkan/icd.d/nvidia_icd.x86_64.json${
 -                  lib.optionalString enable32bits
 -                  ":${nvidiaLibsOnly.lib32}/share/vulkan/icd.d/nvidia_icd.i686.json"
@@ -15,7 +25,7 @@
 +                    '':''${NVIDIA_ICD32[*]}''
 +                  }"''${VK_ICD_FILENAMES:+:$VK_ICD_FILENAMES}"
 +                ''
-@@ -237,2 +240,2 @@
+@@ -237,2 +243,2 @@
 -          versionMatch = builtins.match ".*Module  ([0-9.]+)  .*" data;
 -        in if versionMatch != null then builtins.head versionMatch else null;
 +          versionMatch = builtins.match ".*(Module|x86_64|aarch64)  +([0-9.]+)  +.*" data;

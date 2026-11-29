@@ -8,7 +8,7 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
     nixgl = {
-      url = "github:nix-community/nixGL/b6105297e6f0cd041670c3e8628394d4ee247ed5";
+      url = "github:nix-community/nixGL/4306ae1d15adf3d386f1462b330d4f2648404711";
       flake = false;
     };
   };
@@ -86,7 +86,11 @@
             actionlint
             just
             maturin
-            pip-audit
+            # pip-api invokes Python in a subprocess, where the Nix app's pip is not visible.
+            (writeShellScriptBin "pip-audit" ''
+              export PIPAPI_PYTHON_LOCATION=${(python3.withPackages (ps: [ ps.pip ])).interpreter}
+              exec ${pip-audit}/bin/pip-audit "$@"
+            '')
             pre-commit
             python313
             ruff

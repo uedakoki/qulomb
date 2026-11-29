@@ -686,7 +686,7 @@ def test_documentation_entry_changes_request_focused_cpu_examples(
 
 def test_other_markdown_changes_skip_focused_cpu_examples(git_repo: GitRepo) -> None:
     base = git_repo.commit({"README.md": "# Before\n"})
-    head = git_repo.commit({"docs/notes.md": "# Note\n"})
+    head = git_repo.commit({"docs/guide.md": "# Note\n"})
 
     classified = output(git_repo.classify(base, head))
 
