@@ -1,0 +1,136 @@
+{
+  description = "Qulomb development environment";
+
+  inputs = {
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+    rust-overlay = {
+      url = "github:oxalica/rust-overlay";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+    nixgl = {
+      url = "github:nix-community/nixGL/b6105297e6f0cd041670c3e8628394d4ee247ed5";
+      flake = false;
+    };
+  };
+
+  outputs =
+    { nixpkgs, nixgl, rust-overlay, ... }:
+    let
+      systems = [
+        "aarch64-darwin"
+        "x86_64-linux"
+      ];
+      forAllSystems = nixpkgs.lib.genAttrs systems;
+    in
+    {
+      apps.x86_64-linux.vulkan-nvidia =
+        let
+          pkgs = import nixpkgs { system = "x86_64-linux"; };
+          patchedNixGL = pkgs.applyPatches {
+            name = "nixgl-qulomb";
+            src = nixgl;
+            patches = [ ./nix/nixgl-compat.patch ];
+          };
+          launcher = pkgs.writeShellApplication {
+            name = "qulomb-vulkan-nvidia";
+            runtimeInputs = [ pkgs.nix pkgs.vulkan-tools ];
+            text = ''
+              if [ "$#" -eq 0 ]; then
+                echo "Usage: qulomb-vulkan-nvidia COMMAND [ARGS...]" >&2
+                exit 2
+              fi
+              # Defer host detection and driver acquisition to explicit invocation.
+              wrapper=$(nix build --impure --no-link --print-out-paths --expr '
+                let
+                  pkgs = import ${nixpkgs} {
+                    system = "x86_64-linux";
+                    config.allowUnfreePredicate = pkg: pkgs.lib.getName pkg == "nvidia";
+                  };
+                  nixGL = import ${patchedNixGL} { inherit pkgs; enable32bits = false; };
+                in nixGL.auto.nixVulkanNvidia
+              ')
+              # Host implicit layers can depend on libraries outside this Nix environment.
+              export VK_LOADER_LAYERS_DISABLE="~implicit~''${VK_LOADER_LAYERS_DISABLE:+,$VK_LOADER_LAYERS_DISABLE}"
+              exec "$wrapper"/bin/nixVulkanNvidia-* "$@"
+            '';
+          };
+        in
+        {
+          type = "app";
+          meta.description = "Run a command with the host NVIDIA Vulkan driver in Nix";
+          program = "${launcher}/bin/qulomb-vulkan-nvidia";
+        };
+
+      devShells = forAllSystems (
+        system:
+        let
+          pkgs = import nixpkgs {
+            inherit system;
+            overlays = [ rust-overlay.overlays.default ];
+            config.allowUnfreePredicate = pkg:
+              nixpkgs.lib.getName pkg == "cuda_nvrtc";
+          };
+          rustToolchain = pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml;
+          darwinCargo = pkgs.writeShellScriptBin "cargo" ''
+            # Set the fallback after system shells have stripped dyld variables.
+            export DYLD_FALLBACK_LIBRARY_PATH="${pkgs.lib.makeLibraryPath [ pkgs.zstd ]}''${DYLD_FALLBACK_LIBRARY_PATH:+:$DYLD_FALLBACK_LIBRARY_PATH}"
+            # Dependency build scripts need the dyld environment. Clippy uses its own workspace wrapper.
+            export RUSTC_WRAPPER= CARGO_BUILD_RUSTC_WRAPPER=
+            exec ${rustToolchain}/bin/cargo "$@"
+          '';
+          basePackages = with pkgs; [
+            rustToolchain
+            cargo-deny
+            cmake
+            boost
+            actionlint
+            just
+            maturin
+            pip-audit
+            pre-commit
+            python313
+            ruff
+            shellcheck
+            rustup
+            ty
+            # Keep Nix Python dependencies outside uv's locked project environment.
+            (writeShellScriptBin "uv" ''
+              unset PYTHONPATH
+              exec ${uv}/bin/uv "$@"
+            '')
+          ];
+        in
+        {
+          default = pkgs.mkShell (
+            {
+              packages = pkgs.lib.optional pkgs.stdenv.isDarwin darwinCargo ++ basePackages;
+              shellHook = ''
+                export CARGO_TARGET_DIR="$PWD/target/nix"
+              '';
+            }
+            // pkgs.lib.optionalAttrs pkgs.stdenv.isDarwin {
+              # The bundled LLVM also links against zstd when all features are enabled.
+              buildInputs = [ pkgs.zstd ];
+            }
+            // pkgs.lib.optionalAttrs pkgs.stdenv.isLinux (
+              let
+                cudaNvrtcLib = pkgs.cudaPackages_13_2.cuda_nvrtc.lib;
+              in
+              {
+                # This output contains both libnvrtc and libnvrtc-builtins.
+                # Host driver libraries deliberately stay out of this search
+                # path; cuda-doctor resolves and preloads exact files for its
+                # diagnostic subprocess only.
+                packages = basePackages ++ [ cudaNvrtcLib ];
+                LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath [
+                  pkgs.stdenv.cc.cc.lib
+                  pkgs.zlib
+                  cudaNvrtcLib
+                ];
+              }
+            )
+          );
+        }
+      );
+    };
+}

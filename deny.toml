@@ -1,0 +1,29 @@
+[graph]
+all-features = true
+
+[advisories]
+version = 2
+# ID: RUSTSEC-2024-0436 (paste 1.0.15)
+# impact: unmaintained build-time proc-macro; maintenance/supply-chain risk.
+# This advisory does not report a runtime vulnerability.
+# reason: CubeCL 0.11.0 includes this dependency; no patched version is available.
+# owner: Qulomb maintainers
+# approved: 2026-10-29; retain the existing exception for 0.1.0a1.
+# recheck: 2026-11-28 or the next CubeCL update, whichever comes first.
+# Revisit immediately if an actual vulnerability affecting paste is reported.
+# The recheck date is a comment, not an automatic expiry of the ignore below.
+# upstream: https://rustsec.org/advisories/RUSTSEC-2024-0436.html
+# Temporary exception for RUSTSEC-2026-0543 (chrono 0.4.45).
+# RustSec classifies this as unmaintained, not a reported vulnerability.
+# CubeCL persistence -> Turso -> chrono. Keep the all-features audit enabled.
+# Recheck on the next CubeCL or Turso update, or when the dependency is removed.
+# Revisit immediately if an actual vulnerability is reported.
+# Upstream: https://github.com/tursodatabase/turso/issues/12496
+ignore = ["RUSTSEC-2024-0436", "RUSTSEC-2026-0543"]
+
+[bans]
+# Feature-unified dependency graphs intentionally retain duplicate versions as
+# a visible warning.  The audit reports the graph; it does not choose a
+# compatibility-preserving version or silently ignore a duplicate.
+multiple-versions = "warn"
+highlight = "all"

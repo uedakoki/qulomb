@@ -1,0 +1,716 @@
+name: quality
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+
+concurrency:
+  group: quality-${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('{0}:{1}', github.event.pull_request.head.repo.full_name, github.head_ref) || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  classify:
+    if: ${{ !github.event.repository.private && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      markdown_only: ${{ steps.publish.outputs.markdown_only }}
+      reason: ${{ steps.publish.outputs.reason }}
+      docs_examples_required: ${{ steps.publish.outputs.docs_examples_required }}
+      ecosystem_audit_python_required: ${{ steps.publish.outputs.ecosystem_audit_python_required }}
+      ecosystem_audit_rust_required: ${{ steps.publish.outputs.ecosystem_audit_rust_required }}
+      metal_required: ${{ steps.publish.outputs.metal_required }}
+      metal_reason: ${{ steps.publish.outputs.metal_reason }}
+      latest_rust_required: ${{ steps.publish.outputs.latest_rust_required }}
+      msrv_required: ${{ steps.publish.outputs.msrv_required }}
+      quri_forward_required: ${{ steps.publish.outputs.quri_forward_required }}
+      quri_matrix_required: ${{ steps.publish.outputs.quri_matrix_required }}
+      workflow_lint_required: ${{ steps.publish.outputs.workflow_lint_required }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          # For pull requests, github.sha is GitHub's actual integration revision.
+          ref: ${{ github.sha }}
+      - name: Classify changes
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+          CLASSIFICATION_JSON: ${{ runner.temp }}/classification.json
+          BASE_CLASSIFIER: ${{ runner.temp }}/classify_changes.py
+          BOOTSTRAP_REASON: classifier is not present on base branch
+        run: |
+          set -euo pipefail
+
+          empty_tree="$(git hash-object -t tree -w /dev/null)"
+          classifier="scripts/ci/classify_changes.py"
+          force_full=()
+          bootstrap=false
+
+          case "$EVENT_NAME" in
+            pull_request)
+              base="$PR_BASE_SHA"
+              head="$HEAD_SHA"
+              if git show "${base}:scripts/ci/classify_changes.py" > "$BASE_CLASSIFIER"; then
+                classifier="$BASE_CLASSIFIER"
+              else
+                bootstrap=true
+                force_full=(--force-full "$BOOTSTRAP_REASON")
+              fi
+              ;;
+            push)
+              base="$PUSH_BEFORE_SHA"
+              head="$HEAD_SHA"
+              if [[ "$base" =~ ^0+$ ]]; then
+                base="$empty_tree"
+              fi
+              ;;
+            workflow_dispatch)
+              head="$HEAD_SHA"
+              if git rev-parse --verify --quiet "${head}^" > /dev/null; then
+                base="${head}^"
+              else
+                base="$empty_tree"
+              fi
+              force_full=(--force-full "workflow_dispatch always runs the full gate")
+              ;;
+            *)
+              echo "Unsupported event: $EVENT_NAME" >&2
+              exit 1
+              ;;
+          esac
+
+          # Keep patch integrity as an explicit required gate. The classifier
+          # repeats this check before parsing so direct CLI use remains safe.
+          git diff --check "$base" "$head"
+
+          python3 "$classifier" \
+            --base "$base" \
+            --head "$head" \
+            "${force_full[@]}" > "$CLASSIFICATION_JSON"
+          cat "$CLASSIFICATION_JSON"
+          BOOTSTRAP="$bootstrap" python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          if os.environ["BOOTSTRAP"] == "true":
+              path = Path(os.environ["CLASSIFICATION_JSON"])
+              result = json.loads(path.read_text())
+              result["markdown_only"] = False
+              result["reason"] = os.environ["BOOTSTRAP_REASON"]
+              path.write_text(json.dumps(result))
+          PY
+          if [[ "$bootstrap" == "true" ]]; then
+            echo "Trusted bootstrap classification:"
+            cat "$CLASSIFICATION_JSON"
+          fi
+      - name: Publish classification
+        id: publish
+        env:
+          CLASSIFICATION_JSON: ${{ runner.temp }}/classification.json
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import uuid
+          from pathlib import Path
+
+          result = json.loads(Path(os.environ["CLASSIFICATION_JSON"]).read_text())
+          print("Changed paths:")
+          for path in result["paths"]:
+              print(f"- {path!r}")
+
+          # Missing decisions from a base classifier remain fail-closed.
+          docs_examples_required = result.get("docs_examples_required", True)
+          ecosystem_audit_python_required = result.get("ecosystem_audit_python_required", True)
+          ecosystem_audit_rust_required = result.get("ecosystem_audit_rust_required", True)
+          metal_required = result.get("metal_required", True)
+          metal_reason = result.get("metal_reason", "classifier did not publish a Metal decision")
+          latest_rust_required = result.get("latest_rust_required", True)
+          msrv_required = result.get("msrv_required", True)
+          quri_forward_required = result.get("quri_forward_required", True)
+          quri_matrix_required = result.get("quri_matrix_required", True)
+          workflow_lint_required = result.get("workflow_lint_required", True)
+
+          delimiter = f"EOF_{uuid.uuid4().hex}"
+          with Path(os.environ["GITHUB_OUTPUT"]).open("a") as output:
+              output.write(f"markdown_only={str(result['markdown_only']).lower()}\n")
+              output.write(f"docs_examples_required={str(docs_examples_required).lower()}\n")
+              output.write(f"ecosystem_audit_python_required={str(ecosystem_audit_python_required).lower()}\n")
+              output.write(f"ecosystem_audit_rust_required={str(ecosystem_audit_rust_required).lower()}\n")
+              output.write(f"metal_required={str(metal_required).lower()}\n")
+              output.write(f"metal_reason<<{delimiter}\n{metal_reason}\n{delimiter}\n")
+              output.write(f"latest_rust_required={str(latest_rust_required).lower()}\n")
+              output.write(f"msrv_required={str(msrv_required).lower()}\n")
+              output.write(f"quri_forward_required={str(quri_forward_required).lower()}\n")
+              output.write(f"quri_matrix_required={str(quri_matrix_required).lower()}\n")
+              output.write(f"reason<<{delimiter}\n{result['reason']}\n{delimiter}\n")
+              output.write(f"workflow_lint_required={str(workflow_lint_required).lower()}\n")
+          PY
+
+  docs:
+    needs: classify
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.sha }}
+      - uses: cachix/install-nix-action@448cde739abec1eaf0646249e3d25bb8d9bc7702 # v31.11.2
+      - uses: DeterminateSystems/magic-nix-cache-action@84c0677f58dcedf3b91f8223ce36a9ea5b3c84b7 # v15
+        with:
+          use-flakehub: false
+      - run: nix develop --command just check-docs
+      - name: Run CPU documentation examples
+        if: ${{ needs.classify.outputs.docs_examples_required == 'true' }}
+        run: nix develop --command uv run --locked --group test --extra quri pytest tests/python/test_documentation_examples.py -q
+
+  python:
+    needs: classify
+    if: ${{ needs.classify.outputs.markdown_only != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.sha }}
+      - uses: cachix/install-nix-action@448cde739abec1eaf0646249e3d25bb8d9bc7702 # v31.11.2
+      - uses: DeterminateSystems/magic-nix-cache-action@84c0677f58dcedf3b91f8223ce36a9ea5b3c84b7 # v15
+        with:
+          use-flakehub: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/uv
+            ~/.cargo/git
+            ~/.cargo/registry
+            target/nix
+          key: quality-${{ runner.os }}-${{ github.job }}-${{ hashFiles('flake.lock', 'uv.lock', 'Cargo.lock', 'justfile', 'pyproject.toml', 'Cargo.toml', 'crates/**/Cargo.toml') }}
+          restore-keys: |
+            quality-${{ runner.os }}-${{ github.job }}-
+      - run: nix develop --command just check-python
+
+  rust:
+    needs: classify
+    if: ${{ needs.classify.outputs.markdown_only != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.sha }}
+      - uses: cachix/install-nix-action@448cde739abec1eaf0646249e3d25bb8d9bc7702 # v31.11.2
+      - uses: DeterminateSystems/magic-nix-cache-action@84c0677f58dcedf3b91f8223ce36a9ea5b3c84b7 # v15
+        with:
+          use-flakehub: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/git
+            ~/.cargo/registry
+            target/nix
+          key: quality-${{ runner.os }}-${{ github.job }}-${{ hashFiles('flake.lock', 'Cargo.lock', 'justfile', 'pyproject.toml', 'Cargo.toml', 'crates/**/Cargo.toml') }}
+          restore-keys: |
+            quality-${{ runner.os }}-${{ github.job }}-
+      - name: Check Cargo dependency feature graph
+        run: nix develop --command just cargo-tree-features
+      - name: Run Rust quality gates
+        run: nix develop --command just check-rust
+
+  workflow_lint:
+    needs: classify
+    if: ${{ needs.classify.outputs.workflow_lint_required == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.sha }}
+      - uses: cachix/install-nix-action@448cde739abec1eaf0646249e3d25bb8d9bc7702 # v31.11.2
+      - uses: DeterminateSystems/magic-nix-cache-action@84c0677f58dcedf3b91f8223ce36a9ea5b3c84b7 # v15
+        with:
+          use-flakehub: false
+      - run: nix develop --command just lint-workflows
+
+  msrv:
+    needs: classify
+    if: ${{ needs.classify.outputs.msrv_required == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.sha }}
+      - uses: cachix/install-nix-action@448cde739abec1eaf0646249e3d25bb8d9bc7702 # v31.11.2
+      - uses: DeterminateSystems/magic-nix-cache-action@84c0677f58dcedf3b91f8223ce36a9ea5b3c84b7 # v15
+        with:
+          use-flakehub: false
+      - run: nix develop --command just test-msrv
+
+  quri_matrix:
+    needs: classify
+    if: ${{ needs.classify.outputs.quri_matrix_required == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.sha }}
+      - uses: cachix/install-nix-action@448cde739abec1eaf0646249e3d25bb8d9bc7702 # v31.11.2
+      - uses: DeterminateSystems/magic-nix-cache-action@84c0677f58dcedf3b91f8223ce36a9ea5b3c84b7 # v15
+        with:
+          use-flakehub: false
+      - name: Run the lower/current/latest QURI matrix
+        env:
+          QURI_FORWARD_REQUIRED: ${{ needs.classify.outputs.quri_forward_required }}
+        run: |
+          set -euo pipefail
+          if [[ "$QURI_FORWARD_REQUIRED" == "true" ]]; then
+            nix develop --command just dependency-matrix --forward
+          elif [[ "$QURI_FORWARD_REQUIRED" == "false" ]]; then
+            nix develop --command just dependency-matrix
+          else
+            echo "Unexpected quri_forward_required value: $QURI_FORWARD_REQUIRED" >&2
+            exit 1
+          fi
+
+  ecosystem_audit_rust:
+    needs: classify
+    if: ${{ needs.classify.outputs.ecosystem_audit_rust_required == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.sha }}
+      - uses: cachix/install-nix-action@448cde739abec1eaf0646249e3d25bb8d9bc7702 # v31.11.2
+      - uses: DeterminateSystems/magic-nix-cache-action@84c0677f58dcedf3b91f8223ce36a9ea5b3c84b7 # v15
+        with:
+          use-flakehub: false
+      - run: nix develop --command just audit-dependencies rust
+
+  ecosystem_audit_python:
+    needs: classify
+    if: ${{ needs.classify.outputs.ecosystem_audit_python_required == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.sha }}
+      - uses: cachix/install-nix-action@448cde739abec1eaf0646249e3d25bb8d9bc7702 # v31.11.2
+      - uses: DeterminateSystems/magic-nix-cache-action@84c0677f58dcedf3b91f8223ce36a9ea5b3c84b7 # v15
+        with:
+          use-flakehub: false
+      - run: nix develop --command just audit-dependencies python
+
+  latest_rust:
+    needs: classify
+    if: ${{ needs.classify.outputs.latest_rust_required == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.sha }}
+      - uses: cachix/install-nix-action@448cde739abec1eaf0646249e3d25bb8d9bc7702 # v31.11.2
+      - uses: DeterminateSystems/magic-nix-cache-action@84c0677f58dcedf3b91f8223ce36a9ea5b3c84b7 # v15
+        with:
+          use-flakehub: false
+      - name: Check latest stable Rust with all targets and features
+        run: nix develop --command just test-msrv latest
+
+  quality:
+    needs: [classify, docs, python, rust, workflow_lint, msrv, quri_matrix, ecosystem_audit_rust, ecosystem_audit_python, latest_rust, metal]
+    if: ${{ !github.event.repository.private && always() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      MARKDOWN_ONLY: ${{ needs.classify.outputs.markdown_only }}
+      CLASSIFY_RESULT: ${{ needs.classify.result }}
+      DOCS_RESULT: ${{ needs.docs.result }}
+      PYTHON_RESULT: ${{ needs.python.result }}
+      RUST_RESULT: ${{ needs.rust.result }}
+      WORKFLOW_LINT_REQUIRED: ${{ needs.classify.outputs.workflow_lint_required }}
+      WORKFLOW_LINT_RESULT: ${{ needs.workflow_lint.result }}
+      MSRV_REQUIRED: ${{ needs.classify.outputs.msrv_required }}
+      MSRV_RESULT: ${{ needs.msrv.result }}
+      QURI_MATRIX_REQUIRED: ${{ needs.classify.outputs.quri_matrix_required }}
+      QURI_MATRIX_RESULT: ${{ needs.quri_matrix.result }}
+      ECOSYSTEM_AUDIT_PYTHON_REQUIRED: ${{ needs.classify.outputs.ecosystem_audit_python_required }}
+      ECOSYSTEM_AUDIT_PYTHON_RESULT: ${{ needs.ecosystem_audit_python.result }}
+      ECOSYSTEM_AUDIT_RUST_REQUIRED: ${{ needs.classify.outputs.ecosystem_audit_rust_required }}
+      ECOSYSTEM_AUDIT_RUST_RESULT: ${{ needs.ecosystem_audit_rust.result }}
+      LATEST_RUST_REQUIRED: ${{ needs.classify.outputs.latest_rust_required }}
+      LATEST_RUST_RESULT: ${{ needs.latest_rust.result }}
+      METAL_JOB_RESULT: ${{ needs.metal.result }}
+      METAL_STATUS: ${{ needs.metal.outputs.metal_status }}
+      METAL_TARGET_SHA: ${{ needs.metal.outputs.metal_target_sha }}
+      METAL_RUN_ID: ${{ needs.metal.outputs.metal_run_id }}
+      METAL_RUN_ATTEMPT: ${{ needs.metal.outputs.metal_run_attempt }}
+      METAL_ARTIFACT_ID: ${{ needs.metal.outputs.metal_artifact_id }}
+      METAL_ARTIFACT_NAME: ${{ needs.metal.outputs.metal_artifact_name }}
+      METAL_REQUIRED: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.classify.outputs.metal_required == 'true') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify quality gate results
+        run: |
+          set -euo pipefail
+
+          if [[ "$MARKDOWN_ONLY" == "true" ]]; then
+            [[ "$CLASSIFY_RESULT" == "success" ]]
+            [[ "$DOCS_RESULT" == "success" ]]
+            [[ "$PYTHON_RESULT" == "skipped" ]]
+            [[ "$RUST_RESULT" == "skipped" ]]
+          elif [[ "$MARKDOWN_ONLY" == "false" ]]; then
+            [[ "$CLASSIFY_RESULT" == "success" ]]
+            [[ "$DOCS_RESULT" == "success" ]]
+            [[ "$PYTHON_RESULT" == "success" ]]
+            [[ "$RUST_RESULT" == "success" ]]
+          else
+            echo "Unexpected markdown_only value: $MARKDOWN_ONLY" >&2
+            exit 1
+          fi
+
+          verify_gate() {
+            local name="$1"
+            local required="$2"
+            local result="$3"
+            case "$required" in
+              true)
+                [[ "$result" == "success" ]] || {
+                  echo "Unexpected ${name} result: $result" >&2
+                  return 1
+                }
+                ;;
+              false)
+                [[ "$result" == "skipped" ]] || {
+                  echo "Unexpected ${name} result: $result" >&2
+                  return 1
+                }
+                ;;
+              *)
+                echo "Unexpected ${name}_required value: $required" >&2
+                return 1
+                ;;
+            esac
+          }
+
+          verify_gate "workflow_lint" "$WORKFLOW_LINT_REQUIRED" "$WORKFLOW_LINT_RESULT"
+          verify_gate "msrv" "$MSRV_REQUIRED" "$MSRV_RESULT"
+          verify_gate "quri_matrix" "$QURI_MATRIX_REQUIRED" "$QURI_MATRIX_RESULT"
+          verify_gate "ecosystem_audit_python" "$ECOSYSTEM_AUDIT_PYTHON_REQUIRED" "$ECOSYSTEM_AUDIT_PYTHON_RESULT"
+          verify_gate "ecosystem_audit_rust" "$ECOSYSTEM_AUDIT_RUST_REQUIRED" "$ECOSYSTEM_AUDIT_RUST_RESULT"
+          verify_gate "latest_rust" "$LATEST_RUST_REQUIRED" "$LATEST_RUST_RESULT"
+
+          if [[ "$METAL_REQUIRED" == "true" ]]; then
+            [[ "$METAL_JOB_RESULT" == "success" ]]
+            [[ "$METAL_STATUS" == "available" ]]
+          elif [[ "$METAL_REQUIRED" == "false" ]]; then
+            [[ "$METAL_JOB_RESULT" == "skipped" ]]
+          else
+            echo "Unexpected Metal requirement: $METAL_REQUIRED" >&2
+            exit 1
+          fi
+      - name: Produce unified validation summary
+        if: always()
+        env:
+          VALIDATION_TARGET_SHA: ${{ github.sha }}
+          VALIDATION_RUN_SHA: ${{ github.sha }}
+          VALIDATION_BACKEND_RECORDS_PATH: ${{ runner.temp }}/qulomb-validation-backend-records-${{ github.run_id }}.json
+          VALIDATION_GATE_RESULTS: >-
+            {"classify":{"required":true,"result":"${{ needs.classify.result }}"},"docs":{"required":true,"result":"${{ needs.docs.result }}"},"python":{"required":${{ needs.classify.outputs.markdown_only != 'true' }},"result":"${{ needs.python.result }}"},"rust":{"required":${{ needs.classify.outputs.markdown_only != 'true' }},"result":"${{ needs.rust.result }}"},"workflow_lint":{"required":${{ needs.classify.outputs.workflow_lint_required == 'true' }},"result":"${{ needs.workflow_lint.result }}"},"msrv":{"required":${{ needs.classify.outputs.msrv_required == 'true' }},"result":"${{ needs.msrv.result }}"},"quri_matrix":{"required":${{ needs.classify.outputs.quri_matrix_required == 'true' }},"result":"${{ needs.quri_matrix.result }}"},"ecosystem_audit_python":{"required":${{ needs.classify.outputs.ecosystem_audit_python_required == 'true' }},"result":"${{ needs.ecosystem_audit_python.result }}"},"ecosystem_audit_rust":{"required":${{ needs.classify.outputs.ecosystem_audit_rust_required == 'true' }},"result":"${{ needs.ecosystem_audit_rust.result }}"},"latest_rust":{"required":${{ needs.classify.outputs.latest_rust_required == 'true' }},"result":"${{ needs.latest_rust.result }}"}}
+          # VALIDATION_BACKEND_RECORDS is assembled from same-run raw artifact
+          # outputs below; CUDA remains explicitly not-run in this workflow.
+          METAL_JOB_RESULT: ${{ needs.metal.result }}
+          METAL_STATUS: ${{ needs.metal.outputs.metal_status }}
+          METAL_TARGET_SHA: ${{ needs.metal.outputs.metal_target_sha }}
+          METAL_RUN_ID: ${{ needs.metal.outputs.metal_run_id }}
+          METAL_RUN_ATTEMPT: ${{ needs.metal.outputs.metal_run_attempt }}
+          METAL_ARTIFACT_ID: ${{ needs.metal.outputs.metal_artifact_id }}
+          METAL_ARTIFACT_NAME: ${{ needs.metal.outputs.metal_artifact_name }}
+          METAL_REQUIRED: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.classify.outputs.metal_required == 'true') }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          job_result = os.environ.get("METAL_JOB_RESULT", "")
+          status = os.environ.get("METAL_STATUS", "").strip()
+          if job_result == "skipped":
+              status = "not-run"
+          elif not status:
+              status = {
+                  "failure": "failed",
+                  "cancelled": "unknown",
+                  "success": "unknown",
+              }.get(job_result, "unknown")
+          required = os.environ.get("METAL_REQUIRED") == "true" and job_result != "skipped"
+          metal = {"required": required, "status": status}
+          reference = {
+              "target_sha": os.environ.get("METAL_TARGET_SHA", "").strip(),
+              "run_id": os.environ.get("METAL_RUN_ID", "").strip(),
+              "run_attempt": os.environ.get("METAL_RUN_ATTEMPT", "").strip(),
+              "artifact_id": os.environ.get("METAL_ARTIFACT_ID", "").strip(),
+              "artifact_name": os.environ.get("METAL_ARTIFACT_NAME", "").strip(),
+          }
+          if all(reference.values()) and status != "not-run":
+              metal["reference"] = reference
+          records = {
+              "cuda": {"required": False, "status": "not-run"},
+              "metal": metal,
+          }
+          path = Path(os.environ["VALIDATION_BACKEND_RECORDS_PATH"])
+          path.write_text(json.dumps(records, sort_keys=True) + "\n", encoding="utf-8")
+          print(json.dumps(records, sort_keys=True))
+          PY
+          python3 scripts/ci/produce_validation_summary.py \
+            --output "$RUNNER_TEMP/qulomb-validation-summary-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.json" \
+            --target-sha "$VALIDATION_TARGET_SHA" \
+            --run-sha "$VALIDATION_RUN_SHA" \
+            --run-id "$GITHUB_RUN_ID" \
+            --run-attempt "$GITHUB_RUN_ATTEMPT" \
+            --repository "$GITHUB_REPOSITORY" \
+            --workflow "$GITHUB_WORKFLOW" \
+            --event-name "$GITHUB_EVENT_NAME" \
+            --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            --gate-results-json "$VALIDATION_GATE_RESULTS" \
+            --backend-records-file "$VALIDATION_BACKEND_RECORDS_PATH"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        name: Upload transient validation summary
+        if: always()
+        with:
+          name: qulomb-validation-summary-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/qulomb-validation-summary-${{ github.run_id }}-${{ github.run_attempt }}.json
+          if-no-files-found: error
+          retention-days: 14
+
+  metal:
+    # Keep hosted Metal separate from the CPU quality aggregate. Dispatch always
+    # forces it; automatic runs require a Metal-facing push to main.
+    needs: classify
+    outputs:
+      metal_status: ${{ steps.metal_record.outputs.status }}
+      metal_target_sha: ${{ steps.metal_record.outputs.target_sha }}
+      metal_run_id: ${{ steps.metal_record.outputs.run_id }}
+      metal_run_attempt: ${{ steps.metal_record.outputs.run_attempt }}
+      metal_artifact_id: ${{ steps.upload_metal_evidence.outputs.artifact-id }}
+      metal_artifact_name: qulomb-metal-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+    if: ${{ !github.event.repository.private && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.classify.outputs.metal_required == 'true')) }}
+    runs-on: xcode-27
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: cachix/install-nix-action@448cde739abec1eaf0646249e3d25bb8d9bc7702 # v31.11.2
+      - name: Resolve Metal cache keys
+        id: metal_cache_keys
+        env:
+          # Hash every repository input that can affect the feature-enabled
+          # target/nix artifact. The exact key is therefore reusable across
+          # compatible commits without restoring a stale source artifact.
+          METAL_TARGET_CACHE_KEY: metal-target-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/workflows/quality.yml', 'flake.nix', 'flake.lock', '.python-version', '.cargo/config.toml', 'Cargo.toml', 'Cargo.lock', 'uv.lock', 'crates/**/*', 'pyproject.toml', 'python/**/*', 'justfile') }}
+          METAL_CARGO_CACHE_KEY: metal-cargo-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.lock', 'Cargo.lock', 'justfile', 'Cargo.toml', 'crates/**/Cargo.toml', '.cargo/config.toml') }}
+          METAL_UV_CACHE_KEY: metal-uv-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('flake.lock', 'uv.lock', 'justfile', 'pyproject.toml', '.python-version') }}
+        run: |
+          set -euo pipefail
+          {
+            printf 'target_key=%s\n' "$METAL_TARGET_CACHE_KEY"
+            printf 'cargo_key=%s\n' "$METAL_CARGO_CACHE_KEY"
+            printf 'uv_key=%s\n' "$METAL_UV_CACHE_KEY"
+          } >> "$GITHUB_OUTPUT"
+      # Restore each layer independently. A failed cache service is observable
+      # in Actions logs but remains performance-only; the gates below stay strict.
+      - name: Restore target/nix cache
+        id: metal_target_cache_restore
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/nix
+          # Never use a prefix key: a partial target artifact can be reused
+          # only when its complete build-input content hash matches exactly.
+          key: ${{ steps.metal_cache_keys.outputs.target_key }}
+      - name: Restore Cargo dependency caches
+        id: metal_cargo_cache_restore
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: ${{ steps.metal_cache_keys.outputs.cargo_key }}
+          restore-keys: |
+            metal-cargo-${{ runner.os }}-${{ runner.arch }}-
+      - name: Restore uv cache
+        id: metal_uv_cache_restore
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/uv
+          key: ${{ steps.metal_cache_keys.outputs.uv_key }}
+          restore-keys: |
+            metal-uv-${{ runner.os }}-${{ runner.arch }}-
+      - name: Clean failed Metal cache restores
+        if: always()
+        env:
+          TARGET_RESTORE_OUTCOME: ${{ steps.metal_target_cache_restore.outcome }}
+          CARGO_RESTORE_OUTCOME: ${{ steps.metal_cargo_cache_restore.outcome }}
+          UV_RESTORE_OUTCOME: ${{ steps.metal_uv_cache_restore.outcome }}
+        run: |
+          set -euo pipefail
+          # Remove only a layer whose restore actually failed. A cache miss is
+          # already a cold rebuild and must not delete user data.
+          if [[ "$TARGET_RESTORE_OUTCOME" == failure || "$TARGET_RESTORE_OUTCOME" == cancelled ]]; then
+            rm -rf -- "$GITHUB_WORKSPACE/target/nix"
+          fi
+          if [[ "$CARGO_RESTORE_OUTCOME" == failure || "$CARGO_RESTORE_OUTCOME" == cancelled ]]; then
+            rm -rf -- "$HOME/.cargo/registry" "$HOME/.cargo/git"
+          fi
+          if [[ "$UV_RESTORE_OUTCOME" == failure || "$UV_RESTORE_OUTCOME" == cancelled ]]; then
+            rm -rf -- "$HOME/.cache/uv"
+          fi
+      - name: Run Metal tests
+        id: metal_tests
+        run: |
+          set +e
+          test_log="$RUNNER_TEMP/qulomb-metal-test-metal-${GITHUB_RUN_ID}.log"
+          workflow_result="$RUNNER_TEMP/qulomb-metal-workflow-${GITHUB_RUN_ID}.json"
+          export METAL_WORKFLOW_RESULT="$workflow_result"
+          nix develop --command just test-metal >"$test_log" 2>&1
+          test_exit_status=$?
+          cat "$test_log"
+          printf 'exit_status=%s\n' "$test_exit_status" >> "$GITHUB_OUTPUT"
+          exit "$test_exit_status"
+      - name: Run large-state native count test (25 qubits)
+        id: metal_large_state
+        env:
+          # Reuse the feature-enabled artifact built by test-metal. Keeping
+          # this explicit also makes a cold target-cache rebuild deterministic.
+          CARGO_TARGET_DIR: ${{ github.workspace }}/target/nix
+        run: nix develop --command uv run --locked --no-sync cargo test -p qulomb-core --features metal --test metal_simulator metal_native_sample_counts_do_not_reject_statevectors_over_retired_state_size_cap -- --ignored --exact --test-threads=1
+      - name: Emit Metal raw evidence record
+        id: metal_record
+        if: always()
+        env:
+          VALIDATION_TARGET_SHA: ${{ github.sha }}
+          VALIDATION_RUN_ID: ${{ github.run_id }}
+          VALIDATION_RUN_ATTEMPT: ${{ github.run_attempt }}
+          VALIDATION_ARTIFACT_NAME: qulomb-metal-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          METAL_LARGE_STATE_OUTCOME: ${{ steps.metal_large_state.outcome }}
+          METAL_TESTS_OUTCOME: ${{ steps.metal_tests.outcome }}
+          METAL_WORKFLOW_RESULT: ${{ runner.temp }}/qulomb-metal-workflow-${{ github.run_id }}.json
+        run: |
+          set -euo pipefail
+          python3 -m tools.diagnostics metal-evidence-record \
+            --workflow-result "$METAL_WORKFLOW_RESULT" \
+            --output "$RUNNER_TEMP/qulomb-metal-evidence-${VALIDATION_RUN_ID}.json"
+      - name: Check Metal cache save eligibility
+        id: metal_cache_save_gate
+        if: always()
+        env:
+          ELIGIBLE: ${{ steps.metal_tests.outcome == 'success' && steps.metal_large_state.outcome == 'success' && steps.metal_record.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          printf 'eligible=%s\n' "$ELIGIBLE" >> "$GITHUB_OUTPUT"
+          if [[ "$ELIGIBLE" != true ]]; then
+            echo 'Mandatory Metal gate or evidence failed; cache save is disabled.' >&2
+            exit 1
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload_metal_evidence
+        name: Upload Metal raw evidence artifact
+        if: always()
+        with:
+          name: qulomb-metal-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/qulomb-metal-evidence-*.json
+            ${{ runner.temp }}/qulomb-metal-*.log
+          if-no-files-found: error
+          retention-days: 14
+      # Save is deliberately last and only after the correctness/evidence
+      # gate plus artifact upload succeeded. Production writes remain
+      # restricted to successful pushes to main.
+      - name: Save target/nix cache
+        id: metal_target_cache_save
+        if: ${{ success() && steps.metal_cache_save_gate.outputs.eligible == 'true' && steps.upload_metal_evidence.outcome == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/nix
+          key: ${{ steps.metal_cache_keys.outputs.target_key }}
+      - name: Save Cargo dependency caches
+        id: metal_cargo_cache_save
+        if: ${{ success() && steps.metal_cache_save_gate.outputs.eligible == 'true' && steps.upload_metal_evidence.outcome == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: ${{ steps.metal_cache_keys.outputs.cargo_key }}
+      - name: Save uv cache
+        id: metal_uv_cache_save
+        if: ${{ success() && steps.metal_cache_save_gate.outputs.eligible == 'true' && steps.upload_metal_evidence.outcome == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/uv
+          key: ${{ steps.metal_cache_keys.outputs.uv_key }}

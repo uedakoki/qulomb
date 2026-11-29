@@ -1,0 +1,5 @@
+# `cudarc 0.19.7`, pinned transitively by CubeCL 0.10.0, recognizes CUDA
+# binding schemas only through 13.2. Dynamic loading keeps this a compile-time
+# schema selection; runtime host/toolkit availability is probed separately.
+[env]
+CUDARC_CUDA_VERSION = { value = "13020", force = false }

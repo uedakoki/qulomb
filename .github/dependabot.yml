@@ -1,0 +1,39 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+    open-pull-requests-limit: 1
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      cargo-cubecl:
+        patterns:
+          - "cubecl*"
+      cargo-other:
+        patterns:
+          - "*"
+        exclude-patterns:
+          - "cubecl*"
+    open-pull-requests-limit: 2
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      uv-quri-parts:
+        patterns:
+          - "quri-parts-*"
+      uv-other:
+        patterns:
+          - "*"
+        exclude-patterns:
+          - "quri-parts-*"
+    open-pull-requests-limit: 2

@@ -1,0 +1,3331 @@
+[
+  {
+    "case": "H2",
+    "mode": "RECORDED",
+    "operation": "diagnostic",
+    "environment": {
+      "python": "3.13.13",
+      "versions": {
+        "numpy": "2.5.3",
+        "pyscf": "2.14.0",
+        "openfermion": "1.5.1",
+        "quri-parts-core": "0.27.0",
+        "quri-parts-qulacs": "0.27.0",
+        "qulacs": "0.6.14"
+      },
+      "configured_threads": {
+        "OMP_NUM_THREADS": "1",
+        "QULACS_NUM_THREADS": "1",
+        "OPENBLAS_NUM_THREADS": null,
+        "MKL_NUM_THREADS": null,
+        "VECLIB_MAXIMUM_THREADS": null,
+        "BLIS_NUM_THREADS": null,
+        "NUMEXPR_NUM_THREADS": null,
+        "RAYON_NUM_THREADS": null
+      },
+      "imports_from_site_packages": true,
+      "wheel": "raw-e20e7dc/qulomb-0.1.0-cp313-cp313-macosx_27_0_arm64.whl",
+      "wheel_source": "e20e7dc6896f377222ec88d13ec25053d4fb53ab",
+      "wheel_sha256": "ea5cf9d321ab678814bb019eb82b358d9f8f6e89ba00383ddd57f340b86eeb0d",
+      "native_sha256": "590af91e139ae5af2db8ca6c45cfdbe56eda7d9d858fc04efbe0e7e4c7889324",
+      "example_source_commit": "5166c3658bad11fea4ae139ec13698a213248d5e",
+      "example_source_tree": "0e506d493d3db38ca32f356c2ee919d3e579bc97",
+      "helper_provenance_commit": "c09dbeea85994437f8cc807c5e147ef25f89d0f6",
+      "example_sha256": "9a66dcda21dae72b43391a553a3670c34cc13adc7b04bfa7163362a034da372e",
+      "example_source_git_blob": "f764a3ba047adb5addd228e727fd0693917d1e6a",
+      "qulacs_binary": "qulacs_core.cpython-313-darwin.so",
+      "qulacs_binary_sha256": "0954c10062d042c24081af55b1b071220e96a9454633a1c6763a83d01c6809e0",
+      "environment_script": "chemistry_current.py",
+      "notebook_lock_sha256": "15abeaa7f4b15d6044bb178f9ff98a82a38882d62ccc87a189d1494a3cbbcbdd",
+      "execution_script": "diagnostic.py",
+      "execution_script_sha256": "ba7015415421ee92d63a376e9b5923c65ec915d8b55e8bd098a326716bdc6d3a",
+      "execution_log_sha256": "07d7984f6887881f59119b6e2e3fff31f179c503b4c13da30344c11368d563a9",
+      "saved_record_sha256": "74a07880be1fa9e511937a0c9473a6b943f7a6989cbd53a529f311769921caf9"
+    },
+    "backends": [
+      {
+        "engine": "qulomb",
+        "device": "metal",
+        "precision": "f32",
+        "route_id": "qulomb-metal-f32",
+        "status": "completed",
+        "evaluation_mode": "raw + normalized diagnostic",
+        "expectation_convention": "raw v†Hv",
+        "energies": [
+          -1.13728397117709
+        ],
+        "norm": 1.0000001192092896,
+        "normalized_reference_ha": -1.1372838356022918,
+        "samples_seconds": [
+          0.00969624996650964
+        ],
+        "max_error_vs_cpu_f64": null,
+        "sample_window": "one endpoint base H/I pair; excludes gradient",
+        "gradient": {
+          "kind": "normalized ideal-circuit parameter-shift approximation",
+          "gradient_l2": 9.430088951573046e-06,
+          "values": [
+            0.0,
+            -9.430088951573046e-06
+          ]
+        },
+        "stop_reason": "gradient threshold reached",
+        "stop_threshold_reached": true,
+        "reference_stationarity_confirmed": null,
+        "normalized_gap_vs_casci_ha": -1.1137899491586722e-09,
+        "max_error_vs_qulacs_f64": 1.3670222043238311e-07,
+        "normalized_error_vs_qulacs_f64": 1.1274225997226495e-09,
+        "raw_benchmark_pass": true,
+        "norm_pass": true,
+        "normalized_diagnostic_pass": true
+      },
+      {
+        "engine": "qulacs",
+        "device": "cpu",
+        "precision": "f64",
+        "route_id": "qulacs-cpu-f64",
+        "status": "completed",
+        "evaluation_mode": "raw + normalized diagnostic",
+        "expectation_convention": "raw v†Hv",
+        "energies": [
+          -1.1372838344748695
+        ],
+        "norm": 1.0000000000000002,
+        "normalized_reference_ha": -1.1372838344748692,
+        "samples_seconds": [
+          0.0006078329752199352
+        ],
+        "max_error_vs_cpu_f64": null,
+        "sample_window": "one endpoint base H/I pair; excludes gradient",
+        "gradient": {
+          "kind": "normalized ideal-circuit parameter-shift approximation",
+          "gradient_l2": 9.399974795077764e-06,
+          "values": [
+            -1.3924377206819827e-09,
+            -9.399974691945423e-06
+          ]
+        },
+        "stop_reason": "reference validation only; no optimizer",
+        "stop_threshold_reached": null,
+        "reference_stationarity_confirmed": true,
+        "normalized_gap_vs_casci_ha": 1.3632650563977222e-11
+      }
+    ],
+    "optimization": [
+      {
+        "updates_completed": 0,
+        "parameters": [
+          -0.0032168257071351425,
+          -0.009072869688952854
+        ],
+        "energy": {
+          "route": "Metal",
+          "trace_step": 0,
+          "kind": "base",
+          "parameters": [
+            -0.0032168257071351425,
+            -0.009072869688952854
+          ],
+          "N_Hraw": -1.1133173676810477,
+          "D_Iraw_squared_mass": 0.9999997615814209,
+          "R_normalized": -1.1133176331166559,
+          "norm_squared_mass_drift": 2.384185791015625e-07,
+          "norm_squared_mass_pass": true,
+          "pair_seconds": 0.06498462497256696,
+          "same_bound_H_I": true,
+          "bound_state_id": 4764594400
+        },
+        "gradient_values": [
+          -0.014674702446286825,
+          -0.3910431588606766
+        ],
+        "gradient_L2": 0.3913184112505102,
+        "point_seconds": 0.2864396250224672,
+        "CASCI_gap_ha": 0.02396620137184602,
+        "stop_reason": "continuing",
+        "engine": "qulomb",
+        "device": "metal",
+        "precision": "f32",
+        "route_id": "qulomb-metal-f32",
+        "iteration": 0,
+        "error_vs_casci": 0.02396620137184602,
+        "evaluation_mode": "normalized"
+      },
+      {
+        "updates_completed": 1,
+        "parameters": [
+          -0.001015620340192119,
+          0.04958360414014863
+        ],
+        "energy": {
+          "route": "Metal",
+          "trace_step": 1,
+          "kind": "base",
+          "parameters": [
+            -0.001015620340192119,
+            0.04958360414014863
+          ],
+          "N_Hraw": -1.1308184256984697,
+          "D_Iraw_squared_mass": 1.0000003576278687,
+          "R_normalized": -1.130818021286431,
+          "norm_squared_mass_drift": 3.5762786865234375e-07,
+          "norm_squared_mass_pass": true,
+          "pair_seconds": 0.00925829098559916,
+          "same_bound_H_I": true,
+          "bound_state_id": 4764861056
+        },
+        "gradient_values": [
+          -0.0043248420782404096,
+          -0.2042774090024527
+        ],
+        "gradient_L2": 0.2043231853896103,
+        "point_seconds": 0.2309639579616487,
+        "CASCI_gap_ha": 0.006465813202070958,
+        "stop_reason": "continuing",
+        "engine": "qulomb",
+        "device": "metal",
+        "precision": "f32",
+        "route_id": "qulomb-metal-f32",
+        "iteration": 1,
+        "error_vs_casci": 0.006465813202070958,
+        "evaluation_mode": "normalized"
+      },
+      {
+        "updates_completed": 2,
+        "parameters": [
+          -0.0003668940284560575,
+          0.08022521549051653
+        ],
+        "energy": {
+          "route": "Metal",
+          "trace_step": 2,
+          "kind": "base",
+          "parameters": [
+            -0.0003668940284560575,
+            0.08022521549051653
+          ],
+          "N_Hraw": -1.1355662670459497,
+          "D_Iraw_squared_mass": 0.9999997615814209,
+          "R_normalized": -1.1355665377861102,
+          "norm_squared_mass_drift": 2.384185791015625e-07,
+          "norm_squared_mass_pass": true,
+          "pair_seconds": 0.009279999998398125,
+          "same_bound_H_I": true,
+          "bound_state_id": 4764913104
+        },
+        "gradient_values": [
+          -0.001496772497351917,
+          -0.10544038414988215
+        ],
+        "gradient_L2": 0.10545100728577014,
+        "point_seconds": 0.23184770898660645,
+        "CASCI_gap_ha": 0.0017172967023917352,
+        "stop_reason": "continuing",
+        "engine": "qulomb",
+        "device": "metal",
+        "precision": "f32",
+        "route_id": "qulomb-metal-f32",
+        "iteration": 2,
+        "error_vs_casci": 0.0017172967023917352,
+        "evaluation_mode": "normalized"
+      },
+      {
+        "updates_completed": 3,
+        "parameters": [
+          -0.00014237815385326994,
+          0.09604127311299886
+        ],
+        "energy": {
+          "route": "Metal",
+          "trace_step": 3,
+          "kind": "base",
+          "parameters": [
+            -0.00014237815385326994,
+            0.09604127311299886
+          ],
+          "N_Hraw": -1.1368297145539101,
+          "D_Iraw_squared_mass": 1.0,
+          "R_normalized": -1.1368297145539101,
+          "norm_squared_mass_drift": 0.0,
+          "norm_squared_mass_pass": true,
+          "pair_seconds": 0.00890220794826746,
+          "same_bound_H_I": true,
+          "bound_state_id": 4764913776
+        },
+        "gradient_values": [
+          -0.0005669099460332561,
+          -0.05424679466370891
+        ],
+        "gradient_L2": 0.05424975684898052,
+        "point_seconds": 0.2331774170161225,
+        "CASCI_gap_ha": 0.0004541199345917679,
+        "stop_reason": "continuing",
+        "engine": "qulomb",
+        "device": "metal",
+        "precision": "f32",
+        "route_id": "qulomb-metal-f32",
+        "iteration": 3,
+        "error_vs_casci": 0.0004541199345917679,
+        "evaluation_mode": "normalized"
+      },
+      {
+        "updates_completed": 4,
+        "parameters": [
+          -5.7341661948281526e-05,
+          0.1041782923125552
+        ],
+        "energy": {
+          "route": "Metal",
+          "trace_step": 4,
+          "kind": "base",
+          "parameters": [
+            -5.7341661948281526e-05,
+            0.1041782923125552
+          ],
+          "N_Hraw": -1.1371632070293571,
+          "D_Iraw_squared_mass": 0.9999994039535522,
+          "R_normalized": -1.1371638848318513,
+          "norm_squared_mass_drift": 5.960464477539062e-07,
+          "norm_squared_mass_pass": true,
+          "pair_seconds": 0.009477000043261796,
+          "same_bound_H_I": true,
+          "bound_state_id": 4764913008
+        },
+        "gradient_values": [
+          -0.00022548794737731193,
+          -0.027884833864193027
+        ],
+        "gradient_L2": 0.02788574554226691,
+        "point_seconds": 0.24159450002480298,
+        "CASCI_gap_ha": 0.00011994965665063084,
+        "stop_reason": "continuing",
+        "engine": "qulomb",
+        "device": "metal",
+        "precision": "f32",
+        "route_id": "qulomb-metal-f32",
+        "iteration": 4,
+        "error_vs_casci": 0.00011994965665063084,
+        "evaluation_mode": "normalized"
+      },
+      {
+        "updates_completed": 5,
+        "parameters": [
+          -2.3518469841684738e-05,
+          0.10836101739218415
+        ],
+        "energy": {
+          "route": "Metal",
+          "trace_step": 5,
+          "kind": "base",
+          "parameters": [
+            -2.3518469841684738e-05,
+            0.10836101739218415
+          ],
+          "N_Hraw": -1.1372520893205635,
+          "D_Iraw_squared_mass": 0.9999999403953552,
+          "R_normalized": -1.1372521571060743,
+          "norm_squared_mass_drift": 5.960464477539063e-08,
+          "norm_squared_mass_pass": true,
+          "pair_seconds": 0.009862124978099018,
+          "same_bound_H_I": true,
+          "bound_state_id": 4764914064
+        },
+        "gradient_values": [
+          -9.223667482904929e-05,
+          -0.014330145802813936
+        ],
+        "gradient_L2": 0.014330442642643297,
+        "point_seconds": 0.23812162497779354,
+        "CASCI_gap_ha": 3.167738242759732e-05,
+        "stop_reason": "continuing",
+        "engine": "qulomb",
+        "device": "metal",
+        "precision": "f32",
+        "route_id": "qulomb-metal-f32",
+        "iteration": 5,
+        "error_vs_casci": 3.167738242759732e-05,
+        "evaluation_mode": "normalized"
+      },
+      {
+        "updates_completed": 6,
+        "parameters": [
+          -9.682968617327344e-06,
+          0.11051053926260625
+        ],
+        "energy": {
+          "route": "Metal",
+          "trace_step": 6,
+          "kind": "base",
+          "parameters": [
+            -9.682968617327344e-06,
+            0.11051053926260625
+          ],
+          "N_Hraw": -1.1372752225348053,
+          "D_Iraw_squared_mass": 0.9999997615814209,
+          "R_normalized": -1.1372754936824125,
+          "norm_squared_mass_drift": 2.384185791015625e-07,
+          "norm_squared_mass_pass": true,
+          "pair_seconds": 0.009924457990564406,
+          "same_bound_H_I": true,
+          "bound_state_id": 4764913968
+        },
+        "gradient_values": [
+          -3.7432352938515656e-05,
+          -0.00736408162760295
+        ],
+        "gradient_L2": 0.007364176763158652,
+        "point_seconds": 0.24134808301459998,
+        "CASCI_gap_ha": 8.3408060893575e-06,
+        "stop_reason": "continuing",
+        "engine": "qulomb",
+        "device": "metal",
+        "precision": "f32",
+        "route_id": "qulomb-metal-f32",
+        "iteration": 6,
+        "error_vs_casci": 8.3408060893575e-06,
+        "evaluation_mode": "normalized"
+      },
+      {
+        "updates_completed": 7,
+        "parameters": [
+          -4.068115676549995e-06,
+          0.1116151515067467
+        ],
+        "energy": {
+          "route": "Metal",
+          "trace_step": 7,
+          "kind": "base",
+          "parameters": [
+            -4.068115676549995e-06,
+            0.1116151515067467
+          ],
+          "N_Hraw": -1.137281562745668,
+          "D_Iraw_squared_mass": 0.9999999403953552,
+          "R_normalized": -1.1372816305329356,
+          "norm_squared_mass_drift": 5.960464477539063e-08,
+          "norm_squared_mass_pass": true,
+          "pair_seconds": 0.009324915998149663,
+          "same_bound_H_I": true,
+          "bound_state_id": 4764913872
+        },
+        "gradient_values": [
+          -1.5785336636042757e-05,
+          -0.003784410921367061
+        ],
+        "gradient_L2": 0.0037844438427085954,
+        "point_seconds": 0.24043887498555705,
+        "CASCI_gap_ha": 2.2039555662711763e-06,
+        "stop_reason": "continuing",
+        "engine": "qulomb",
+        "device": "metal",
+        "precision": "f32",
+        "route_id": "qulomb-metal-f32",
+        "iteration": 7,
+        "error_vs_casci": 2.2039555662711763e-06,
+        "evaluation_mode": "normalized"
+      },
+      {
+        "updates_completed": 8,
+        "parameters": [
+          -1.7003151811435818e-06,
+          0.11218281314495175
+        ],
+        "energy": {
+          "route": "Metal",
+          "trace_step": 8,
+          "kind": "base",
+          "parameters": [
+            -1.7003151811435818e-06,
+            0.11218281314495175
+          ],
+          "N_Hraw": -1.137282670971001,
+          "D_Iraw_squared_mass": 0.9999995231628418,
+          "R_normalized": -1.1372832132698967,
+          "norm_squared_mass_drift": 4.76837158203125e-07,
+          "norm_squared_mass_pass": true,
+          "pair_seconds": 0.00947420799639076,
+          "same_bound_H_I": true,
+          "bound_state_id": 4764912912
+        },
+        "gradient_values": [
+          -6.784253274161323e-06,
+          -0.0019445456136632094
+        ],
+        "gradient_L2": 0.0019445574482923654,
+        "point_seconds": 0.23912620800547302,
+        "CASCI_gap_ha": 6.212186052234614e-07,
+        "stop_reason": "continuing",
+        "engine": "qulomb",
+        "device": "metal",
+        "precision": "f32",
+        "route_id": "qulomb-metal-f32",
+        "iteration": 8,
+        "error_vs_casci": 6.212186052234614e-07,
+        "evaluation_mode": "normalized"
+      },
+      {
+        "updates_completed": 9,
+        "parameters": [
+          -6.826771900193834e-07,
+          0.11247449498700124
+        ],
+        "energy": {
+          "route": "Metal",
+          "trace_step": 9,
+          "kind": "base",
+          "parameters": [
+            -6.826771900193834e-07,
+            0.11247449498700124
+          ],
+          "N_Hraw": -1.137283721782161,
+          "D_Iraw_squared_mass": 1.0,
+          "R_normalized": -1.137283721782161,
+          "norm_squared_mass_drift": 0.0,
+          "norm_squared_mass_pass": true,
+          "pair_seconds": 0.00910954101709649,
+          "same_bound_H_I": true,
+          "bound_state_id": 4764913104
+        },
+        "gradient_values": [
+          -2.823983757171966e-06,
+          -0.0009991860700680408
+        ],
+        "gradient_L2": 0.000999190060750344,
+        "point_seconds": 0.24161949998233467,
+        "CASCI_gap_ha": 1.1270634092674925e-07,
+        "stop_reason": "continuing",
+        "engine": "qulomb",
+        "device": "metal",
+        "precision": "f32",
+        "route_id": "qulomb-metal-f32",
+        "iteration": 9,
+        "error_vs_casci": 1.1270634092674925e-07,
+        "evaluation_mode": "normalized"
+      },
+      {
+        "updates_completed": 10,
+        "parameters": [
+          -2.590796264435885e-07,
+          0.11262437289751144
+        ],
+        "energy": {
+          "route": "Metal",
+          "trace_step": 10,
+          "kind": "base",
+          "parameters": [
+            -2.590796264435885e-07,
+            0.11262437289751144
+          ],
+          "N_Hraw": -1.1372833274446181,
+          "D_Iraw_squared_mass": 0.9999995827674866,
+          "R_normalized": -1.1372838019563973,
+          "norm_squared_mass_drift": 4.172325134277344e-07,
+          "norm_squared_mass_pass": true,
+          "pair_seconds": 0.009546583984047174,
+          "same_bound_H_I": true,
+          "bound_state_id": 4764913776
+        },
+        "gradient_values": [
+          -1.1920994857916867e-06,
+          -0.0005134767203129331
+        ],
+        "gradient_L2": 0.0005134781041140023,
+        "point_seconds": 0.244577459001448,
+        "CASCI_gap_ha": 3.253210456577449e-08,
+        "stop_reason": "continuing",
+        "engine": "qulomb",
+        "device": "metal",
+        "precision": "f32",
+        "route_id": "qulomb-metal-f32",
+        "iteration": 10,
+        "error_vs_casci": 3.253210456577449e-08,
+        "evaluation_mode": "normalized"
+      },
+      {
+        "updates_completed": 11,
+        "parameters": [
+          -8.026470357483549e-08,
+          0.11270139440555837
+        ],
+        "energy": {
+          "route": "Metal",
+          "trace_step": 11,
+          "kind": "base",
+          "parameters": [
+            -8.026470357483549e-08,
+            0.11270139440555837
+          ],
+          "N_Hraw": -1.137283534269929,
+          "D_Iraw_squared_mass": 0.9999997615814209,
+          "R_normalized": -1.137283805419518,
+          "norm_squared_mass_drift": 2.384185791015625e-07,
+          "norm_squared_mass_pass": true,
+          "pair_seconds": 0.009758290951140225,
+          "same_bound_H_I": true,
+          "bound_state_id": 4764913584
+        },
+        "gradient_values": [
+          -1.1181664405501834e-07,
+          -0.00026387308930970327
+        ],
+        "gradient_L2": 0.00026387311300094316,
+        "point_seconds": 0.24489137495402247,
+        "CASCI_gap_ha": 2.9068983886659794e-08,
+        "stop_reason": "continuing",
+        "engine": "qulomb",
+        "device": "metal",
+        "precision": "f32",
+        "route_id": "qulomb-metal-f32",
+        "iteration": 11,
+        "error_vs_casci": 2.9068983886659794e-08,
+        "evaluation_mode": "normalized"
+      },
+      {
+        "updates_completed": 12,
+        "parameters": [
+          -6.349220696658273e-08,
+          0.11274097536895483
+        ],
+        "energy": {
+          "route": "Metal",
+          "trace_step": 12,
+          "kind": "base",
+          "parameters": [
+            -6.349220696658273e-08,
+            0.11274097536895483
+          ],
+          "N_Hraw": -1.1372837914798106,
+          "D_Iraw_squared_mass": 0.9999999403953552,
+          "R_normalized": -1.137283859267211,
+          "norm_squared_mass_drift": 5.960464477539063e-08,
+          "norm_squared_mass_pass": true,
+          "pair_seconds": 0.009788374998606741,
+          "same_bound_H_I": true,
+          "bound_state_id": 4764912720
+        },
+        "gradient_values": [
+          -8.997408729172207e-08,
+          -0.00013560781195590121
+        ],
+        "gradient_L2": 0.00013560784180423877,
+        "point_seconds": 0.24061812495347112,
+        "CASCI_gap_ha": -2.4778709084571915e-08,
+        "stop_reason": "continuing",
+        "engine": "qulomb",
+        "device": "metal",
+        "precision": "f32",
+        "route_id": "qulomb-metal-f32",
+        "iteration": 12,
+        "error_vs_casci": -2.4778709084571915e-08,
+        "evaluation_mode": "normalized"
+      },
+      {
+        "updates_completed": 13,
+        "parameters": [
+          -4.999609387282442e-08,
+          0.11276131654074822
+        ],
+        "energy": {
+          "route": "Metal",
+          "trace_step": 13,
+          "kind": "base",
+          "parameters": [
+            -4.999609387282442e-08,
+            0.11276131654074822
+          ],
+          "N_Hraw": -1.137283179477545,
+          "D_Iraw_squared_mass": 0.999999463558197,
+          "R_normalized": -1.1372837895641117,
+          "norm_squared_mass_drift": 5.364418029785156e-07,
+          "norm_squared_mass_pass": true,
+          "pair_seconds": 0.0095934999990277,
+          "same_bound_H_I": true,
+          "bound_state_id": 4764913680
+        },
+        "gradient_values": [
+          -1.448353711408501e-07,
+          -6.969225929841921e-05
+        ],
+        "gradient_L2": 6.969240979764463e-05,
+        "point_seconds": 0.24087587499525398,
+        "CASCI_gap_ha": 4.492439020786776e-08,
+        "stop_reason": "continuing",
+        "engine": "qulomb",
+        "device": "metal",
+        "precision": "f32",
+        "route_id": "qulomb-metal-f32",
+        "iteration": 13,
+        "error_vs_casci": 4.492439020786776e-08,
+        "evaluation_mode": "normalized"
+      },
+      {
+        "updates_completed": 14,
+        "parameters": [
+          -2.8270788201696906e-08,
+          0.11277177037964299
+        ],
+        "energy": {
+          "route": "Metal",
+          "trace_step": 14,
+          "kind": "base",
+          "parameters": [
+            -2.8270788201696906e-08,
+            0.11277177037964299
+          ],
+          "N_Hraw": -1.1372836814729628,
+          "D_Iraw_squared_mass": 0.9999998807907104,
+          "R_normalized": -1.1372838170477586,
+          "norm_squared_mass_drift": 1.1920928955078125e-07,
+          "norm_squared_mass_pass": true,
+          "pair_seconds": 0.009630874963477254,
+          "same_bound_H_I": true,
+          "bound_state_id": 4764912816
+        },
+        "gradient_values": [
+          -6.502865035340477e-08,
+          -3.597296759626223e-05
+        ],
+        "gradient_L2": 3.59730263726462e-05,
+        "point_seconds": 0.23965333396336064,
+        "CASCI_gap_ha": 1.7440743294017125e-08,
+        "stop_reason": "continuing",
+        "engine": "qulomb",
+        "device": "metal",
+        "precision": "f32",
+        "route_id": "qulomb-metal-f32",
+        "iteration": 14,
+        "error_vs_casci": 1.7440743294017125e-08,
+        "evaluation_mode": "normalized"
+      },
+      {
+        "updates_completed": 15,
+        "parameters": [
+          -1.851649064868619e-08,
+          0.11277716632478244
+        ],
+        "energy": {
+          "route": "Metal",
+          "trace_step": 15,
+          "kind": "base",
+          "parameters": [
+            -1.851649064868619e-08,
+            0.11277716632478244
+          ],
+          "N_Hraw": -1.1372839794391179,
+          "D_Iraw_squared_mass": 1.0000001192092896,
+          "R_normalized": -1.137283843864319,
+          "norm_squared_mass_drift": 1.1920928955078125e-07,
+          "norm_squared_mass_pass": true,
+          "pair_seconds": 0.0094230420072563,
+          "same_bound_H_I": true,
+          "bound_state_id": 4764913488
+        },
+        "gradient_values": [
+          -1.2104814128832686e-07,
+          -1.8447225321405192e-05
+        ],
+        "gradient_L2": 1.8447622467711176e-05,
+        "point_seconds": 0.23869629198452458,
+        "CASCI_gap_ha": -9.375817011658683e-09,
+        "stop_reason": "continuing",
+        "engine": "qulomb",
+        "device": "metal",
+        "precision": "f32",
+        "route_id": "qulomb-metal-f32",
+        "iteration": 15,
+        "error_vs_casci": -9.375817011658683e-09,
+        "evaluation_mode": "normalized"
+      },
+      {
+        "updates_completed": 16,
+        "parameters": [
+          -3.5926945543716153e-10,
+          0.11277993340858064
+        ],
+        "energy": {
+          "route": "Metal",
+          "trace_step": 16,
+          "kind": "base",
+          "parameters": [
+            -3.5926945543716153e-10,
+            0.11277993340858064
+          ],
+          "N_Hraw": -1.13728397117709,
+          "D_Iraw_squared_mass": 1.0000001192092896,
+          "R_normalized": -1.1372838356022918,
+          "norm_squared_mass_drift": 1.1920928955078125e-07,
+          "norm_squared_mass_pass": true,
+          "pair_seconds": 0.00969624996650964,
+          "same_bound_H_I": true,
+          "bound_state_id": 4764913968
+        },
+        "gradient_values": [
+          0.0,
+          -9.430088951573046e-06
+        ],
+        "gradient_L2": 9.430088951573046e-06,
+        "point_seconds": 0.24008145899279043,
+        "CASCI_gap_ha": -1.1137899491586722e-09,
+        "stop_reason": "gradient threshold reached",
+        "engine": "qulomb",
+        "device": "metal",
+        "precision": "f32",
+        "route_id": "qulomb-metal-f32",
+        "iteration": 16,
+        "error_vs_casci": -1.1137899491586722e-09,
+        "evaluation_mode": "normalized"
+      }
+    ],
+    "retention": "Separate saved current-candidate observation; historical records, raw failures and unfinished H2 trace retained. No new scientific execution during integration.",
+    "command": "Saved diagnostic.py, source script and log hashes retained.",
+    "energy_diagnostics": {
+      "interpretation": "N=Hraw, D=Iraw squared probability mass, R=N/D. H/I use the same bound/native state within each route; no state rescaling. Route states are not a common extracted array.",
+      "qulomb-metal-f32": {
+        "route": "Metal",
+        "trace_step": 16,
+        "kind": "base",
+        "parameters": [
+          -3.5926945543716153e-10,
+          0.11277993340858064
+        ],
+        "N_Hraw": -1.13728397117709,
+        "D_Iraw_squared_mass": 1.0000001192092896,
+        "R_normalized": -1.1372838356022918,
+        "norm_squared_mass_drift": 1.1920928955078125e-07,
+        "norm_squared_mass_pass": true,
+        "pair_seconds": 0.00969624996650964,
+        "same_bound_H_I": true,
+        "bound_state_id": 4764913968
+      },
+      "qulacs-cpu-f64": {
+        "route": "Qulacs",
+        "trace_step": 16,
+        "kind": "endpoint-base",
+        "parameters": [
+          -3.5926945543716153e-10,
+          0.11277993340858064
+        ],
+        "N_Hraw": -1.1372838344748695,
+        "D_Iraw_squared_mass": 1.0000000000000002,
+        "R_normalized": -1.1372838344748692,
+        "norm_squared_mass_drift": 2.220446049250313e-16,
+        "norm_squared_mass_pass": true,
+        "pair_seconds": 0.0006078329752199352,
+        "same_bound_H_I": true,
+        "bound_state_id": 4764913296
+      }
+    },
+    "recording_label": "H2-current-endpoint",
+    "status": "Metal stop threshold reached; independent f64 ansatz stationarity confirmed",
+    "evaluation_mode": "normalized",
+    "reason": "Metal reached the unchanged stopping threshold. Independent Qulacs f64 checked the identical endpoint parameters; CASCI agreement is limited to this H2 finite model.",
+    "validation_scope": "Exact FCI energy within this finite active-space/basis/geometry and particle sector, not physical chemistry accuracy. Reference stationarity at L2 < 1e-5 within this ansatz; physical chemical accuracy is not confirmed.",
+    "inputs": {
+      "atom_angstrom": "H 0 0 0; H 0 0 0.74",
+      "basis": "sto-3g",
+      "charge": 0,
+      "spin_2sz": 0,
+      "active_electrons": 2,
+      "active_spatial_orbitals": 2,
+      "active_mo_indices_zero_based": [
+        0,
+        1
+      ],
+      "frozen_core_spatial_orbitals": 0,
+      "nuclear_energy": 0.7151043390810812,
+      "hamiltonian_constant": 0.7151043390810812,
+      "hf_energy": -1.1167593073964255,
+      "mapping": "untapered Jordan-Wigner; alpha/beta interleaved, q0 LSB",
+      "ansatz": "1-UpCCGSD, singlet_excitation=True, delta_sz=0, Trotter=1",
+      "seed": 526,
+      "energy_unit": "Hartree; includes nuclear and frozen-core energy"
+    },
+    "circuit": {
+      "qubits": 4,
+      "gates": 14,
+      "depth": 13,
+      "parameters": 2,
+      "hf_bits": 3
+    },
+    "pauli_terms": 15,
+    "parameter_sequence": [
+      [
+        -0.0032168257071351425,
+        -0.009072869688952854
+      ]
+    ],
+    "input_sha256": "52af524c7b4623e2701a4d521a4f534af3120c12025d2347210bf5ecdd08c95f",
+    "selected_initial_input_sha256": "73b50f2e8a28b729360935f30b41533a84cad01286462312554b84fc1b5a7138",
+    "endpoint_parameters": [
+      -3.5926945543716153e-10,
+      0.11277993340858064
+    ],
+    "reference": {
+      "method": "PySCF CASCI / same RHF orbitals, CAS(2e,2o), Nalpha=Nbeta=1, nuclear energy included",
+      "energy": -1.137283834488502,
+      "seconds": 0.0009450410143472254,
+      "scope": "Exact FCI energy within this finite active-space/basis/geometry and particle sector, not physical chemistry accuracy"
+    },
+    "pilot_wall_seconds": 5.2865229999879375,
+    "timing_definition": "Original single Metal trace and independent Qulacs endpoint check; base H/I sample, gradient point, route total and science wall are distinct. CASCI and startup timings are retained separately, not performance distributions.",
+    "numerical_diagnostic": {
+      "source_status": "completed",
+      "utc": "2026-10-03T09:37:23.182577+00:00",
+      "plan": {
+        "created_utc": "2026-10-03T09:37:01.556751+00:00",
+        "cap_seconds": 180,
+        "attempts": 1,
+        "case": "H2",
+        "trace_route": "qulomb-metal-f32",
+        "endpoint_reference_route": "qulacs-cpu-f64",
+        "evaluation_mode": "normalized",
+        "initial_parameters": [
+          -0.0032168257071351425,
+          -0.009072869688952854
+        ],
+        "prior_record_sha256": "79d55dc255d7f36614f1dc0030917f26bbc4ae93a981ccb54d28d746195511ab",
+        "initial_input_sha256": "52af524c7b4623e2701a4d521a4f534af3120c12025d2347210bf5ecdd08c95f",
+        "step_size": 0.15,
+        "max_updates": 32,
+        "gradient_L2_stop_threshold": 1e-05,
+        "endpoint_reference_stationarity_threshold": 1e-05,
+        "gradient_component_comparison_threshold": 0.0002,
+        "energy_comparison_threshold": 2e-05,
+        "norm_squared_mass_drift_threshold": 1e-05,
+        "shift_evaluations_per_gradient": 24,
+        "primitive_parameters": 12,
+        "input_parameters": 2,
+        "max_trace_points": 33,
+        "max_Metal_objective_pairs": 825,
+        "endpoint_Qulacs_objective_pairs": 25,
+        "max_total_objective_pairs": 850,
+        "max_H_I_raw_calls": 1700,
+        "max_prepared_states": 850,
+        "statevector_readbacks": 0,
+        "new_hyperparameters": 0,
+        "extra_trace_routes": 0,
+        "old_Metal_step_seconds": [
+          0.24873758299509063,
+          0.3026609999942593
+        ],
+        "old_max_step_seconds": 0.3026609999942593,
+        "timing_safety_factor": 3,
+        "predicted_Metal_trace_upper_seconds": 29.963438999431673,
+        "prediction_seconds": 75,
+        "prediction_breakdown_seconds": {
+          "startup": 15,
+          "metadata_and_CASCI": 5,
+          "Metal_trace": 30,
+          "endpoint_f64_reserve": 15,
+          "monitor_and_record": 10
+        },
+        "endpoint_reference_reserve_seconds": 15,
+        "reserve_to_cap_seconds": 105,
+        "all_prediction_fits": true,
+        "stop_on": [
+          "nonfinite N/D/R/gradient",
+          "nonpositive D",
+          "input/hash mismatch",
+          "runtime error",
+          "timeout",
+          "primitive-state/count/cache mismatch"
+        ],
+        "max_updates_unfinished": "Report as outcome without additional optimization/retry",
+        "convergence_rule": "Report Metal stopping L2 and Qulacs endpoint L2 separately. Reference stationarity requires Qulacs L2<1e-5, not component comparison pass alone. Separate CASCI energy gap from stationarity and physical chemical accuracy.",
+        "source": {
+          "status": "verified",
+          "utc": "2026-10-03T09:33:54.606141+00:00",
+          "python_version": "3.13.13",
+          "wheel_sha256": "ea5cf9d321ab678814bb019eb82b358d9f8f6e89ba00383ddd57f340b86eeb0d",
+          "native_sha256": "590af91e139ae5af2db8ca6c45cfdbe56eda7d9d858fc04efbe0e7e4c7889324",
+          "wheel_source": "e20e7dc6896f377222ec88d13ec25053d4fb53ab",
+          "example_head": "c09dbeea85994437f8cc807c5e147ef25f89d0f6",
+          "example_tree": "e635d28b5db90ea6c6446a563b41071f2fa245fe",
+          "example_sha256": "9a66dcda21dae72b43391a553a3670c34cc13adc7b04bfa7163362a034da372e",
+          "installed_hashes": {
+            "qulomb/__init__.py": "44bfa59a66c88f3631aab2fe97abee0dfa79e450d5b614a75a2dadddb086dfcb",
+            "qulomb/_error_translation.py": "04cb44d113af76413706e91ff62d8459e6d9a2eff5290c3fac5e4948c5e233d9",
+            "qulomb/_gate_metadata.py": "17593180770c9ffe9a0c1f294685fdb00cfb7e889b3bfc7a3728fec3f21113f0",
+            "qulomb/_metal_diagnostics.py": "fcf718311540344385316a9822db45db1382e2c283d32011ee613804c316b21f",
+            "qulomb/_native.cpython-313-darwin.so": "590af91e139ae5af2db8ca6c45cfdbe56eda7d9d858fc04efbe0e7e4c7889324",
+            "qulomb/_prepared_state.py": "5accaba282f3e1149d9bb8ee27ffa4ccf389b418b0728e25fc5d0c109cffc82a",
+            "qulomb/_protocols.py": "4a50b3c9fada8e7993484c192302a676d2b28fd6d2a67db15e724be669bc7c07",
+            "qulomb/_simulator_input.py": "f817b6e5a0ff89e90ac1504887408905949973608d5f72e5f1a6c50102190708",
+            "qulomb/circuit.py": "964f141cfc9505a7d31f166029a3d4fadd33ee51005b8acbebf926e58ec96148",
+            "qulomb/errors.py": "160705d6677a19d3b2a9e5ab0001470d9b98e38a9027b139f0669e76c8f5494c",
+            "qulomb/simulator.py": "a9884c5108ad102262dc52b450db71e2bd10a625b0a9d24d27156981acef4533",
+            "qulomb/statevector.py": "271d36aeaa0a995c8c5aab84c374e4756a818f3e22ed54e1a24767b8f0b059fd",
+            "qulomb_quri/__init__.py": "4271b201a5ac736b94428709197950b37d9a2c6a28806764064f25ada35ca940",
+            "qulomb_quri/_density_noise.py": "f8be1e9ebb931eb2b065dd205f5dea79a504a517f1266328999a99d7f0ec3917",
+            "qulomb_quri/_estimator_execution.py": "895a67b37441fda0fc511d00e41e481bec4faa490c718ea5df805fc8bae0c0ce",
+            "qulomb_quri/_estimator_result.py": "0bf3e7d5cb7052bd034f610c1b6d297dae38c519a5ca5c876e807bc14b944931",
+            "qulomb_quri/_generated_gate_compatibility.py": "b939ed8ccd09201e88bea18c2703b5a2b3c55723305aa01baa064541a0cdf5eb",
+            "qulomb_quri/_sampling_backend.py": "b7bc2cf9dc804e625f4b63a5633d712206e020dfd7fcc83cec81808311761e2c",
+            "qulomb_quri/_types.py": "e6a8b99e0eeab6afedcb0a47805ff8dad23a0464b7be187d90cc0b9b0c73d4f8",
+            "qulomb_quri/convert.py": "760ab9863b572c772bb109adc99e724cba3fe31fb178009925d93737285dfa61",
+            "qulomb_quri/density.py": "614da2ddd8a88137b2a44fd5c9863487fd7b626a6f205117d6af9da52da518b6",
+            "qulomb_quri/errors.py": "749ca1e333220740f48efdcfbfeda2e58449e7567eb210bc763137972fd04a5c",
+            "qulomb_quri/estimator.py": "8704c8df3b9cda17fe79f75eef1ccbf6556c45ff281597ff1e107361c4cd96d8",
+            "qulomb_quri/operator.py": "ef3c353fb2aff5da5e45c92be1a5d408ac6c7aed1f7929b1f0d824f32a3326c2",
+            "qulomb_quri/parametric.py": "8f30b818673d9a7978d0e9f16b7049a2e560491d95fc4f63a31d486a17873a73",
+            "qulomb_quri/sampler.py": "79bf1be5c23721069dedab9498dd966f8342a6bc74646c0117ab6625fa0f281b",
+            "qulomb_quri/state.py": "b1ca1ac098d3d6758ef91839cf41a28d60c5759bac91a69f6d5b3af70960e540"
+          },
+          "configured_threads": {
+            "OMP_NUM_THREADS": "1",
+            "QULACS_NUM_THREADS": "1",
+            "OPENBLAS_NUM_THREADS": null,
+            "MKL_NUM_THREADS": null,
+            "VECLIB_MAXIMUM_THREADS": null,
+            "BLIS_NUM_THREADS": null,
+            "NUMEXPR_NUM_THREADS": null,
+            "RAYON_NUM_THREADS": null
+          },
+          "versions": {
+            "numpy": "2.5.3",
+            "pyscf": "2.14.0",
+            "openfermion": "1.5.1",
+            "quri-parts-core": "0.27.0",
+            "quri-parts-qulacs": "0.27.0",
+            "qulacs": "0.6.14"
+          },
+          "qulacs_binary_sha256": "0954c10062d042c24081af55b1b071220e96a9454633a1c6763a83d01c6809e0",
+          "qulacs_factory_signature": "(executor: Optional[ForwardRef('Executor')] = None, concurrency: int = 1) -> Callable[[collections.abc.Sequence[Union[quri_parts.core.operator.operator.Operator, quri_parts.core.operator.pauli.PauliLabel]], collections.abc.Sequence[Union[quri_parts.core.state.state.CircuitQuantumState, quri_parts.core.state.state_vector.QuantumStateVector]]], collections.abc.Iterable[quri_parts.core.estimator.Estimate[complex]]]",
+          "helper_signature": "(estimator: 'QuantumEstimator[CircuitQuantumState | QuantumStateVector]', operator: 'Estimatable', bound_state: 'CircuitQuantumState | QuantumStateVector', evaluation_mode: 'str' = 'raw', *, raw_identity: 'bool' = True) -> 'dict[str, Any]'",
+          "science_runs": 0,
+          "builds": 0,
+          "installs": 0
+        },
+        "integrated_example_head": "5166c3658bad11fea4ae139ec13698a213248d5e",
+        "integrated_example_tree": "0e506d493d3db38ca32f356c2ee919d3e579bc97",
+        "integrated_example_merge": "38f4e65aeae104d2b3aa4e8d2b1fd899d8fa6a2e",
+        "helper_bytes_identical": true
+      },
+      "prior_record": "h2-trace.json",
+      "endpoint_reference": {
+        "route": "qulacs-cpu-f64",
+        "parameters": [
+          -3.5926945543716153e-10,
+          0.11277993340858064
+        ],
+        "energy": {
+          "route": "Qulacs",
+          "trace_step": 16,
+          "kind": "endpoint-base",
+          "parameters": [
+            -3.5926945543716153e-10,
+            0.11277993340858064
+          ],
+          "N_Hraw": -1.1372838344748695,
+          "D_Iraw_squared_mass": 1.0000000000000002,
+          "R_normalized": -1.1372838344748692,
+          "norm_squared_mass_drift": 2.220446049250313e-16,
+          "norm_squared_mass_pass": true,
+          "pair_seconds": 0.0006078329752199352,
+          "same_bound_H_I": true,
+          "bound_state_id": 4764913296
+        },
+        "gradient_values": [
+          -1.3924377206819827e-09,
+          -9.399974691945423e-06
+        ],
+        "gradient_L2": 9.399974795077764e-06,
+        "stationarity_threshold": 1e-05,
+        "stationarity_pass": true,
+        "CASCI_gap_ha": 1.3632650563977222e-11,
+        "total_seconds": 0.004877332947216928
+      },
+      "endpoint_comparison": {
+        "signed_raw_difference": -1.3670222043238311e-07,
+        "raw_energy_abs_difference": 1.3670222043238311e-07,
+        "raw_energy_pass": true,
+        "norm_squared_mass_drift": 1.1920928955078125e-07,
+        "norm_squared_mass_pass": true,
+        "normalized_energy_abs_difference": 1.1274225997226495e-09,
+        "normalized_energy_pass": true,
+        "gradient_component_max_difference": 3.011425962762271e-08,
+        "gradient_component_comparison_pass": true,
+        "Metal_stopping_gradient_L2": 9.430088951573046e-06,
+        "Qulacs_reference_gradient_L2": 9.399974795077764e-06,
+        "both_gradient_L2_below_1e_minus_5": true,
+        "ansatz_reference_stationarity_confirmed": true,
+        "chemical_accuracy_confirmed": false,
+        "note": "Reference stationarity and CASCI gap are separate; no physical chemistry accuracy assertion. Component comparison pass alone is not reference stationarity."
+      },
+      "Metal_threshold_reached": true,
+      "reference_validation_complete": true,
+      "stop_reason": "gradient threshold reached",
+      "counters": {
+        "Metal_objective_pairs": 425,
+        "Qulacs_objective_pairs": 25,
+        "raw_H_I_calls": 900,
+        "Metal_prepared_states": 425,
+        "Qulacs_prepared_states": 25,
+        "gradient_calls_Metal": 17,
+        "gradient_calls_Qulacs": 1,
+        "primitive_callback_calls": 18
+      },
+      "updates_completed": 16,
+      "trace_points": 17,
+      "statevector_readbacks": 0,
+      "optimizer_trace_runs": 1,
+      "state_normalization_applied": false,
+      "normalized_gradient_caveat": "QURI shifted-ratio estimate approximates ideal-circuit gradient, not exact derivative of rounded f32 arithmetic; error=0 is statistical shot error, not a numerical bound.",
+      "timings": {
+        "actual_Metal_trace_seconds": 4.119955792033579,
+        "actual_endpoint_reference_seconds": 0.004877332947216928,
+        "startup_seconds": 0.7651115829939954,
+        "metadata_seconds": 0.1212264170171693,
+        "CASCI_seconds": 0.0009450410143472254
+      },
+      "budget": {
+        "cap_seconds": 180,
+        "status": "completed",
+        "attempt": 1,
+        "wall_seconds": 5.2865229999879375,
+        "returncode": 0
+      },
+      "raw_artifact_sha256": {
+        "summary.json": "adda15321197e786e6c8dbfbcb390b7db2c0b42163156e8a626399f73a9dd8d0",
+        "preservation-before.json": "cd9217cb5e46723818cfaa4743f55b0dc5187c85dedda7c65097689fd3e60017",
+        "objectives.ndjson": "9708209bd2057553429de3f2e9a19c5371103a5ff8597a150840cc1cc7051fae",
+        "runner.py": "d5cc7a3d23ea7cbce509fedaf8b7d69e3a21b9d8a92aeaaab11def966498bc52",
+        "result.md": "737bcecdcd4849ff5b03aa9e22f0883e36c5df9b5030be1fe56e59656ad18441",
+        "preflight.log": "5b80948239ea511b49cd45994494d727d26337e6734fbb0afd3fd4872e68ad21",
+        "plan.json": "493ce6aa67f45ebe504bdc2fd6dfc09c3284e8b2730e6f9594dd2593a9d3b3b5",
+        "record.json": "74a07880be1fa9e511937a0c9473a6b943f7a6989cbd53a529f311769921caf9",
+        "input.json": "73d83ce3229babb2549dda941ffddb67d37f2bcc19d1372f97ccd8829820197b",
+        "endpoint.json": "c081dfce52fa6abd06eb03c21197f043e151548bb91bec788e1eb8f186e144b6",
+        "preservation-after.json": "7ebe6f0cf908f539c33b09ade7e377b088fee31b2d056750dfcaaf5413e36fb5",
+        "trace.csv": "7d4edc28dfde33826203b732d5fd796aed8918af934cba204d35df24b893a44d",
+        "finalize.py": "abed84cd8d33a1b8457be140a1b414790c645d59de588e292beb68d19691da29",
+        "api-source.txt": "412d7f8e545b37d40ca32bf1aa7184c3426782ed027d73ae2073bdc930495fea",
+        "diagnostic.py": "ba7015415421ee92d63a376e9b5923c65ec915d8b55e8bd098a326716bdc6d3a",
+        "budget.json": "540c04107a9632197b31dc7ee656fe49e19ca2c3ce96130e0666da27847706d3",
+        "execution-plan.json": "f5eb089a1c44ed65d1f47e715b988151a2f49b57a642d558527789238c851fad",
+        "prepare.log": "92a29e20492a8347180635308e6f63ec0cf0a333f5655c02b36739b0be9552bb",
+        "diagnostic.log": "07d7984f6887881f59119b6e2e3fff31f179c503b4c13da30344c11368d563a9",
+        "preflight.json": "2373b89ac576ed13ed2e8a92940ca9d01ceef665a0aabda1c0a5b3a344c869ef",
+        "prepare.py": "a1fb78f205e6d7ed95394e85db1674bd32490947405af41e6db78a45a54b37ba",
+        "preflight.py": "777f1d36711004a0701d39d4cad024534038bafd7beed569e345833563e1eac9",
+        "handoff.json": "016fbd2fee0d48a72a8d90a3f1fb7b198780dd4f4bfeb94172b26d7bc30aeee9"
+      }
+    }
+  },
+  {
+    "case": "H4",
+    "mode": "RECORDED",
+    "operation": "diagnostic",
+    "environment": {
+      "python": "3.13.13",
+      "versions": {
+        "numpy": "2.5.3",
+        "pyscf": "2.14.0",
+        "openfermion": "1.5.1",
+        "quri-parts-core": "0.27.0",
+        "quri-parts-qulacs": "0.27.0",
+        "qulacs": "0.6.14"
+      },
+      "configured_threads": {
+        "OMP_NUM_THREADS": "1",
+        "QULACS_NUM_THREADS": "1",
+        "OPENBLAS_NUM_THREADS": null,
+        "MKL_NUM_THREADS": null,
+        "VECLIB_MAXIMUM_THREADS": null,
+        "BLIS_NUM_THREADS": null,
+        "NUMEXPR_NUM_THREADS": null,
+        "RAYON_NUM_THREADS": null
+      },
+      "imports_from_site_packages": true,
+      "wheel": "raw-e20e7dc/qulomb-0.1.0-cp313-cp313-macosx_27_0_arm64.whl",
+      "wheel_source": "e20e7dc6896f377222ec88d13ec25053d4fb53ab",
+      "wheel_sha256": "ea5cf9d321ab678814bb019eb82b358d9f8f6e89ba00383ddd57f340b86eeb0d",
+      "native_sha256": "590af91e139ae5af2db8ca6c45cfdbe56eda7d9d858fc04efbe0e7e4c7889324",
+      "example_source_commit": "c09dbeea85994437f8cc807c5e147ef25f89d0f6",
+      "example_source_tree": "e635d28b5db90ea6c6446a563b41071f2fa245fe",
+      "helper_provenance_commit": "c09dbeea85994437f8cc807c5e147ef25f89d0f6",
+      "example_sha256": "9a66dcda21dae72b43391a553a3670c34cc13adc7b04bfa7163362a034da372e",
+      "example_source_git_blob": "f764a3ba047adb5addd228e727fd0693917d1e6a",
+      "qulacs_binary": "qulacs_core.cpython-313-darwin.so",
+      "qulacs_binary_sha256": "0954c10062d042c24081af55b1b071220e96a9454633a1c6763a83d01c6809e0",
+      "environment_script": "chemistry_current.py",
+      "notebook_lock_sha256": "15abeaa7f4b15d6044bb178f9ff98a82a38882d62ccc87a189d1494a3cbbcbdd",
+      "execution_script": "diagnostic.py",
+      "execution_script_sha256": "2163578c39bb1783e570b33f78c7a8dee603692e528d992195ba1fbed8d7b917",
+      "execution_log_sha256": "e213b96431db6907bd1e07e5f98b02ef0314a4fa2791416cdb3733c0b19b9c17",
+      "saved_record_sha256": "2118e13296a9218a7b587f732a0a374eeeecf6b6ea3bd7a0cf8952106d993ac7"
+    },
+    "backends": [
+      {
+        "route": "qulacs-cpu-f64",
+        "status": "completed",
+        "quantum_runs": 1,
+        "raw_expectations": 2,
+        "same_bound_H_I": true,
+        "binding_seconds": 7.15420173946768e-05,
+        "preparation": {
+          "circuit_conversion_seconds": 0.0014594169915653765,
+          "initialization_seconds": 4.29159845225513e-05,
+          "circuit_execution_seconds": 5.0834001740440726e-05
+        },
+        "bound_identity_verified": true,
+        "native_state_id": 4799542704,
+        "operator_conversion_seconds": {
+          "H": 0.0003279169904999435,
+          "I": 4.958012141287327e-06
+        },
+        "expectation_seconds": {
+          "H": 9.625000529922545e-05,
+          "I": 9.579816833138466e-07
+        },
+        "N_Hraw": -2.1004919740899433,
+        "D_Iraw_squared_mass": 0.9999999999999988,
+        "R_normalized": -2.100491974089946,
+        "imaginary_N": 0.0,
+        "imaginary_D": 0.0,
+        "H_I_end_to_end_seconds": 0.0021556249994318932,
+        "prepared_state_seconds": 0.0015531669778283685,
+        "historical_reference_route": "Qulacs",
+        "error_vs_historical_reference": 0.0,
+        "norm_squared_mass_drift": 1.2212453270876722e-15,
+        "norm_pass": true,
+        "f64_norm_1e12_diagnostic_pass": true,
+        "raw_error_vs_qulacs": 0.0,
+        "raw_pass": true,
+        "normalized_error_vs_qulacs": 0.0,
+        "normalized_pass": true,
+        "raw_benchmark_pass": true,
+        "engine": "qulacs",
+        "device": "cpu",
+        "precision": "f64",
+        "route_id": "qulacs-cpu-f64",
+        "evaluation_mode": "raw + normalized diagnostic",
+        "expectation_convention": "raw v†Hv",
+        "energies": [
+          -2.1004919740899433
+        ],
+        "norm": 0.9999999999999988,
+        "normalized_reference_ha": -2.100491974089946,
+        "samples_seconds": [
+          0.0021556249994318932
+        ],
+        "max_error_vs_cpu_f64": null,
+        "sample_window": "one H/I end-to-end sample; not historical H-only",
+        "gradient": {
+          "status": "unmeasured; no gradient/optimizer"
+        },
+        "max_error_vs_qulacs_f64": 0.0,
+        "normalized_error_vs_qulacs_f64": 0.0,
+        "normalized_diagnostic_pass": true
+      },
+      {
+        "route": "qulomb-cpu-f32",
+        "status": "completed",
+        "quantum_runs": 1,
+        "raw_expectations": 2,
+        "same_bound_H_I": true,
+        "binding_seconds": 5.041601252742112e-05,
+        "prepared_state_seconds": 0.00021899997955188155,
+        "public_call_seconds": {
+          "H": 0.0018693750025704503,
+          "I": 7.80839764047414e-05
+        },
+        "N_Hraw": -2.1004894539804044,
+        "D_Iraw_squared_mass": 0.9999987997995435,
+        "R_normalized": -2.1004919749918316,
+        "imaginary_N": 0.0,
+        "imaginary_D": 0.0,
+        "H_I_cache_reused": true,
+        "H_I_end_to_end_seconds": 0.002026625006692484,
+        "norm_squared_mass_drift": 1.2002004564637403e-06,
+        "norm_pass": true,
+        "f64_norm_1e12_diagnostic_pass": null,
+        "raw_error_vs_qulacs": 2.520109538828308e-06,
+        "raw_pass": true,
+        "normalized_error_vs_qulacs": 9.018856772513573e-10,
+        "normalized_pass": true,
+        "raw_benchmark_pass": true,
+        "engine": "qulomb",
+        "device": "cpu",
+        "precision": "f32",
+        "route_id": "qulomb-cpu-f32",
+        "evaluation_mode": "raw + normalized diagnostic",
+        "expectation_convention": "raw v†Hv",
+        "energies": [
+          -2.1004894539804044
+        ],
+        "norm": 0.9999987997995435,
+        "normalized_reference_ha": -2.1004919749918316,
+        "samples_seconds": [
+          0.002026625006692484
+        ],
+        "max_error_vs_cpu_f64": null,
+        "sample_window": "one H/I end-to-end sample; not historical H-only",
+        "gradient": {
+          "status": "unmeasured; no gradient/optimizer"
+        },
+        "max_error_vs_qulacs_f64": 2.520109538828308e-06,
+        "normalized_error_vs_qulacs_f64": 9.018856772513573e-10,
+        "normalized_diagnostic_pass": true
+      },
+      {
+        "route": "qulomb-metal-f32",
+        "status": "completed",
+        "quantum_runs": 1,
+        "raw_expectations": 2,
+        "same_bound_H_I": true,
+        "binding_seconds": 3.941697650589049e-05,
+        "prepared_state_seconds": 0.06190608398173936,
+        "public_call_seconds": {
+          "H": 0.08616608299780637,
+          "I": 0.0034304159926250577
+        },
+        "N_Hraw": -2.1004894809298196,
+        "D_Iraw_squared_mass": 0.9999988675117493,
+        "R_normalized": -2.1004918597121716,
+        "imaginary_N": 0.0,
+        "imaginary_D": 0.0,
+        "H_I_cache_reused": true,
+        "H_I_end_to_end_seconds": 0.08966962498379871,
+        "norm_squared_mass_drift": 1.1324882507324219e-06,
+        "norm_pass": true,
+        "f64_norm_1e12_diagnostic_pass": null,
+        "raw_error_vs_qulacs": 2.4931601236843903e-06,
+        "raw_pass": true,
+        "normalized_error_vs_qulacs": 1.1437777436285046e-07,
+        "normalized_pass": true,
+        "raw_benchmark_pass": true,
+        "engine": "qulomb",
+        "device": "metal",
+        "precision": "f32",
+        "route_id": "qulomb-metal-f32",
+        "evaluation_mode": "raw + normalized diagnostic",
+        "expectation_convention": "raw v†Hv",
+        "energies": [
+          -2.1004894809298196
+        ],
+        "norm": 0.9999988675117493,
+        "normalized_reference_ha": -2.1004918597121716,
+        "samples_seconds": [
+          0.08966962498379871
+        ],
+        "max_error_vs_cpu_f64": null,
+        "sample_window": "one H/I end-to-end sample; not historical H-only",
+        "gradient": {
+          "status": "unmeasured; no gradient/optimizer"
+        },
+        "max_error_vs_qulacs_f64": 2.4931601236843903e-06,
+        "normalized_error_vs_qulacs_f64": 1.1437777436285046e-07,
+        "normalized_diagnostic_pass": true
+      }
+    ],
+    "optimization": [],
+    "retention": "Separate saved current-candidate observation; historical records, raw failures and unfinished H2 trace retained. No new scientific execution during integration.",
+    "command": "Saved diagnostic.py, source script and log hashes retained.",
+    "energy_diagnostics": {
+      "interpretation": "N=Hraw, D=Iraw squared probability mass, R=N/D. H/I use the same bound/native state within each route; no state rescaling. Route states are not a common extracted array.",
+      "qulacs-cpu-f64": {
+        "N_Hraw": -2.1004919740899433,
+        "D_Iraw_squared_mass": 0.9999999999999988,
+        "R_normalized": -2.100491974089946,
+        "same_bound_H_I": true
+      },
+      "qulomb-cpu-f32": {
+        "N_Hraw": -2.1004894539804044,
+        "D_Iraw_squared_mass": 0.9999987997995435,
+        "R_normalized": -2.1004919749918316,
+        "same_bound_H_I": true
+      },
+      "qulomb-metal-f32": {
+        "N_Hraw": -2.1004894809298196,
+        "D_Iraw_squared_mass": 0.9999988675117493,
+        "R_normalized": -2.1004918597121716,
+        "same_bound_H_I": true
+      }
+    },
+    "recording_label": "H4-current-fixed-vector",
+    "status": "raw PASS; norm PASS; normalized diagnostic PASS (one fixed vector)",
+    "evaluation_mode": "raw benchmark + separate normalized diagnostic",
+    "reason": "Only the saved first vector was compared on three routes. No gradient, optimization or state direction comparison.",
+    "validation_scope": "Three fixed H4/H6/H8 inputs only; no fidelity, generic size range, water convergence or performance distribution claim. H6 historical full Hamiltonian hash is unavailable.",
+    "inputs": {
+      "atom_angstrom": "H 0 0 0.0; H 0 0 1.0; H 0 0 2.0; H 0 0 3.0",
+      "basis": "sto-3g",
+      "charge": 0,
+      "spin_2sz": 0,
+      "active_electrons": 4,
+      "active_spatial_orbitals": 4,
+      "active_mo_indices_zero_based": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "frozen_core_spatial_orbitals": 0,
+      "nuclear_energy": 2.29310124732,
+      "hamiltonian_constant": 2.29310124732,
+      "hf_energy": -2.098545936997718,
+      "mapping": "untapered Jordan-Wigner; alpha/beta interleaved, q0 LSB",
+      "ansatz": "1-UpCCGSD, singlet_excitation=True, delta_sz=0, Trotter=1",
+      "seed": 526,
+      "energy_unit": "Hartree; includes nuclear and frozen-core energy"
+    },
+    "circuit": {
+      "qubits": 8,
+      "gates": 76,
+      "depth": 61,
+      "parameters": 12,
+      "hf_bits": 15
+    },
+    "pauli_terms": 185,
+    "parameter_sequence": [
+      [
+        -0.0032168257071351425,
+        -0.009072869688952854,
+        -0.007929810522912802,
+        0.0079759459260669,
+        -2.3579793517196635e-05,
+        -0.0024922018822449068,
+        -0.008741346111529392,
+        0.004531831023927588,
+        0.003652795382611538,
+        0.005580516184712936,
+        -0.0038089520304302816,
+        0.009525469350411602
+      ]
+    ],
+    "input_sha256": "fc7d2a86c66943787ddfbbc1b6f981cc5ae8019757050080a6f9e8f2132fb91d",
+    "hf_diagonal_energy": -2.098545936997717,
+    "reference": {
+      "method": "PySCF CASCI in same RHF active orbitals / Nalpha=Nbeta",
+      "energy": -2.166387448634759,
+      "seconds": 0.003668666002340615,
+      "retention": "Historical same-model CASCI and original time, not recomputed in this fixed-vector comparison."
+    },
+    "timing_definition": "One H/I end-to-end sample per route, including binding, preparation/conversion, H/I expectations and scalar readback; excludes chemistry/file writing. Route prepared-state boundaries differ; historical H-only samples remain separate. No speedup distribution.",
+    "pilot_wall_seconds": 4.779077624989441,
+    "wall_scope": "Shared original H4/H6/H8 process wall; do not sum this repeated field across cases.",
+    "numerical_diagnostic": {
+      "source_status": "completed",
+      "utc": "2026-10-03T07:01:54.032303+00:00",
+      "historical_input_sha256": "14e6d2215f6eaa6ebf8efefa12b2c0a1ae44ceeea7f7b8705be80f7d3c62f462",
+      "full_legacy_sequence_input_sha256": "14e6d2215f6eaa6ebf8efefa12b2c0a1ae44ceeea7f7b8705be80f7d3c62f462",
+      "selected_first_vector_input_sha256": "fc7d2a86c66943787ddfbbc1b6f981cc5ae8019757050080a6f9e8f2132fb91d",
+      "old_full_hash_comparison_available": true,
+      "full_legacy_hash_match": true,
+      "saved_fields_hash": "377b5154ffa6dfc4323b3bd03ff9b4ae94360f678729ee55736c53a997e9d5fc",
+      "historical_saved_fields_hash": "377b5154ffa6dfc4323b3bd03ff9b4ae94360f678729ee55736c53a997e9d5fc",
+      "direction_comparison": null,
+      "direction_comparison_reason": "Qulomb cached _PreparedState is explicitly private and exposes no public amplitude readback. Public Simulator.run would repeat state preparation. Omit comparison rather than create private framework or double simulation.",
+      "state_normalization_applied": false,
+      "statevector_readbacks": 0,
+      "CASCI_runs": 0,
+      "gradient_runs": 0,
+      "optimizer_steps": 0,
+      "quantum_circuit_executions": 3,
+      "raw_expectations": 6,
+      "convergence_confirmed": false,
+      "shared_process_counts": {
+        "quantum_circuit_executions": 9,
+        "raw_expectations": 18
+      },
+      "shared_process_budget": {
+        "cap_seconds": 120,
+        "status": "completed",
+        "attempt": 1,
+        "wall_seconds": 4.779077624989441,
+        "returncode": 0
+      },
+      "thresholds": {
+        "raw_energy_tolerance": 2e-05,
+        "norm_squared_mass_drift_tolerance": 1e-05,
+        "normalized_energy_tolerance": 2e-05,
+        "Qulacs_reference_consistency_tolerance": 1e-10
+      },
+      "raw_artifact_sha256": {
+        "summary.json": "4b3974f3972da2d8b7c66fa47b67f6b4f684ec2d2372187bcc4104a3628cacd2",
+        "preservation-before.json": "686fd5fc6ddcaf9ec6984be45460dde220b3da409d1f9bcaef99bb6bd8bdf35d",
+        "H8-input.json": "0e614e1390c8fb20e80a7505342342e5a493243a0256effb31adcf3c051dd53d",
+        "runner.py": "d5cc7a3d23ea7cbce509fedaf8b7d69e3a21b9d8a92aeaaab11def966498bc52",
+        "result.md": "4dfdffe9426364720c313eb59f3fcef40b154ddfbd88be821026a0d85ca8adbe",
+        "preflight.log": "d426eb6a84f6c99a42bd3f1a45f8d1d36d3a2c47c3cd71ea5ba5484fb051a179",
+        "plan.json": "b7599d2acdf53bd433d94114f0b967c8f4dc0a597750e37bf4c9fcbd226f4e7a",
+        "record.json": "2118e13296a9218a7b587f732a0a374eeeecf6b6ea3bd7a0cf8952106d993ac7",
+        "preservation-after.json": "0778cfea13e44d9c5ff4bb679d2f3bcad413fb3816d590113dd2c3f3184d57a5",
+        "finalize.py": "87b6e33297c1f69162958cf7d86e8a367564370ecc1413858fae2e4442274d74",
+        "api-source.txt": "412d7f8e545b37d40ca32bf1aa7184c3426782ed027d73ae2073bdc930495fea",
+        "diagnostic.py": "2163578c39bb1783e570b33f78c7a8dee603692e528d992195ba1fbed8d7b917",
+        "budget.json": "0e497a1970a7517db34aece99d1f7207868bdcceaf69f777296ca34506200b5d",
+        "execution-plan.json": "d74800c6871b6bcd1c164feb3a9fd41e605193f7757b0ff03459f3334f2f05b3",
+        "H4-input.json": "63c06333fabee534069b7c943eac9f1317f24fb8a88b3b8f9b4150c65535ed37",
+        "prior-inputs.json": "1067c42a55c58430ac8251c4665b5e9c7f29f554f6c4dcc9b6963e3e8d310752",
+        "prepare.log": "58fe93cbdde3e9be3ddc96e23d231a9f0ba4f057c11d35a5c582530b8a9565d3",
+        "diagnostic.log": "e213b96431db6907bd1e07e5f98b02ef0314a4fa2791416cdb3733c0b19b9c17",
+        "preflight.json": "6263db3173714a2859dcd232f755aed6912305a9b524789e855a884962d1d075",
+        "prepare.py": "f498766e2e217c0a5bdb17bb29ab824ea5478e0378c518ea53987a99ff2dbcce",
+        "H6-input.json": "8e986e1169ee5b090630ea5d2211968f886f295e635cc7fc23205ec9a5d623df",
+        "preflight.py": "777f1d36711004a0701d39d4cad024534038bafd7beed569e345833563e1eac9",
+        "handoff.json": "76bcc33c35eee8fc36c92c1152164e5c2be26ada75963db5ef7417c74eda845f"
+      }
+    }
+  },
+  {
+    "case": "H6",
+    "mode": "RECORDED",
+    "operation": "diagnostic",
+    "environment": {
+      "python": "3.13.13",
+      "versions": {
+        "numpy": "2.5.3",
+        "pyscf": "2.14.0",
+        "openfermion": "1.5.1",
+        "quri-parts-core": "0.27.0",
+        "quri-parts-qulacs": "0.27.0",
+        "qulacs": "0.6.14"
+      },
+      "configured_threads": {
+        "OMP_NUM_THREADS": "1",
+        "QULACS_NUM_THREADS": "1",
+        "OPENBLAS_NUM_THREADS": null,
+        "MKL_NUM_THREADS": null,
+        "VECLIB_MAXIMUM_THREADS": null,
+        "BLIS_NUM_THREADS": null,
+        "NUMEXPR_NUM_THREADS": null,
+        "RAYON_NUM_THREADS": null
+      },
+      "imports_from_site_packages": true,
+      "wheel": "raw-e20e7dc/qulomb-0.1.0-cp313-cp313-macosx_27_0_arm64.whl",
+      "wheel_source": "e20e7dc6896f377222ec88d13ec25053d4fb53ab",
+      "wheel_sha256": "ea5cf9d321ab678814bb019eb82b358d9f8f6e89ba00383ddd57f340b86eeb0d",
+      "native_sha256": "590af91e139ae5af2db8ca6c45cfdbe56eda7d9d858fc04efbe0e7e4c7889324",
+      "example_source_commit": "c09dbeea85994437f8cc807c5e147ef25f89d0f6",
+      "example_source_tree": "e635d28b5db90ea6c6446a563b41071f2fa245fe",
+      "helper_provenance_commit": "c09dbeea85994437f8cc807c5e147ef25f89d0f6",
+      "example_sha256": "9a66dcda21dae72b43391a553a3670c34cc13adc7b04bfa7163362a034da372e",
+      "example_source_git_blob": "f764a3ba047adb5addd228e727fd0693917d1e6a",
+      "qulacs_binary": "qulacs_core.cpython-313-darwin.so",
+      "qulacs_binary_sha256": "0954c10062d042c24081af55b1b071220e96a9454633a1c6763a83d01c6809e0",
+      "environment_script": "chemistry_current.py",
+      "notebook_lock_sha256": "15abeaa7f4b15d6044bb178f9ff98a82a38882d62ccc87a189d1494a3cbbcbdd",
+      "execution_script": "diagnostic.py",
+      "execution_script_sha256": "2163578c39bb1783e570b33f78c7a8dee603692e528d992195ba1fbed8d7b917",
+      "execution_log_sha256": "e213b96431db6907bd1e07e5f98b02ef0314a4fa2791416cdb3733c0b19b9c17",
+      "saved_record_sha256": "2118e13296a9218a7b587f732a0a374eeeecf6b6ea3bd7a0cf8952106d993ac7"
+    },
+    "backends": [
+      {
+        "route": "qulacs-cpu-f64",
+        "status": "completed",
+        "quantum_runs": 1,
+        "raw_expectations": 2,
+        "same_bound_H_I": true,
+        "binding_seconds": 0.00011983400327153504,
+        "preparation": {
+          "circuit_conversion_seconds": 0.0008363329980056733,
+          "initialization_seconds": 7.374997949227691e-06,
+          "circuit_execution_seconds": 0.0012493749964050949
+        },
+        "bound_identity_verified": true,
+        "native_state_id": 4799529648,
+        "operator_conversion_seconds": {
+          "H": 0.0016877499874681234,
+          "I": 1.1958996765315533e-05
+        },
+        "expectation_seconds": {
+          "H": 0.0039217919984366745,
+          "I": 7.208989700302482e-06
+        },
+        "N_Hraw": -3.135769947966195,
+        "D_Iraw_squared_mass": 0.9999999999999991,
+        "R_normalized": -3.135769947966198,
+        "imaginary_N": 0.0,
+        "imaginary_D": 0.0,
+        "H_I_end_to_end_seconds": 0.007937124988529831,
+        "prepared_state_seconds": 0.002093082992359996,
+        "historical_reference_route": "legacy Qulomb CPU f64",
+        "error_vs_historical_reference": 0.0,
+        "norm_squared_mass_drift": 8.881784197001252e-16,
+        "norm_pass": true,
+        "f64_norm_1e12_diagnostic_pass": true,
+        "raw_error_vs_qulacs": 0.0,
+        "raw_pass": true,
+        "normalized_error_vs_qulacs": 0.0,
+        "normalized_pass": true,
+        "raw_benchmark_pass": true,
+        "engine": "qulacs",
+        "device": "cpu",
+        "precision": "f64",
+        "route_id": "qulacs-cpu-f64",
+        "evaluation_mode": "raw + normalized diagnostic",
+        "expectation_convention": "raw v†Hv",
+        "energies": [
+          -3.135769947966195
+        ],
+        "norm": 0.9999999999999991,
+        "normalized_reference_ha": -3.135769947966198,
+        "samples_seconds": [
+          0.007937124988529831
+        ],
+        "max_error_vs_cpu_f64": null,
+        "sample_window": "one H/I end-to-end sample; not historical H-only",
+        "gradient": {
+          "status": "unmeasured; no gradient/optimizer"
+        },
+        "max_error_vs_qulacs_f64": 0.0,
+        "normalized_error_vs_qulacs_f64": 0.0,
+        "normalized_diagnostic_pass": true
+      },
+      {
+        "route": "qulomb-cpu-f32",
+        "status": "completed",
+        "quantum_runs": 1,
+        "raw_expectations": 2,
+        "same_bound_H_I": true,
+        "binding_seconds": 0.00011541598360054195,
+        "prepared_state_seconds": 0.004089708003448322,
+        "public_call_seconds": {
+          "H": 0.0824135419970844,
+          "I": 3.329201717860997e-05
+        },
+        "N_Hraw": -3.135769688485973,
+        "D_Iraw_squared_mass": 0.9999999173427786,
+        "R_normalized": -3.1357699476800036,
+        "imaginary_N": 0.0,
+        "imaginary_D": 0.0,
+        "H_I_cache_reused": true,
+        "H_I_end_to_end_seconds": 0.08260879199951887,
+        "norm_squared_mass_drift": 8.265722140077258e-08,
+        "norm_pass": true,
+        "f64_norm_1e12_diagnostic_pass": null,
+        "raw_error_vs_qulacs": 2.594802221977943e-07,
+        "raw_pass": true,
+        "normalized_error_vs_qulacs": 2.8619417946629255e-10,
+        "normalized_pass": true,
+        "raw_benchmark_pass": true,
+        "engine": "qulomb",
+        "device": "cpu",
+        "precision": "f32",
+        "route_id": "qulomb-cpu-f32",
+        "evaluation_mode": "raw + normalized diagnostic",
+        "expectation_convention": "raw v†Hv",
+        "energies": [
+          -3.135769688485973
+        ],
+        "norm": 0.9999999173427786,
+        "normalized_reference_ha": -3.1357699476800036,
+        "samples_seconds": [
+          0.08260879199951887
+        ],
+        "max_error_vs_cpu_f64": null,
+        "sample_window": "one H/I end-to-end sample; not historical H-only",
+        "gradient": {
+          "status": "unmeasured; no gradient/optimizer"
+        },
+        "max_error_vs_qulacs_f64": 2.594802221977943e-07,
+        "normalized_error_vs_qulacs_f64": 2.8619417946629255e-10,
+        "normalized_diagnostic_pass": true
+      },
+      {
+        "route": "qulomb-metal-f32",
+        "status": "completed",
+        "quantum_runs": 1,
+        "raw_expectations": 2,
+        "same_bound_H_I": true,
+        "binding_seconds": 0.00011408398859202862,
+        "prepared_state_seconds": 0.0031289169855881482,
+        "public_call_seconds": {
+          "H": 0.07548391597811133,
+          "I": 0.00304137499188073
+        },
+        "N_Hraw": -3.135769624005856,
+        "D_Iraw_squared_mass": 0.9999998807907104,
+        "R_normalized": -3.1357699978187696,
+        "imaginary_N": 0.0,
+        "imaginary_D": 0.0,
+        "H_I_cache_reused": true,
+        "H_I_end_to_end_seconds": 0.07868720800615847,
+        "norm_squared_mass_drift": 1.1920928955078125e-07,
+        "norm_pass": true,
+        "f64_norm_1e12_diagnostic_pass": null,
+        "raw_error_vs_qulacs": 3.239603389992851e-07,
+        "raw_pass": true,
+        "normalized_error_vs_qulacs": 4.985257184841885e-08,
+        "normalized_pass": true,
+        "raw_benchmark_pass": true,
+        "engine": "qulomb",
+        "device": "metal",
+        "precision": "f32",
+        "route_id": "qulomb-metal-f32",
+        "evaluation_mode": "raw + normalized diagnostic",
+        "expectation_convention": "raw v†Hv",
+        "energies": [
+          -3.135769624005856
+        ],
+        "norm": 0.9999998807907104,
+        "normalized_reference_ha": -3.1357699978187696,
+        "samples_seconds": [
+          0.07868720800615847
+        ],
+        "max_error_vs_cpu_f64": null,
+        "sample_window": "one H/I end-to-end sample; not historical H-only",
+        "gradient": {
+          "status": "unmeasured; no gradient/optimizer"
+        },
+        "max_error_vs_qulacs_f64": 3.239603389992851e-07,
+        "normalized_error_vs_qulacs_f64": 4.985257184841885e-08,
+        "normalized_diagnostic_pass": true
+      }
+    ],
+    "optimization": [],
+    "retention": "Separate saved current-candidate observation; historical records, raw failures and unfinished H2 trace retained. No new scientific execution during integration.",
+    "command": "Saved diagnostic.py, source script and log hashes retained.",
+    "energy_diagnostics": {
+      "interpretation": "N=Hraw, D=Iraw squared probability mass, R=N/D. H/I use the same bound/native state within each route; no state rescaling. Route states are not a common extracted array.",
+      "qulacs-cpu-f64": {
+        "N_Hraw": -3.135769947966195,
+        "D_Iraw_squared_mass": 0.9999999999999991,
+        "R_normalized": -3.135769947966198,
+        "same_bound_H_I": true
+      },
+      "qulomb-cpu-f32": {
+        "N_Hraw": -3.135769688485973,
+        "D_Iraw_squared_mass": 0.9999999173427786,
+        "R_normalized": -3.1357699476800036,
+        "same_bound_H_I": true
+      },
+      "qulomb-metal-f32": {
+        "N_Hraw": -3.135769624005856,
+        "D_Iraw_squared_mass": 0.9999998807907104,
+        "R_normalized": -3.1357699978187696,
+        "same_bound_H_I": true
+      }
+    },
+    "recording_label": "H6-current-fixed-vector",
+    "status": "raw PASS; norm PASS; normalized diagnostic PASS (one fixed vector)",
+    "evaluation_mode": "raw benchmark + separate normalized diagnostic",
+    "reason": "Only the saved first vector was compared on three routes. No gradient, optimization or state direction comparison.",
+    "validation_scope": "Three fixed H4/H6/H8 inputs only; no fidelity, generic size range, water convergence or performance distribution claim. H6 historical full Hamiltonian hash is unavailable.",
+    "inputs": {
+      "atom_angstrom": "H 0 0 0.0; H 0 0 1.0; H 0 0 2.0; H 0 0 3.0; H 0 0 4.0; H 0 0 5.0",
+      "basis": "sto-3g",
+      "charge": 0,
+      "spin_2sz": 0,
+      "active_electrons": 6,
+      "active_spatial_orbitals": 6,
+      "active_mo_indices_zero_based": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "frozen_core_spatial_orbitals": 0,
+      "nuclear_energy": 4.603841735004002,
+      "hamiltonian_constant": 4.603841735004002,
+      "hf_energy": -3.1355322139663224,
+      "mapping": "untapered Jordan-Wigner; alpha/beta interleaved, q0 LSB",
+      "ansatz": "1-UpCCGSD, singlet_excitation=True, delta_sz=0, Trotter=1",
+      "seed": 526,
+      "energy_unit": "Hartree; includes nuclear and frozen-core energy"
+    },
+    "circuit": {
+      "qubits": 12,
+      "gates": 186,
+      "depth": 113,
+      "parameters": 30,
+      "hf_bits": 63
+    },
+    "pauli_terms": 919,
+    "parameter_sequence": [
+      [
+        -0.0032168257071351425,
+        -0.009072869688952854,
+        -0.007929810522912802,
+        0.0079759459260669,
+        -2.3579793517196635e-05,
+        -0.0024922018822449068,
+        -0.008741346111529392,
+        0.004531831023927588,
+        0.003652795382611538,
+        0.005580516184712936,
+        -0.0038089520304302816,
+        0.009525469350411602,
+        -0.009917693424140187,
+        0.00687389906927397,
+        -0.003086845130354292,
+        0.00936113798898486,
+        0.004108726948997315,
+        0.008654848046222255,
+        -0.009410140402290434,
+        -0.003508162314830554,
+        0.008409285360867337,
+        0.004673766017231909,
+        0.000918963295287003,
+        0.006148277148303425,
+        -0.0003676349642537602,
+        -0.0059940107373558215,
+        0.00835001582898484,
+        0.001878668670221797,
+        -0.00207939280822621,
+        0.006510588544342562
+      ]
+    ],
+    "input_sha256": "6fa5fa214d8cff6c8cae35ea1780bb356dded65ed7a32ae15396b1cff695daaf",
+    "hf_diagonal_energy": -3.135532213966323,
+    "reference": {
+      "method": "PySCF CASCI in same RHF active orbitals / Nalpha=Nbeta",
+      "energy": -3.2360662798923476,
+      "seconds": 0.018119000014849007,
+      "retention": "Historical same-model CASCI and original time, not recomputed in this fixed-vector comparison."
+    },
+    "timing_definition": "One H/I end-to-end sample per route, including binding, preparation/conversion, H/I expectations and scalar readback; excludes chemistry/file writing. Route prepared-state boundaries differ; historical H-only samples remain separate. No speedup distribution.",
+    "pilot_wall_seconds": 4.779077624989441,
+    "wall_scope": "Shared original H4/H6/H8 process wall; do not sum this repeated field across cases.",
+    "numerical_diagnostic": {
+      "source_status": "completed",
+      "utc": "2026-10-03T07:01:54.032303+00:00",
+      "historical_input_sha256": null,
+      "full_legacy_sequence_input_sha256": "4789d41e89f5c5a2827c87ce3a5cd1e13e29f0c789e89d3d76ce5794f7ab3250",
+      "selected_first_vector_input_sha256": "6fa5fa214d8cff6c8cae35ea1780bb356dded65ed7a32ae15396b1cff695daaf",
+      "old_full_hash_comparison_available": false,
+      "full_legacy_hash_match": null,
+      "saved_fields_hash": "7ac3bde82f29c1b3a80f54895e7606479481d390c6d234a2c7c28e66b3b5e3a9",
+      "historical_saved_fields_hash": "7ac3bde82f29c1b3a80f54895e7606479481d390c6d234a2c7c28e66b3b5e3a9",
+      "direction_comparison": null,
+      "direction_comparison_reason": "Qulomb cached _PreparedState is explicitly private and exposes no public amplitude readback. Public Simulator.run would repeat state preparation. Omit comparison rather than create private framework or double simulation.",
+      "state_normalization_applied": false,
+      "statevector_readbacks": 0,
+      "CASCI_runs": 0,
+      "gradient_runs": 0,
+      "optimizer_steps": 0,
+      "quantum_circuit_executions": 3,
+      "raw_expectations": 6,
+      "convergence_confirmed": false,
+      "shared_process_counts": {
+        "quantum_circuit_executions": 9,
+        "raw_expectations": 18
+      },
+      "shared_process_budget": {
+        "cap_seconds": 120,
+        "status": "completed",
+        "attempt": 1,
+        "wall_seconds": 4.779077624989441,
+        "returncode": 0
+      },
+      "thresholds": {
+        "raw_energy_tolerance": 2e-05,
+        "norm_squared_mass_drift_tolerance": 1e-05,
+        "normalized_energy_tolerance": 2e-05,
+        "Qulacs_reference_consistency_tolerance": 1e-10
+      },
+      "raw_artifact_sha256": {
+        "summary.json": "4b3974f3972da2d8b7c66fa47b67f6b4f684ec2d2372187bcc4104a3628cacd2",
+        "preservation-before.json": "686fd5fc6ddcaf9ec6984be45460dde220b3da409d1f9bcaef99bb6bd8bdf35d",
+        "H8-input.json": "0e614e1390c8fb20e80a7505342342e5a493243a0256effb31adcf3c051dd53d",
+        "runner.py": "d5cc7a3d23ea7cbce509fedaf8b7d69e3a21b9d8a92aeaaab11def966498bc52",
+        "result.md": "4dfdffe9426364720c313eb59f3fcef40b154ddfbd88be821026a0d85ca8adbe",
+        "preflight.log": "d426eb6a84f6c99a42bd3f1a45f8d1d36d3a2c47c3cd71ea5ba5484fb051a179",
+        "plan.json": "b7599d2acdf53bd433d94114f0b967c8f4dc0a597750e37bf4c9fcbd226f4e7a",
+        "record.json": "2118e13296a9218a7b587f732a0a374eeeecf6b6ea3bd7a0cf8952106d993ac7",
+        "preservation-after.json": "0778cfea13e44d9c5ff4bb679d2f3bcad413fb3816d590113dd2c3f3184d57a5",
+        "finalize.py": "87b6e33297c1f69162958cf7d86e8a367564370ecc1413858fae2e4442274d74",
+        "api-source.txt": "412d7f8e545b37d40ca32bf1aa7184c3426782ed027d73ae2073bdc930495fea",
+        "diagnostic.py": "2163578c39bb1783e570b33f78c7a8dee603692e528d992195ba1fbed8d7b917",
+        "budget.json": "0e497a1970a7517db34aece99d1f7207868bdcceaf69f777296ca34506200b5d",
+        "execution-plan.json": "d74800c6871b6bcd1c164feb3a9fd41e605193f7757b0ff03459f3334f2f05b3",
+        "H4-input.json": "63c06333fabee534069b7c943eac9f1317f24fb8a88b3b8f9b4150c65535ed37",
+        "prior-inputs.json": "1067c42a55c58430ac8251c4665b5e9c7f29f554f6c4dcc9b6963e3e8d310752",
+        "prepare.log": "58fe93cbdde3e9be3ddc96e23d231a9f0ba4f057c11d35a5c582530b8a9565d3",
+        "diagnostic.log": "e213b96431db6907bd1e07e5f98b02ef0314a4fa2791416cdb3733c0b19b9c17",
+        "preflight.json": "6263db3173714a2859dcd232f755aed6912305a9b524789e855a884962d1d075",
+        "prepare.py": "f498766e2e217c0a5bdb17bb29ab824ea5478e0378c518ea53987a99ff2dbcce",
+        "H6-input.json": "8e986e1169ee5b090630ea5d2211968f886f295e635cc7fc23205ec9a5d623df",
+        "preflight.py": "777f1d36711004a0701d39d4cad024534038bafd7beed569e345833563e1eac9",
+        "handoff.json": "76bcc33c35eee8fc36c92c1152164e5c2be26ada75963db5ef7417c74eda845f"
+      }
+    }
+  },
+  {
+    "case": "H8",
+    "mode": "RECORDED",
+    "operation": "diagnostic",
+    "environment": {
+      "python": "3.13.13",
+      "versions": {
+        "numpy": "2.5.3",
+        "pyscf": "2.14.0",
+        "openfermion": "1.5.1",
+        "quri-parts-core": "0.27.0",
+        "quri-parts-qulacs": "0.27.0",
+        "qulacs": "0.6.14"
+      },
+      "configured_threads": {
+        "OMP_NUM_THREADS": "1",
+        "QULACS_NUM_THREADS": "1",
+        "OPENBLAS_NUM_THREADS": null,
+        "MKL_NUM_THREADS": null,
+        "VECLIB_MAXIMUM_THREADS": null,
+        "BLIS_NUM_THREADS": null,
+        "NUMEXPR_NUM_THREADS": null,
+        "RAYON_NUM_THREADS": null
+      },
+      "imports_from_site_packages": true,
+      "wheel": "raw-e20e7dc/qulomb-0.1.0-cp313-cp313-macosx_27_0_arm64.whl",
+      "wheel_source": "e20e7dc6896f377222ec88d13ec25053d4fb53ab",
+      "wheel_sha256": "ea5cf9d321ab678814bb019eb82b358d9f8f6e89ba00383ddd57f340b86eeb0d",
+      "native_sha256": "590af91e139ae5af2db8ca6c45cfdbe56eda7d9d858fc04efbe0e7e4c7889324",
+      "example_source_commit": "c09dbeea85994437f8cc807c5e147ef25f89d0f6",
+      "example_source_tree": "e635d28b5db90ea6c6446a563b41071f2fa245fe",
+      "helper_provenance_commit": "c09dbeea85994437f8cc807c5e147ef25f89d0f6",
+      "example_sha256": "9a66dcda21dae72b43391a553a3670c34cc13adc7b04bfa7163362a034da372e",
+      "example_source_git_blob": "f764a3ba047adb5addd228e727fd0693917d1e6a",
+      "qulacs_binary": "qulacs_core.cpython-313-darwin.so",
+      "qulacs_binary_sha256": "0954c10062d042c24081af55b1b071220e96a9454633a1c6763a83d01c6809e0",
+      "environment_script": "chemistry_current.py",
+      "notebook_lock_sha256": "15abeaa7f4b15d6044bb178f9ff98a82a38882d62ccc87a189d1494a3cbbcbdd",
+      "execution_script": "diagnostic.py",
+      "execution_script_sha256": "2163578c39bb1783e570b33f78c7a8dee603692e528d992195ba1fbed8d7b917",
+      "execution_log_sha256": "e213b96431db6907bd1e07e5f98b02ef0314a4fa2791416cdb3733c0b19b9c17",
+      "saved_record_sha256": "2118e13296a9218a7b587f732a0a374eeeecf6b6ea3bd7a0cf8952106d993ac7"
+    },
+    "backends": [
+      {
+        "route": "qulacs-cpu-f64",
+        "status": "completed",
+        "quantum_runs": 1,
+        "raw_expectations": 2,
+        "same_bound_H_I": true,
+        "binding_seconds": 0.00018766598077490926,
+        "preparation": {
+          "circuit_conversion_seconds": 0.0016068329859990627,
+          "initialization_seconds": 7.550002192147076e-05,
+          "circuit_execution_seconds": 0.03745116601930931
+        },
+        "bound_identity_verified": true,
+        "native_state_id": 4802022832,
+        "operator_conversion_seconds": {
+          "H": 0.006792041007429361,
+          "I": 2.1082989405840635e-05
+        },
+        "expectation_seconds": {
+          "H": 0.18509824998909608,
+          "I": 9.912499808706343e-05
+        },
+        "N_Hraw": -4.174696179953893,
+        "D_Iraw_squared_mass": 0.9999999999999938,
+        "R_normalized": -4.174696179953918,
+        "imaginary_N": 0.0,
+        "imaginary_D": 0.0,
+        "H_I_end_to_end_seconds": 0.23145954200299457,
+        "prepared_state_seconds": 0.039133499027229846,
+        "historical_reference_route": "Qulacs",
+        "error_vs_historical_reference": 0.0,
+        "norm_squared_mass_drift": 6.217248937900877e-15,
+        "norm_pass": true,
+        "f64_norm_1e12_diagnostic_pass": true,
+        "raw_error_vs_qulacs": 0.0,
+        "raw_pass": true,
+        "normalized_error_vs_qulacs": 0.0,
+        "normalized_pass": true,
+        "raw_benchmark_pass": true,
+        "engine": "qulacs",
+        "device": "cpu",
+        "precision": "f64",
+        "route_id": "qulacs-cpu-f64",
+        "evaluation_mode": "raw + normalized diagnostic",
+        "expectation_convention": "raw v†Hv",
+        "energies": [
+          -4.174696179953893
+        ],
+        "norm": 0.9999999999999938,
+        "normalized_reference_ha": -4.174696179953918,
+        "samples_seconds": [
+          0.23145954200299457
+        ],
+        "max_error_vs_cpu_f64": null,
+        "sample_window": "one H/I end-to-end sample; not historical H-only",
+        "gradient": {
+          "status": "unmeasured; no gradient/optimizer"
+        },
+        "max_error_vs_qulacs_f64": 0.0,
+        "normalized_error_vs_qulacs_f64": 0.0,
+        "normalized_diagnostic_pass": true
+      },
+      {
+        "route": "qulomb-cpu-f32",
+        "status": "completed",
+        "quantum_runs": 1,
+        "raw_expectations": 2,
+        "same_bound_H_I": true,
+        "binding_seconds": 0.0001861669879872352,
+        "prepared_state_seconds": 0.14193258399609476,
+        "public_call_seconds": {
+          "H": 1.685255499993218,
+          "I": 0.00012524999328888953
+        },
+        "N_Hraw": -4.174690297499267,
+        "D_Iraw_squared_mass": 0.9999985894269705,
+        "R_normalized": -4.174696186213113,
+        "imaginary_N": 0.0,
+        "imaginary_D": 0.0,
+        "H_I_cache_reused": true,
+        "H_I_end_to_end_seconds": 1.685617374983849,
+        "norm_squared_mass_drift": 1.4105730294922125e-06,
+        "norm_pass": true,
+        "f64_norm_1e12_diagnostic_pass": null,
+        "raw_error_vs_qulacs": 5.882454625627531e-06,
+        "raw_pass": true,
+        "normalized_error_vs_qulacs": 6.2591949401280544e-09,
+        "normalized_pass": true,
+        "raw_benchmark_pass": true,
+        "engine": "qulomb",
+        "device": "cpu",
+        "precision": "f32",
+        "route_id": "qulomb-cpu-f32",
+        "evaluation_mode": "raw + normalized diagnostic",
+        "expectation_convention": "raw v†Hv",
+        "energies": [
+          -4.174690297499267
+        ],
+        "norm": 0.9999985894269705,
+        "normalized_reference_ha": -4.174696186213113,
+        "samples_seconds": [
+          1.685617374983849
+        ],
+        "max_error_vs_cpu_f64": null,
+        "sample_window": "one H/I end-to-end sample; not historical H-only",
+        "gradient": {
+          "status": "unmeasured; no gradient/optimizer"
+        },
+        "max_error_vs_qulacs_f64": 5.882454625627531e-06,
+        "normalized_error_vs_qulacs_f64": 6.2591949401280544e-09,
+        "normalized_diagnostic_pass": true
+      },
+      {
+        "route": "qulomb-metal-f32",
+        "status": "completed",
+        "quantum_runs": 1,
+        "raw_expectations": 2,
+        "same_bound_H_I": true,
+        "binding_seconds": 0.0001982079993467778,
+        "prepared_state_seconds": 0.018735416000708938,
+        "public_call_seconds": {
+          "H": 0.29253700000117533,
+          "I": 0.002979124983539805
+        },
+        "N_Hraw": -4.174690765064541,
+        "D_Iraw_squared_mass": 0.9999987483024597,
+        "R_normalized": -4.1746959905212435,
+        "imaginary_N": 0.0,
+        "imaginary_D": 0.0,
+        "H_I_cache_reused": true,
+        "H_I_end_to_end_seconds": 0.29576779098715633,
+        "norm_squared_mass_drift": 1.2516975402832031e-06,
+        "norm_pass": true,
+        "f64_norm_1e12_diagnostic_pass": null,
+        "raw_error_vs_qulacs": 5.414889352017838e-06,
+        "raw_pass": true,
+        "normalized_error_vs_qulacs": 1.8943267487969706e-07,
+        "normalized_pass": true,
+        "raw_benchmark_pass": true,
+        "engine": "qulomb",
+        "device": "metal",
+        "precision": "f32",
+        "route_id": "qulomb-metal-f32",
+        "evaluation_mode": "raw + normalized diagnostic",
+        "expectation_convention": "raw v†Hv",
+        "energies": [
+          -4.174690765064541
+        ],
+        "norm": 0.9999987483024597,
+        "normalized_reference_ha": -4.1746959905212435,
+        "samples_seconds": [
+          0.29576779098715633
+        ],
+        "max_error_vs_cpu_f64": null,
+        "sample_window": "one H/I end-to-end sample; not historical H-only",
+        "gradient": {
+          "status": "unmeasured; no gradient/optimizer"
+        },
+        "max_error_vs_qulacs_f64": 5.414889352017838e-06,
+        "normalized_error_vs_qulacs_f64": 1.8943267487969706e-07,
+        "normalized_diagnostic_pass": true
+      }
+    ],
+    "optimization": [],
+    "retention": "Separate saved current-candidate observation; historical records, raw failures and unfinished H2 trace retained. No new scientific execution during integration.",
+    "command": "Saved diagnostic.py, source script and log hashes retained.",
+    "energy_diagnostics": {
+      "interpretation": "N=Hraw, D=Iraw squared probability mass, R=N/D. H/I use the same bound/native state within each route; no state rescaling. Route states are not a common extracted array.",
+      "qulacs-cpu-f64": {
+        "N_Hraw": -4.174696179953893,
+        "D_Iraw_squared_mass": 0.9999999999999938,
+        "R_normalized": -4.174696179953918,
+        "same_bound_H_I": true
+      },
+      "qulomb-cpu-f32": {
+        "N_Hraw": -4.174690297499267,
+        "D_Iraw_squared_mass": 0.9999985894269705,
+        "R_normalized": -4.174696186213113,
+        "same_bound_H_I": true
+      },
+      "qulomb-metal-f32": {
+        "N_Hraw": -4.174690765064541,
+        "D_Iraw_squared_mass": 0.9999987483024597,
+        "R_normalized": -4.1746959905212435,
+        "same_bound_H_I": true
+      }
+    },
+    "recording_label": "H8-current-fixed-vector",
+    "status": "raw PASS; norm PASS; normalized diagnostic PASS (one fixed vector)",
+    "evaluation_mode": "raw benchmark + separate normalized diagnostic",
+    "reason": "Only the saved first vector was compared on three routes. No gradient, optimization or state direction comparison.",
+    "validation_scope": "Three fixed H4/H6/H8 inputs only; no fidelity, generic size range, water convergence or performance distribution claim. H6 historical full Hamiltonian hash is unavailable.",
+    "inputs": {
+      "atom_angstrom": "H 0 0 0.0; H 0 0 1.0; H 0 0 2.0; H 0 0 3.0; H 0 0 4.0; H 0 0 5.0; H 0 0 6.0; H 0 0 7.0",
+      "basis": "sto-3g",
+      "charge": 0,
+      "spin_2sz": 0,
+      "active_electrons": 8,
+      "active_spatial_orbitals": 8,
+      "active_mo_indices_zero_based": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "frozen_core_spatial_orbitals": 0,
+      "nuclear_energy": 7.2724068129291455,
+      "hamiltonian_constant": 7.2724068129291455,
+      "hf_energy": -4.174369810389153,
+      "mapping": "untapered Jordan-Wigner; alpha/beta interleaved, q0 LSB",
+      "ansatz": "1-UpCCGSD, singlet_excitation=True, delta_sz=0, Trotter=1",
+      "seed": 526,
+      "energy_unit": "Hartree; includes nuclear and frozen-core energy"
+    },
+    "circuit": {
+      "qubits": 16,
+      "gates": 344,
+      "depth": 181,
+      "parameters": 56,
+      "hf_bits": 255
+    },
+    "pauli_terms": 2913,
+    "parameter_sequence": [
+      [
+        -0.0032168257071351425,
+        -0.009072869688952854,
+        -0.007929810522912802,
+        0.0079759459260669,
+        -2.3579793517196635e-05,
+        -0.0024922018822449068,
+        -0.008741346111529392,
+        0.004531831023927588,
+        0.003652795382611538,
+        0.005580516184712936,
+        -0.0038089520304302816,
+        0.009525469350411602,
+        -0.009917693424140187,
+        0.00687389906927397,
+        -0.003086845130354292,
+        0.00936113798898486,
+        0.004108726948997315,
+        0.008654848046222255,
+        -0.009410140402290434,
+        -0.003508162314830554,
+        0.008409285360867337,
+        0.004673766017231909,
+        0.000918963295287003,
+        0.006148277148303425,
+        -0.0003676349642537602,
+        -0.0059940107373558215,
+        0.00835001582898484,
+        0.001878668670221797,
+        -0.00207939280822621,
+        0.006510588544342562,
+        0.00884932390497021,
+        0.0046551272693958045,
+        0.009118763099009915,
+        0.008249589471313911,
+        0.008963743713349109,
+        0.0008863100981688676,
+        -0.002100641469761162,
+        0.004502812297702293,
+        0.004254355683007804,
+        0.005460927697680675,
+        -0.007313563842562201,
+        -0.00480458972947829,
+        -0.002425045525045464,
+        0.0033840815652747213,
+        -0.0015400580887792237,
+        -0.003790807469203843,
+        -0.0009043362906571706,
+        -0.008710546810958874,
+        0.009536739786704725,
+        -0.0039036334852467513,
+        -0.006319184973934609,
+        0.005801096725227644,
+        0.00958622373723404,
+        0.003819110744112888,
+        0.006723060779392143,
+        -0.00556637080115808
+      ]
+    ],
+    "input_sha256": "5e0addedac85ac1150edf1176f8dde5bb63d0b7e2087b3c8551d18491e9a9874",
+    "hf_diagonal_energy": -4.174369810389148,
+    "reference": {
+      "method": "PySCF CASCI in same RHF active orbitals / Nalpha=Nbeta",
+      "energy": -4.307571601697181,
+      "seconds": 0.021326250018319115,
+      "retention": "Historical same-model CASCI and original time, not recomputed in this fixed-vector comparison."
+    },
+    "timing_definition": "One H/I end-to-end sample per route, including binding, preparation/conversion, H/I expectations and scalar readback; excludes chemistry/file writing. Route prepared-state boundaries differ; historical H-only samples remain separate. No speedup distribution.",
+    "pilot_wall_seconds": 4.779077624989441,
+    "wall_scope": "Shared original H4/H6/H8 process wall; do not sum this repeated field across cases.",
+    "numerical_diagnostic": {
+      "source_status": "completed",
+      "utc": "2026-10-03T07:01:54.032303+00:00",
+      "historical_input_sha256": "f951a62764375c7491dbd5061208e876e051f418862703a053ca691a88a2e8d6",
+      "full_legacy_sequence_input_sha256": "f951a62764375c7491dbd5061208e876e051f418862703a053ca691a88a2e8d6",
+      "selected_first_vector_input_sha256": "5e0addedac85ac1150edf1176f8dde5bb63d0b7e2087b3c8551d18491e9a9874",
+      "old_full_hash_comparison_available": true,
+      "full_legacy_hash_match": true,
+      "saved_fields_hash": "e46579b84d7ce7f3fa598d3bb513bf82d1821ff3ec16ddaf5cd9f4eecd1198a8",
+      "historical_saved_fields_hash": "e46579b84d7ce7f3fa598d3bb513bf82d1821ff3ec16ddaf5cd9f4eecd1198a8",
+      "direction_comparison": null,
+      "direction_comparison_reason": "Qulomb cached _PreparedState is explicitly private and exposes no public amplitude readback. Public Simulator.run would repeat state preparation. Omit comparison rather than create private framework or double simulation.",
+      "state_normalization_applied": false,
+      "statevector_readbacks": 0,
+      "CASCI_runs": 0,
+      "gradient_runs": 0,
+      "optimizer_steps": 0,
+      "quantum_circuit_executions": 3,
+      "raw_expectations": 6,
+      "convergence_confirmed": false,
+      "shared_process_counts": {
+        "quantum_circuit_executions": 9,
+        "raw_expectations": 18
+      },
+      "shared_process_budget": {
+        "cap_seconds": 120,
+        "status": "completed",
+        "attempt": 1,
+        "wall_seconds": 4.779077624989441,
+        "returncode": 0
+      },
+      "thresholds": {
+        "raw_energy_tolerance": 2e-05,
+        "norm_squared_mass_drift_tolerance": 1e-05,
+        "normalized_energy_tolerance": 2e-05,
+        "Qulacs_reference_consistency_tolerance": 1e-10
+      },
+      "raw_artifact_sha256": {
+        "summary.json": "4b3974f3972da2d8b7c66fa47b67f6b4f684ec2d2372187bcc4104a3628cacd2",
+        "preservation-before.json": "686fd5fc6ddcaf9ec6984be45460dde220b3da409d1f9bcaef99bb6bd8bdf35d",
+        "H8-input.json": "0e614e1390c8fb20e80a7505342342e5a493243a0256effb31adcf3c051dd53d",
+        "runner.py": "d5cc7a3d23ea7cbce509fedaf8b7d69e3a21b9d8a92aeaaab11def966498bc52",
+        "result.md": "4dfdffe9426364720c313eb59f3fcef40b154ddfbd88be821026a0d85ca8adbe",
+        "preflight.log": "d426eb6a84f6c99a42bd3f1a45f8d1d36d3a2c47c3cd71ea5ba5484fb051a179",
+        "plan.json": "b7599d2acdf53bd433d94114f0b967c8f4dc0a597750e37bf4c9fcbd226f4e7a",
+        "record.json": "2118e13296a9218a7b587f732a0a374eeeecf6b6ea3bd7a0cf8952106d993ac7",
+        "preservation-after.json": "0778cfea13e44d9c5ff4bb679d2f3bcad413fb3816d590113dd2c3f3184d57a5",
+        "finalize.py": "87b6e33297c1f69162958cf7d86e8a367564370ecc1413858fae2e4442274d74",
+        "api-source.txt": "412d7f8e545b37d40ca32bf1aa7184c3426782ed027d73ae2073bdc930495fea",
+        "diagnostic.py": "2163578c39bb1783e570b33f78c7a8dee603692e528d992195ba1fbed8d7b917",
+        "budget.json": "0e497a1970a7517db34aece99d1f7207868bdcceaf69f777296ca34506200b5d",
+        "execution-plan.json": "d74800c6871b6bcd1c164feb3a9fd41e605193f7757b0ff03459f3334f2f05b3",
+        "H4-input.json": "63c06333fabee534069b7c943eac9f1317f24fb8a88b3b8f9b4150c65535ed37",
+        "prior-inputs.json": "1067c42a55c58430ac8251c4665b5e9c7f29f554f6c4dcc9b6963e3e8d310752",
+        "prepare.log": "58fe93cbdde3e9be3ddc96e23d231a9f0ba4f057c11d35a5c582530b8a9565d3",
+        "diagnostic.log": "e213b96431db6907bd1e07e5f98b02ef0314a4fa2791416cdb3733c0b19b9c17",
+        "preflight.json": "6263db3173714a2859dcd232f755aed6912305a9b524789e855a884962d1d075",
+        "prepare.py": "f498766e2e217c0a5bdb17bb29ab824ea5478e0378c518ea53987a99ff2dbcce",
+        "H6-input.json": "8e986e1169ee5b090630ea5d2211968f886f295e635cc7fc23205ec9a5d623df",
+        "preflight.py": "777f1d36711004a0701d39d4cad024534038bafd7beed569e345833563e1eac9",
+        "handoff.json": "76bcc33c35eee8fc36c92c1152164e5c2be26ada75963db5ef7417c74eda845f"
+      }
+    }
+  },
+  {
+    "case": "water20",
+    "recording_label": "water20-current-candidate",
+    "status": "raw benchmark FAILED; norm PASS; normalized diagnostic PASS",
+    "mode": "RECORDED",
+    "operation": "diagnostic",
+    "evaluation_mode": "raw benchmark + separate normalized diagnostic",
+    "reason": "Metal raw error exceeds the unchanged 2e-5 Ha threshold. Norm and normalized diagnostic pass do not reclassify the raw benchmark or confirm convergence.",
+    "validation_scope": "One identical water20 fixed vector, Qulacs CPU f64 / Qulomb Metal f32. Raw N, norm D and normalized R are separate checks. No gradient, endpoint reference validation or confirmed speedup.",
+    "backend_sequence": [
+      "qulacs-f64",
+      "metal-f32"
+    ],
+    "skipped_backends": [
+      "cpu-f64",
+      "cpu-f32"
+    ],
+    "environment": {
+      "python": "3.13.13",
+      "versions": {
+        "numpy": "2.5.3",
+        "pyscf": "2.14.0",
+        "openfermion": "1.5.1",
+        "quri-parts-core": "0.27.0",
+        "quri-parts-qulacs": "0.27.0",
+        "qulacs": "0.6.14"
+      },
+      "configured_threads": {
+        "OMP_NUM_THREADS": "1",
+        "QULACS_NUM_THREADS": "1",
+        "OPENBLAS_NUM_THREADS": null,
+        "MKL_NUM_THREADS": null,
+        "VECLIB_MAXIMUM_THREADS": null,
+        "BLIS_NUM_THREADS": null,
+        "NUMEXPR_NUM_THREADS": null,
+        "RAYON_NUM_THREADS": null
+      },
+      "imports_from_site_packages": true,
+      "hardware": "Apple M4",
+      "platform": "macOS-27.0-arm64-64bit-Mach-O",
+      "wheel": "raw-e20e7dc/qulomb-0.1.0-cp313-cp313-macosx_27_0_arm64.whl",
+      "wheel_sha256": "ea5cf9d321ab678814bb019eb82b358d9f8f6e89ba00383ddd57f340b86eeb0d",
+      "candidate_source_commit": "e20e7dc6896f377222ec88d13ec25053d4fb53ab",
+      "wheel_source": "e20e7dc6896f377222ec88d13ec25053d4fb53ab",
+      "native_sha256": "590af91e139ae5af2db8ca6c45cfdbe56eda7d9d858fc04efbe0e7e4c7889324",
+      "example_source_commit": "c09dbeea85994437f8cc807c5e147ef25f89d0f6",
+      "example_source_tree": "e635d28b5db90ea6c6446a563b41071f2fa245fe",
+      "example_sha256": "9a66dcda21dae72b43391a553a3670c34cc13adc7b04bfa7163362a034da372e",
+      "example_source_git_blob": "f764a3ba047adb5addd228e727fd0693917d1e6a",
+      "notebook_lock_sha256": "15abeaa7f4b15d6044bb178f9ff98a82a38882d62ccc87a189d1494a3cbbcbdd",
+      "environment_script": "chemistry_current.py",
+      "qulacs_binary": "qulacs_core.cpython-313-darwin.so",
+      "qulacs_binary_sha256": "0954c10062d042c24081af55b1b071220e96a9454633a1c6763a83d01c6809e0",
+      "execution_script": "diagnostic.py",
+      "execution_script_sha256": "fc18785ee13ee6b73b7425497b2054b0d50a41ee9172f4a2e074e6868dd1a7db",
+      "execution_log_sha256": "c5fcf9a04e2ccc289efa8247081252084f1ff7006c2f3440d7fa7fe8ef83c5a0",
+      "saved_record_sha256": "315a1a9ba7e3fff4104c8408d8ceaa405e7198ef38fad7af567544a85b220e87",
+      "input_file_sha256": "e8dd7371c75c8e3c311c2fdf20608faf5c22408f85a7ad2e3eed4613a62450ad"
+    },
+    "inputs": {
+      "atom_angstrom": "O 0 0 0; H 0 -0.757 0.587; H 0 0.757 0.587",
+      "basis": "6-31g",
+      "charge": 0,
+      "spin_2sz": 0,
+      "active_electrons": 8,
+      "active_spatial_orbitals": 10,
+      "active_mo_indices_zero_based": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "frozen_core_spatial_orbitals": 1,
+      "nuclear_energy": 9.188258417746113,
+      "hamiltonian_constant": -52.12246657753819,
+      "hf_energy": -75.98394849810529,
+      "mapping": "untapered Jordan-Wigner; alpha/beta interleaved, q0 LSB",
+      "ansatz": "1-UpCCGSD, singlet_excitation=True, delta_sz=0, Trotter=1",
+      "seed": 526,
+      "energy_unit": "Hartree; includes nuclear and frozen-core energy",
+      "excluded_external_virtual_mo_indices_zero_based": [
+        11,
+        12
+      ]
+    },
+    "parameter_sequence": [
+      [
+        -0.0032168257071351425,
+        -0.009072869688952854,
+        -0.007929810522912802,
+        0.0079759459260669,
+        -2.3579793517196635e-05,
+        -0.0024922018822449068,
+        -0.008741346111529392,
+        0.004531831023927588,
+        0.003652795382611538,
+        0.005580516184712936,
+        -0.0038089520304302816,
+        0.009525469350411602,
+        -0.009917693424140187,
+        0.00687389906927397,
+        -0.003086845130354292,
+        0.00936113798898486,
+        0.004108726948997315,
+        0.008654848046222255,
+        -0.009410140402290434,
+        -0.003508162314830554,
+        0.008409285360867337,
+        0.004673766017231909,
+        0.000918963295287003,
+        0.006148277148303425,
+        -0.0003676349642537602,
+        -0.0059940107373558215,
+        0.00835001582898484,
+        0.001878668670221797,
+        -0.00207939280822621,
+        0.006510588544342562,
+        0.00884932390497021,
+        0.0046551272693958045,
+        0.009118763099009915,
+        0.008249589471313911,
+        0.008963743713349109,
+        0.0008863100981688676,
+        -0.002100641469761162,
+        0.004502812297702293,
+        0.004254355683007804,
+        0.005460927697680675,
+        -0.007313563842562201,
+        -0.00480458972947829,
+        -0.002425045525045464,
+        0.0033840815652747213,
+        -0.0015400580887792237,
+        -0.003790807469203843,
+        -0.0009043362906571706,
+        -0.008710546810958874,
+        0.009536739786704725,
+        -0.0039036334852467513,
+        -0.006319184973934609,
+        0.005801096725227644,
+        0.00958622373723404,
+        0.003819110744112888,
+        0.006723060779392143,
+        -0.00556637080115808,
+        0.0005794391212068817,
+        -0.0002472155160263845,
+        -0.00751375873274468,
+        0.00023947743002737722,
+        0.008181098350410643,
+        -0.0026627756134916638,
+        -0.007084085992300324,
+        0.0010619830845744738,
+        -0.0026921239965467516,
+        0.008174058558771218,
+        0.0018476267070367891,
+        -0.0005316019744181677,
+        -0.007458530424796268,
+        -0.001666649256184578,
+        0.005386761683694597,
+        0.0017926634408173946,
+        -0.0012034245997240012,
+        0.0018516904536562961,
+        -0.0015924606852428446,
+        -0.009253978615421045,
+        -0.00943505867350957,
+        -0.0013533482138078678,
+        0.0003828213442605044,
+        -0.00350293463974384,
+        0.0009486194918678748,
+        -0.009099264683313665,
+        0.003978179871109366,
+        0.00803827269857679,
+        -0.00891552758103815,
+        0.009301946563669195,
+        -0.009594340251168542,
+        0.004774732593432809,
+        0.009660133435982378,
+        -0.007444575664048006
+      ]
+    ],
+    "input_sha256": "f2422c1622509806178d61109e7b5ae56f7c0fdef4efd6ba4dd43dbec2a3cd3a",
+    "pauli_terms": 4079,
+    "circuit": {
+      "qubits": 20,
+      "gates": 548,
+      "depth": 265,
+      "parameters": 90,
+      "hf_bits": 255
+    },
+    "hf_diagonal_energy": -75.98394849810528,
+    "reference": {
+      "method": "PySCF CASCI in same RHF active orbitals / Nalpha=Nbeta",
+      "energy": -76.07307238792039,
+      "seconds": 0.05805141699966043,
+      "retention": "Reused historical same-sector CASCI; its seconds belong to the original recording. No CASCI executed in this comparison."
+    },
+    "backends": [
+      {
+        "route": "qulacs-cpu-f64",
+        "status": "reference completed",
+        "quantum_runs": 1,
+        "raw_expectations": 2,
+        "preparation": {
+          "circuit_conversion_seconds": 0.003965333016822115,
+          "state_initialization_seconds": 0.0010824999772012234,
+          "circuit_execution_seconds": 1.0870567920210306
+        },
+        "same_bound_H_I": true,
+        "binding_seconds": 0.0002811670128721744,
+        "bound_state_id": 4800326896,
+        "initial_bound_identity_verified": true,
+        "native_state_id": 4805055216,
+        "operator_conversion_seconds": {
+          "H": 0.011335416988003999,
+          "I": 3.9624981582164764e-05
+        },
+        "expectation_seconds": {
+          "H": 4.428671290981583,
+          "I": 0.0016133750032167882
+        },
+        "N_Hraw": -75.98072024204285,
+        "D_Iraw": 0.9999999999999292,
+        "R_normalized": -75.98072024204824,
+        "imaginary_N": 0.0,
+        "imaginary_D": 0.0,
+        "H_I_end_to_end_seconds": 5.534761084010825,
+        "prepared_state_seconds": 1.092104625015054,
+        "norm_drift": 7.083222897108499e-14,
+        "norm_tolerance": 1e-12,
+        "norm_pass": true,
+        "error_vs_historical_qulacs": 0.0,
+        "historical_f64_reference_tolerance": 1e-10,
+        "engine": "qulacs",
+        "device": "cpu",
+        "precision": "f64",
+        "route_id": "qulacs-cpu-f64",
+        "evaluation_mode": "raw + normalized diagnostic",
+        "expectation_convention": "raw v†Hv",
+        "energies": [
+          -75.98072024204285
+        ],
+        "norm": 0.9999999999999292,
+        "normalized_reference_ha": -75.98072024204824,
+        "samples_seconds": [
+          5.534761084010825
+        ],
+        "sample_window": "one H/I end-to-end sample; separate from historical H-only timer",
+        "max_error_vs_cpu_f64": null,
+        "max_error_vs_qulacs_f64": null,
+        "gradient": {
+          "status": "unmeasured; no gradient or optimizer executed"
+        }
+      },
+      {
+        "route": "qulomb-metal-f32",
+        "status": "raw benchmark FAILED",
+        "quantum_runs": 1,
+        "raw_expectations": 2,
+        "same_bound_H_I": true,
+        "H_I_cache_reused": true,
+        "binding_seconds": 0.0003078749869018793,
+        "bound_state_id": 4800660176,
+        "prepared_state_seconds": 0.2214684170030523,
+        "public_call_seconds": {
+          "H": 1.595030875003431,
+          "I": 0.0042476250091567636
+        },
+        "N_Hraw": -75.98100171925395,
+        "D_Iraw": 1.000003695487976,
+        "R_normalized": -75.98072093341332,
+        "helper_mode": "normalized",
+        "H_I_end_to_end_seconds": 1.6001612499821931,
+        "norm_drift": 3.6954879760742188e-06,
+        "norm_tolerance": 1e-05,
+        "norm_pass": true,
+        "raw_error_vs_qulacs_f64": 0.00028147721110372004,
+        "raw_energy_tolerance": 2e-05,
+        "raw_energy_pass": false,
+        "normalized_error_vs_qulacs_f64": 6.913650878459521e-07,
+        "normalized_diagnostic_tolerance": 2e-05,
+        "normalized_diagnostic_pass": true,
+        "raw_benchmark_pass": false,
+        "raw_fail_is_not_relabelled": true,
+        "engine": "qulomb",
+        "device": "metal",
+        "precision": "f32",
+        "route_id": "qulomb-metal-f32",
+        "evaluation_mode": "raw + normalized diagnostic",
+        "expectation_convention": "raw v†Hv",
+        "energies": [
+          -75.98100171925395
+        ],
+        "norm": 1.000003695487976,
+        "normalized_reference_ha": -75.98072093341332,
+        "samples_seconds": [
+          1.6001612499821931
+        ],
+        "sample_window": "one H/I end-to-end sample; separate from historical H-only timer",
+        "max_error_vs_cpu_f64": null,
+        "max_error_vs_qulacs_f64": 0.00028147721110372004,
+        "gradient": {
+          "status": "unmeasured; no gradient or optimizer executed"
+        }
+      }
+    ],
+    "optimization": [],
+    "timing_definition": "One H/I end-to-end sample per route, including binding, conversion, state initialization/circuit execution, both expectations/scalar readback and light count/timing instrumentation. Chemistry, file writing, CASCI, gradients and plotting excluded. Prepared-state interval boundaries differ by route; Metal conversion/kernel/sync subdivisions unmeasured. Historical H-only samples are separate; no performance distribution or confirmed speedup.",
+    "pilot_wall_seconds": 24.355873249965953,
+    "retention": "Separate current candidate observation. Historical PR537 records/FAILED/time and H2 unfinished trace retained. No state normalization or core/lock/wheel changes.",
+    "command": "Saved diagnostic.py, SHA256 in environment, continued once within the original monitored 60-second budget after zero-quantum tuple/list guard correction.",
+    "energy_diagnostics": {
+      "interpretation": "N=Hraw, D=Iraw, R=N/D from each route on its own same bound/native state. Different routes are not the same extracted array. Metal raw FAIL, norm PASS, normalized diagnostic PASS; no convergence or speedup confirmation.",
+      "qulacs-cpu-f64": {
+        "raw_energy_ha": -75.98072024204285,
+        "norm_squared": 0.9999999999999292,
+        "normalized_reference_ha": -75.98072024204824,
+        "raw_energy_source": "saved record.json routes N_Hraw",
+        "norm_source": "saved record.json routes D_Iraw (same bound/native state)",
+        "reference_source": "saved record.json routes R_normalized",
+        "wheel_source_commit": "e20e7dc6896f377222ec88d13ec25053d4fb53ab",
+        "wheel_sha256": "ea5cf9d321ab678814bb019eb82b358d9f8f6e89ba00383ddd57f340b86eeb0d",
+        "source_commit": "c09dbeea85994437f8cc807c5e147ef25f89d0f6",
+        "input_sha256": "f2422c1622509806178d61109e7b5ae56f7c0fdef4efd6ba4dd43dbec2a3cd3a",
+        "vector_sha256": null,
+        "vector_retention": "No statevector readback; circuit hash retained in numerical_diagnostic."
+      },
+      "qulomb-metal-f32": {
+        "raw_energy_ha": -75.98100171925395,
+        "norm_squared": 1.000003695487976,
+        "normalized_reference_ha": -75.98072093341332,
+        "raw_energy_source": "saved record.json routes N_Hraw",
+        "norm_source": "saved record.json routes D_Iraw (same bound/native state)",
+        "reference_source": "saved record.json routes R_normalized",
+        "wheel_source_commit": "e20e7dc6896f377222ec88d13ec25053d4fb53ab",
+        "wheel_sha256": "ea5cf9d321ab678814bb019eb82b358d9f8f6e89ba00383ddd57f340b86eeb0d",
+        "source_commit": "c09dbeea85994437f8cc807c5e147ef25f89d0f6",
+        "input_sha256": "f2422c1622509806178d61109e7b5ae56f7c0fdef4efd6ba4dd43dbec2a3cd3a",
+        "vector_sha256": null,
+        "vector_retention": "No statevector readback; circuit hash retained in numerical_diagnostic."
+      }
+    },
+    "numerical_diagnostic": {
+      "purpose": "Same-input current candidate comparison; separate route states, no additional vector readback.",
+      "source_status": "completed",
+      "utc": "2026-10-03T06:09:14.875730+00:00",
+      "full_jw_identity": -68.20900380112137,
+      "bound_circuit_sha256": "2f00bcf8db7b89787d3f13850be21fb97ee3d7f2aa7f9295ae2ee69fe4321c81",
+      "input_matches_historical": true,
+      "input_matches_saved_metadata": true,
+      "raw_benchmark_pass": false,
+      "norm_pass": true,
+      "normalized_diagnostic_pass": true,
+      "convergence_confirmed": false,
+      "state_normalization_applied": false,
+      "quantum_circuit_executions": {
+        "qulacs-cpu-f64": 1,
+        "qulomb-metal-f32": 1
+      },
+      "raw_expectations": 4,
+      "statevector_readbacks": 0,
+      "CASCI_runs": 0,
+      "gradient_runs": 0,
+      "optimizer_steps": 0,
+      "value_selection_retry_runs": 0,
+      "original_cap_seconds": 60,
+      "total_wall_seconds": 24.355873249965953,
+      "pre_quantum_stop": {
+        "status": "unexpected-mismatch-stop",
+        "reason": "Exact original input / reconstructed metadata mismatch before quantum execution",
+        "input_sha256": "f2422c1622509806178d61109e7b5ae56f7c0fdef4efd6ba4dd43dbec2a3cd3a",
+        "input_matches_historical": true,
+        "input_matches_saved_metadata": false,
+        "quantum_circuit_executions": 0,
+        "budget": {
+          "cap_seconds": 60,
+          "status": "failed",
+          "attempt": 1,
+          "wall_seconds": 15.386034749972168,
+          "returncode": 1
+        },
+        "interpretation": "tuple/list representation mismatch; exact input matched; zero quantum calls before correction",
+        "source_script_sha256": "2c5345548338021be56f897c350cae9b593abbc861abad111c1d8509d624c19e",
+        "record_sha256": "e10a49c9056c02dc5ef14b8746518f8af5f434796d3576000191ff5d09164a9d",
+        "log_sha256": "f07f0549e78f41fe0e710cfaa7f40d8ab9b7598110b0ab11ac8af7c3865bb9d1"
+      },
+      "continuation_budget": {
+        "remaining_cap_seconds": 44.61396525002783,
+        "status": "completed",
+        "wall_seconds": 8.969838499993784,
+        "continuation": 1,
+        "returncode": 0,
+        "total_scientific_wall_seconds": 24.355873249965953
+      },
+      "signed_raw_delta_decomposition": {
+        "raw_M_minus_Q": -0.00028147721110372004,
+        "reference_normalized_energy_times_norm_difference": -0.00028078584344983203,
+        "metal_norm_times_normalized_energy_difference": -6.913676427773213e-07,
+        "closure_residual": -1.1110681940999269e-14,
+        "interpretation": "Saved scalar identity N=R*D only; not same-array/vector diagnosis or causal proof"
+      },
+      "raw_artifact_sha256": {
+        "record.json": "315a1a9ba7e3fff4104c8408d8ceaa405e7198ef38fad7af567544a85b220e87",
+        "input.json": "e8dd7371c75c8e3c311c2fdf20608faf5c22408f85a7ad2e3eed4613a62450ad",
+        "bound-circuit.json": "78a9ee381b84f46e25df944600e120fa891ae7bb48206bbce4be79018802a989",
+        "diagnostic.py": "fc18785ee13ee6b73b7425497b2054b0d50a41ee9172f4a2e074e6868dd1a7db",
+        "diagnostic-failed.py": "2c5345548338021be56f897c350cae9b593abbc861abad111c1d8509d624c19e",
+        "continuation.log": "c5fcf9a04e2ccc289efa8247081252084f1ff7006c2f3440d7fa7fe8ef83c5a0",
+        "pre-quantum-stop-record.json": "e10a49c9056c02dc5ef14b8746518f8af5f434796d3576000191ff5d09164a9d",
+        "pre-quantum-stop-diagnostic.log": "f07f0549e78f41fe0e710cfaa7f40d8ab9b7598110b0ab11ac8af7c3865bb9d1",
+        "pre-quantum-stop-budget.json": "5d0407eb4ae879a0bc05e42ecccb37cac3b201ddcddd04fe2891913d2d561382",
+        "continuation-budget.json": "9c63321c455332d4560ac0bd4de91ee3d0fc78367240c1b5246ebed50090a0ed"
+      }
+    }
+  },
+  {
+    "case": "water20",
+    "status": "stopped",
+    "mode": "RECORDED",
+    "operation": "energy-only",
+    "backend_sequence": [
+      "qulacs-f64",
+      "metal-f32",
+      "cpu-f64",
+      "cpu-f32"
+    ],
+    "validation_scope": "CPU f64 reference requested; completed values checked by route name",
+    "environment": {
+      "python": "3.13.13",
+      "platform": "macOS-27.0-arm64-64bit-Mach-O",
+      "machine": "arm64",
+      "versions": {
+        "marimo": "0.25.1",
+        "numpy": "2.5.3",
+        "pyscf": "2.14.0",
+        "openfermion": "1.5.1",
+        "matplotlib": "3.11.2",
+        "quri-parts-core": "0.27.0",
+        "quri-parts-chem": "0.27.0",
+        "quri-parts-openfermion": "0.27.0",
+        "quri-parts-pyscf": "0.27.0",
+        "qulacs": "0.6.14",
+        "quri-parts-qulacs": "0.27.0"
+      },
+      "imports_from_site_packages": true,
+      "configured_threads": {
+        "OMP_NUM_THREADS": "1",
+        "QULACS_NUM_THREADS": "1",
+        "OPENBLAS_NUM_THREADS": null,
+        "MKL_NUM_THREADS": null,
+        "VECLIB_MAXIMUM_THREADS": null,
+        "BLIS_NUM_THREADS": null,
+        "NUMEXPR_NUM_THREADS": null,
+        "RAYON_NUM_THREADS": null
+      },
+      "pyscf_num_threads_requested": 1,
+      "numpy_blas": "accelerate",
+      "qulacs_binary": "qulacs_core.cpython-313-darwin.so",
+      "qulacs_binary_sha256": "0954c10062d042c24081af55b1b071220e96a9454633a1c6763a83d01c6809e0",
+      "thread_caveat": "Configured limits do not prove actual OpenMP/BLAS implementation; one-thread Qulacs is not best possible performance.",
+      "native_sha256": "50bb860b21eada37110c1f947ac46de7b2f82d9d707969313fd51a063f791e7d",
+      "wheel": "qulomb-0.1.0-cp313-cp313-macosx_27_0_arm64.whl",
+      "wheel_sha256": "d45af3f969cf78b833f486b116a6e352d6da32b1f4dbe1d66cbd0a50877be862",
+      "wheel_source": "PR537 candidate; not built from current notebook/main",
+      "example_sha256": "b25ae446816b762d1b08935df3c308ccbf7069ae409efc2f34e0a51604fbe893",
+      "notebook_lock_sha256": "a74d886dc860b32841e067a71de0af545fc83e47ac5044b2b4781787e06eb1a2",
+      "notebook_sha256": "5db74d4d81c88d456772e091df01f82c1a706c695ef9327e6d1602126017b702",
+      "example_source_commit": "6c05fcde2c4e09daf22dfe34412d5b7402368f97",
+      "example_source_git_blob": "446542881c3f5d7357b26afe8e66ad924723a8ed",
+      "hardware": "Apple M4",
+      "candidate_source_commit": "d1b79a8fce0562c4e1e24420742be2362d6f1571",
+      "qulacs_quantum_execution": true,
+      "execution_log_sha256": "ca3700463149b7e1a7d7a0954ede847ace875c8b5e1cab973ed429d1ee074651"
+    },
+    "backends": [
+      {
+        "device": "cpu",
+        "engine": "qulacs",
+        "route_id": "qulacs-cpu-f64",
+        "state_dtype": "complex128",
+        "precision": "f64",
+        "samples_seconds": [
+          4.888363792008022
+        ],
+        "energies": [
+          -75.98072024204285
+        ],
+        "status": "ok",
+        "max_error_vs_cpu_f64": null,
+        "energy_stages": [
+          {
+            "index": 0,
+            "started_seconds": 1.251377416017931,
+            "completed_seconds": 6.139976541016949
+          }
+        ],
+        "hf_energy": -75.98394849810528,
+        "hf_check": "exact JW determinant diagonal vs PySCF (not timed quantum work)",
+        "sample_window": "first energy for this route in pilot process; no quantum HF warmup",
+        "operator_cache_scope": "process-scoped; not shared between pilot children; earlier routes may warm shared converters; system/driver caches uncontrolled",
+        "stage": "completed",
+        "stage_started_seconds": 6.1407829580130056,
+        "max_error_vs_qulacs_f64": 0.0,
+        "errors_vs_casci": [
+          0.09235214587754115
+        ],
+        "norm_started_seconds": 6.1407829580130056,
+        "norm": 0.9999999999999907,
+        "norm_seconds": 0.9128335420100484,
+        "stage_completed_seconds": 7.053870000003371,
+        "norm_completed_seconds": 7.053870000003371,
+        "gradient": {
+          "status": "not executed: energy-only"
+        }
+      },
+      {
+        "device": "metal",
+        "engine": "qulomb",
+        "route_id": "qulomb-metal-f32",
+        "state_dtype": "complex64",
+        "precision": "f32",
+        "samples_seconds": [
+          1.2069198749959469
+        ],
+        "energies": [
+          -75.98074965370054
+        ],
+        "status": "failed numerical criterion",
+        "max_error_vs_cpu_f64": null,
+        "energy_stages": [
+          {
+            "index": 0,
+            "started_seconds": 7.05497362499591,
+            "completed_seconds": 8.262132875010138
+          }
+        ],
+        "hf_energy": -75.98394849810528,
+        "hf_check": "exact JW determinant diagonal vs PySCF (not timed quantum work)",
+        "sample_window": "first energy for this route in pilot process; no quantum HF warmup",
+        "operator_cache_scope": "process-scoped; not shared between pilot children; earlier routes may warm shared converters; system/driver caches uncontrolled",
+        "stage": "sequence_energy_0",
+        "stage_started_seconds": 7.05497362499591,
+        "stage_completed_seconds": 8.262132875010138,
+        "max_error_vs_qulacs_f64": 2.9411657692435256e-05,
+        "norm": null,
+        "norm_seconds": null
+      }
+    ],
+    "optimization": [],
+    "chemistry_seconds": 0.43401091601117514,
+    "inputs": {
+      "atom_angstrom": "O 0 0 0; H 0 -0.757 0.587; H 0 0.757 0.587",
+      "basis": "6-31g",
+      "charge": 0,
+      "spin_2sz": 0,
+      "active_electrons": 8,
+      "active_spatial_orbitals": 10,
+      "active_mo_indices_zero_based": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "frozen_core_spatial_orbitals": 1,
+      "nuclear_energy": 9.188258417746113,
+      "hamiltonian_constant": -52.12246657753819,
+      "hf_energy": -75.98394849810529,
+      "mapping": "untapered Jordan-Wigner; alpha/beta interleaved, q0 LSB",
+      "ansatz": "1-UpCCGSD, singlet_excitation=True, delta_sz=0, Trotter=1",
+      "seed": 526,
+      "energy_unit": "Hartree; includes nuclear and frozen-core energy",
+      "excluded_external_virtual_mo_indices_zero_based": [
+        11,
+        12
+      ]
+    },
+    "pauli_terms": 4079,
+    "reference": {
+      "method": "PySCF CASCI in same RHF active orbitals / Nalpha=Nbeta",
+      "energy": -76.07307238792039,
+      "seconds": 0.05805141699966043
+    },
+    "circuit": {
+      "qubits": 20,
+      "gates": 548,
+      "depth": 265,
+      "parameters": 90,
+      "hf_bits": 255,
+      "f32_statevector_bytes_estimate": 8388608,
+      "construction_seconds": 0.025326000002678484
+    },
+    "parameter_sequence": [
+      [
+        -0.0032168257071351425,
+        -0.009072869688952854,
+        -0.007929810522912802,
+        0.0079759459260669,
+        -2.3579793517196635e-05,
+        -0.0024922018822449068,
+        -0.008741346111529392,
+        0.004531831023927588,
+        0.003652795382611538,
+        0.005580516184712936,
+        -0.0038089520304302816,
+        0.009525469350411602,
+        -0.009917693424140187,
+        0.00687389906927397,
+        -0.003086845130354292,
+        0.00936113798898486,
+        0.004108726948997315,
+        0.008654848046222255,
+        -0.009410140402290434,
+        -0.003508162314830554,
+        0.008409285360867337,
+        0.004673766017231909,
+        0.000918963295287003,
+        0.006148277148303425,
+        -0.0003676349642537602,
+        -0.0059940107373558215,
+        0.00835001582898484,
+        0.001878668670221797,
+        -0.00207939280822621,
+        0.006510588544342562,
+        0.00884932390497021,
+        0.0046551272693958045,
+        0.009118763099009915,
+        0.008249589471313911,
+        0.008963743713349109,
+        0.0008863100981688676,
+        -0.002100641469761162,
+        0.004502812297702293,
+        0.004254355683007804,
+        0.005460927697680675,
+        -0.007313563842562201,
+        -0.00480458972947829,
+        -0.002425045525045464,
+        0.0033840815652747213,
+        -0.0015400580887792237,
+        -0.003790807469203843,
+        -0.0009043362906571706,
+        -0.008710546810958874,
+        0.009536739786704725,
+        -0.0039036334852467513,
+        -0.006319184973934609,
+        0.005801096725227644,
+        0.00958622373723404,
+        0.003819110744112888,
+        0.006723060779392143,
+        -0.00556637080115808,
+        0.0005794391212068817,
+        -0.0002472155160263845,
+        -0.00751375873274468,
+        0.00023947743002737722,
+        0.008181098350410643,
+        -0.0026627756134916638,
+        -0.007084085992300324,
+        0.0010619830845744738,
+        -0.0026921239965467516,
+        0.008174058558771218,
+        0.0018476267070367891,
+        -0.0005316019744181677,
+        -0.007458530424796268,
+        -0.001666649256184578,
+        0.005386761683694597,
+        0.0017926634408173946,
+        -0.0012034245997240012,
+        0.0018516904536562961,
+        -0.0015924606852428446,
+        -0.009253978615421045,
+        -0.00943505867350957,
+        -0.0013533482138078678,
+        0.0003828213442605044,
+        -0.00350293463974384,
+        0.0009486194918678748,
+        -0.009099264683313665,
+        0.003978179871109366,
+        0.00803827269857679,
+        -0.00891552758103815,
+        0.009301946563669195,
+        -0.009594340251168542,
+        0.004774732593432809,
+        0.009660133435982378,
+        -0.007444575664048006
+      ]
+    ],
+    "input_sha256": "f2422c1622509806178d61109e7b5ae56f7c0fdef4efd6ba4dd43dbec2a3cd3a",
+    "hf_diagonal_energy": -75.98394849810528,
+    "circuit_excerpt_first_12_gates": "          ___             ___             ___             ___             ___   \n         | X |           |PR |           |PR |           |PR |           |PR |  \n---------|0  |-----------|8  |-----------|9  |-----------|10 |-----------|11 |--\n         |___|           |   |           |   |           |   |           |   |  \n   ___                   |   |           |   |           |   |           |   |  \n  | X |                  |   |           |   |           |   |           |   |  \n--|1  |------------------|   |-----------|   |-----------|   |-----------|   |--\n  |___|                  |   |           |   |           |   |           |   |  \n   ___                   |   |           |   |           |   |           |   |  \n  | X |                  |   |           |   |           |   |           |   |  \n--|2  |------------------|   |-----------|   |-----------|   |-----------|   |--\n  |___|                  |___|           |___|           |   |           |   |  \n   ___                                                   |   |           |   |  \n  | X |                                                  |   |           |   |  \n--|3  |--------------------------------------------------|   |-----------|   |--\n  |___|                                                  |   |           |   |  \n   ___                                                   |   |           |   |  \n  | X |                                                  |   |           |   |  \n--|4  |--------------------------------------------------|   |-----------|   |--\n  |___|                                                  |___|           |___|  \n   ___                                                                          \n  | X |                                                                         \n--|5  |-------------------------------------------------------------------------\n  |___|                                                                         \n   ___                                                                          \n  | X |                                                                         \n--|6  |-------------------------------------------------------------------------\n  |___|                                                                         \n   ___                                                                          \n  | X |                                                                         \n--|7  |-------------------------------------------------------------------------\n  |___|                                                                         \n                                                                                \n                                                                                \n--------------------------------------------------------------------------------\n                                                                                \n                                                                                \n                                                                                \n--------------------------------------------------------------------------------\n                                                                                \n                                                                                \n                                                                                \n--------------------------------------------------------------------------------\n                                                                                \n                                                                                \n                                                                                \n--------------------------------------------------------------------------------\n                                                                                \n                                                                                \n                                                                                \n--------------------------------------------------------------------------------\n                                                                                \n                                                                                \n                                                                                \n--------------------------------------------------------------------------------\n                                                                                \n                                                                                \n                                                                                \n--------------------------------------------------------------------------------\n                                                                                \n                                                                                \n                                                                                \n--------------------------------------------------------------------------------\n                                                                                \n                                                                                \n                                                                                \n--------------------------------------------------------------------------------\n                                                                                \n                                                                                \n                                                                                \n--------------------------------------------------------------------------------\n                                                                                \n                                                                                \n                                                                                \n--------------------------------------------------------------------------------\n                                                                                \n                                                                                \n                                                                                \n--------------------------------------------------------------------------------\n                                                                                \n",
+    "rendering_seconds": 0.0017464169941376895,
+    "timing_definition": "Each energy timer includes binding, circuit/operator conversion, state preparation, execution, synchronization and scalar readback. General vector estimator, not native-parametric estimator. HF first call separate; three distinct vectors below 20 qubits; one reference/pair vector at 20-24 qubits. Fixed backend order. Component kernel/sync times are unmeasured. Norm readback is a separate untimed correctness check. Chemistry, CASCI, construction and rendering excluded from energy samples. No full 2^q by 2^q Hamiltonian.",
+    "reason": "energy mismatch against Qulacs f64",
+    "diagnostics": "<sandbox-site-packages>/pyscf/lib/misc.py:203: UserWarning: OpenMP is not available. Setting omp_threads to 1 has no effects.\n  warnings.warn('OpenMP is not available. '\nTraceback (most recent call last):\n  File \"<notebook-directory>/chemistry_pilot.py\", line 640, in <module>\n    main()\n    ~~~~^^\n  File \"<notebook-directory>/chemistry_pilot.py\", line 622, in main\n    calculate(\n    ~~~~~~~~~^\n        args.case,\n        ^^^^^^^^^^\n    ...<4 lines>...\n        operation=args.operation,\n        ^^^^^^^^^^^^^^^^^^^^^^^^^\n    )\n    ^\n  File \"<notebook-directory>/chemistry_pilot.py\", line 505, in calculate\n    compare_backends(result[\"backends\"])\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^\n  File \"<notebook-directory>/chemistry_pilot.py\", line 72, in compare_backends\n    raise ValueError(\"energy mismatch against Qulacs f64\")\nValueError: energy mismatch against Qulacs f64\n",
+    "pilot_wall_seconds": 8.73789154199767,
+    "recording_label": "water20-qulacs-pilot",
+    "forecast": {
+      "created_before_molecular_execution_utc": "2026-10-03T02:52:22Z",
+      "input_sha256": "f2422c1622509806178d61109e7b5ae56f7c0fdef4efd6ba4dd43dbec2a3cd3a",
+      "pauli_terms": 4079,
+      "qubits": 20,
+      "kind": "operational ranges, not confidence intervals or guarantees",
+      "history_source_commit": "8b7dea56189ccbbac6edee65c5bab245667b9d06",
+      "calibration_source_commit": "37dce8c9891ba00d0460a141ec2fa336cda1f853",
+      "cpu_proxy_backcheck": {
+        "H8_to_H10_predicted_seconds": 47.77895520875947,
+        "H10_actual_varied_parameter_mean_seconds": 52.68831091699152
+      },
+      "routes": {
+        "qulacs-cpu-f64": {
+          "center_seconds": 4.948102853780467,
+          "operational_range_seconds": [
+            4.948102853780467,
+            14.844308561341402
+          ],
+          "method": "own H8 first quantum HF energy 0.22085412498563528 s * (M/2913) * 2^(20-16); 1-3x margin. Varied-after-HF mean is separate, not averaged into cold anchor.",
+          "H8_varied_after_HF_mean_seconds": 0.21323644465883262
+        },
+        "qulomb-metal-f32": {
+          "center_seconds": null,
+          "energy_allowance_candidate_seconds": 50,
+          "method": "50 s operational candidate; historical H8 warm 0.2771 s and water24 first 46.0908 s kept separate, not a slope or hard bound"
+        },
+        "qulomb-cpu-f64": {
+          "center_seconds": 30.06223,
+          "operational_range_seconds": [
+            21.043560999999997,
+            75.155575
+          ],
+          "method": "historical H-chain M*2^q proxy; 0.7-2.5x margin"
+        },
+        "qulomb-cpu-f32": {
+          "center_seconds": 35.691250000000004,
+          "operational_range_seconds": [
+            35.691250000000004,
+            107.07375000000002
+          ],
+          "method": "historical H8 M*2^q proxy; 1-3x margin; H10 f32 censored"
+        }
+      },
+      "preprocessing_norm_startup_reserve_seconds": 30,
+      "planned_total_seconds": 277.0736335613414,
+      "outer_limit_seconds": 300,
+      "scientific_seconds_spent_before_molecule": 34.451049167022575,
+      "selection": "one water20 energy-only pilot; Qulacs, Metal, Qulomb CPU f64, CPU f32 in that order; stop on any mismatch or budget",
+      "limitations": [
+        "H6 noisy; no independent gate/Pauli fit",
+        "no exact component timing or statistically estimated interval",
+        "one-thread Qulacs is not best possible performance",
+        "route precision and cache windows must stay explicit"
+      ]
+    },
+    "wrapper_reason_at_measurement": "child failed",
+    "stop_stage": "Metal energy completed, absolute error 2.941165769e-5 Ha > 2e-5 Ha; Metal norm and Qulomb CPU routes not executed",
+    "unmeasured_routes": [
+      "qulomb-cpu-f64",
+      "qulomb-cpu-f32"
+    ],
+    "retention": "example reproducibility metadata: forecast versus raw measurement and numerical stopping boundary",
+    "command": "run_bounded(\"water20\", seconds=300, operation=\"energy-only\", backends=((\"qulacs\",\"f64\"),(\"metal\",\"f32\"),(\"cpu\",\"f64\"),(\"cpu\",\"f32\")))",
+    "forecast_input_hash_match": true,
+    "measured_first_energy_seconds": {
+      "qulacs-cpu-f64": 4.888363792008022,
+      "qulomb-metal-f32": 1.2069198749959469,
+      "qulomb-cpu-f64": null,
+      "qulomb-cpu-f32": null
+    }
+  },
+  {
+    "case": "water20",
+    "status": "diagnostic completed; benchmark remains failed",
+    "mode": "RECORDED",
+    "operation": "diagnostic",
+    "backend_sequence": [
+      "metal-f32"
+    ],
+    "validation_scope": "No pass reclassification; original failed benchmark preserved",
+    "environment": {
+      "python": "3.13.13",
+      "platform": "macOS-27.0-arm64-64bit-Mach-O",
+      "machine": "arm64",
+      "versions": {
+        "marimo": "0.25.1",
+        "numpy": "2.5.3",
+        "pyscf": "2.14.0",
+        "openfermion": "1.5.1",
+        "matplotlib": "3.11.2",
+        "quri-parts-core": "0.27.0",
+        "quri-parts-chem": "0.27.0",
+        "quri-parts-openfermion": "0.27.0",
+        "quri-parts-pyscf": "0.27.0",
+        "qulacs": "0.6.14",
+        "quri-parts-qulacs": "0.27.0"
+      },
+      "imports_from_site_packages": true,
+      "configured_threads": {
+        "OMP_NUM_THREADS": "1",
+        "QULACS_NUM_THREADS": "1",
+        "OPENBLAS_NUM_THREADS": null,
+        "MKL_NUM_THREADS": null,
+        "VECLIB_MAXIMUM_THREADS": null,
+        "BLIS_NUM_THREADS": null,
+        "NUMEXPR_NUM_THREADS": null,
+        "RAYON_NUM_THREADS": null
+      },
+      "pyscf_num_threads_requested": 1,
+      "numpy_blas": "accelerate",
+      "qulacs_binary": "qulacs_core.cpython-313-darwin.so",
+      "qulacs_binary_sha256": "0954c10062d042c24081af55b1b071220e96a9454633a1c6763a83d01c6809e0",
+      "thread_caveat": "Configured limits do not prove actual OpenMP/BLAS implementation; one-thread Qulacs is not best possible performance.",
+      "native_sha256": "50bb860b21eada37110c1f947ac46de7b2f82d9d707969313fd51a063f791e7d",
+      "wheel": "qulomb-0.1.0-cp313-cp313-macosx_27_0_arm64.whl",
+      "wheel_sha256": "d45af3f969cf78b833f486b116a6e352d6da32b1f4dbe1d66cbd0a50877be862",
+      "wheel_source": "PR537 candidate; not built from current notebook/main",
+      "example_sha256": "9992d494cc8230fff23067bcaaeaf60b5ebeb2b9b00c65819a9b5ad74f37fd4f",
+      "notebook_lock_sha256": "a74d886dc860b32841e067a71de0af545fc83e47ac5044b2b4781787e06eb1a2",
+      "notebook_sha256": "40526f5f37897938a073d98749510f9a3f8023a76f9621f70ca66caff41b3aab",
+      "example_source_commit": "0f1755f9e3038c22c855c1fa9d6e89003b396f5c",
+      "example_source_git_blob": "71dbf7d5db428cfae00f658066e90e776cb1b8d6",
+      "hardware": "Apple M4",
+      "candidate_source_commit": "d1b79a8fce0562c4e1e24420742be2362d6f1571",
+      "execution_log_sha256": "bc88a2f6e203b0162270fe611414b6722a415f4783321c2481e94cae33e2ee11",
+      "installed_api_inspection_log_sha256": "857bba0fb36302a3722f124765c835b67466f6df983467c62da7d00dd66cca9d"
+    },
+    "backends": [],
+    "optimization": [],
+    "chemistry_seconds": 0.4568659590149764,
+    "inputs": {
+      "atom_angstrom": "O 0 0 0; H 0 -0.757 0.587; H 0 0.757 0.587",
+      "basis": "6-31g",
+      "charge": 0,
+      "spin_2sz": 0,
+      "active_electrons": 8,
+      "active_spatial_orbitals": 10,
+      "active_mo_indices_zero_based": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "frozen_core_spatial_orbitals": 1,
+      "nuclear_energy": 9.188258417746113,
+      "hamiltonian_constant": -52.12246657753819,
+      "hf_energy": -75.98394849810529,
+      "mapping": "untapered Jordan-Wigner; alpha/beta interleaved, q0 LSB",
+      "ansatz": "1-UpCCGSD, singlet_excitation=True, delta_sz=0, Trotter=1",
+      "seed": 526,
+      "energy_unit": "Hartree; includes nuclear and frozen-core energy",
+      "excluded_external_virtual_mo_indices_zero_based": [
+        11,
+        12
+      ]
+    },
+    "pauli_terms": 4079,
+    "reference": {
+      "method": "PySCF CASCI in same RHF active orbitals / Nalpha=Nbeta",
+      "energy": -76.07307238792039,
+      "seconds": 0.05642999999690801
+    },
+    "circuit": {
+      "qubits": 20,
+      "gates": 548,
+      "depth": 265,
+      "parameters": 90,
+      "hf_bits": 255,
+      "f32_statevector_bytes_estimate": 8388608,
+      "construction_seconds": 0.025887666997732595
+    },
+    "parameter_sequence": [
+      [
+        -0.0032168257071351425,
+        -0.009072869688952854,
+        -0.007929810522912802,
+        0.0079759459260669,
+        -2.3579793517196635e-05,
+        -0.0024922018822449068,
+        -0.008741346111529392,
+        0.004531831023927588,
+        0.003652795382611538,
+        0.005580516184712936,
+        -0.0038089520304302816,
+        0.009525469350411602,
+        -0.009917693424140187,
+        0.00687389906927397,
+        -0.003086845130354292,
+        0.00936113798898486,
+        0.004108726948997315,
+        0.008654848046222255,
+        -0.009410140402290434,
+        -0.003508162314830554,
+        0.008409285360867337,
+        0.004673766017231909,
+        0.000918963295287003,
+        0.006148277148303425,
+        -0.0003676349642537602,
+        -0.0059940107373558215,
+        0.00835001582898484,
+        0.001878668670221797,
+        -0.00207939280822621,
+        0.006510588544342562,
+        0.00884932390497021,
+        0.0046551272693958045,
+        0.009118763099009915,
+        0.008249589471313911,
+        0.008963743713349109,
+        0.0008863100981688676,
+        -0.002100641469761162,
+        0.004502812297702293,
+        0.004254355683007804,
+        0.005460927697680675,
+        -0.007313563842562201,
+        -0.00480458972947829,
+        -0.002425045525045464,
+        0.0033840815652747213,
+        -0.0015400580887792237,
+        -0.003790807469203843,
+        -0.0009043362906571706,
+        -0.008710546810958874,
+        0.009536739786704725,
+        -0.0039036334852467513,
+        -0.006319184973934609,
+        0.005801096725227644,
+        0.00958622373723404,
+        0.003819110744112888,
+        0.006723060779392143,
+        -0.00556637080115808,
+        0.0005794391212068817,
+        -0.0002472155160263845,
+        -0.00751375873274468,
+        0.00023947743002737722,
+        0.008181098350410643,
+        -0.0026627756134916638,
+        -0.007084085992300324,
+        0.0010619830845744738,
+        -0.0026921239965467516,
+        0.008174058558771218,
+        0.0018476267070367891,
+        -0.0005316019744181677,
+        -0.007458530424796268,
+        -0.001666649256184578,
+        0.005386761683694597,
+        0.0017926634408173946,
+        -0.0012034245997240012,
+        0.0018516904536562961,
+        -0.0015924606852428446,
+        -0.009253978615421045,
+        -0.00943505867350957,
+        -0.0013533482138078678,
+        0.0003828213442605044,
+        -0.00350293463974384,
+        0.0009486194918678748,
+        -0.009099264683313665,
+        0.003978179871109366,
+        0.00803827269857679,
+        -0.00891552758103815,
+        0.009301946563669195,
+        -0.009594340251168542,
+        0.004774732593432809,
+        0.009660133435982378,
+        -0.007444575664048006
+      ]
+    ],
+    "input_sha256": "f2422c1622509806178d61109e7b5ae56f7c0fdef4efd6ba4dd43dbec2a3cd3a",
+    "hf_diagonal_energy": -75.98394849810528,
+    "circuit_excerpt_first_12_gates": "          ___             ___             ___             ___             ___   \n         | X |           |PR |           |PR |           |PR |           |PR |  \n---------|0  |-----------|8  |-----------|9  |-----------|10 |-----------|11 |--\n         |___|           |   |           |   |           |   |           |   |  \n   ___                   |   |           |   |           |   |           |   |  \n  | X |                  |   |           |   |           |   |           |   |  \n--|1  |------------------|   |-----------|   |-----------|   |-----------|   |--\n  |___|                  |   |           |   |           |   |           |   |  \n   ___                   |   |           |   |           |   |           |   |  \n  | X |                  |   |           |   |           |   |           |   |  \n--|2  |------------------|   |-----------|   |-----------|   |-----------|   |--\n  |___|                  |___|           |___|           |   |           |   |  \n   ___                                                   |   |           |   |  \n  | X |                                                  |   |           |   |  \n--|3  |--------------------------------------------------|   |-----------|   |--\n  |___|                                                  |   |           |   |  \n   ___                                                   |   |           |   |  \n  | X |                                                  |   |           |   |  \n--|4  |--------------------------------------------------|   |-----------|   |--\n  |___|                                                  |___|           |___|  \n   ___                                                                          \n  | X |                                                                         \n--|5  |-------------------------------------------------------------------------\n  |___|                                                                         \n   ___                                                                          \n  | X |                                                                         \n--|6  |-------------------------------------------------------------------------\n  |___|                                                                         \n   ___                                                                          \n  | X |                                                                         \n--|7  |-------------------------------------------------------------------------\n  |___|                                                                         \n                                                                                \n                                                                                \n--------------------------------------------------------------------------------\n                                                                                \n                                                                                \n                                                                                \n--------------------------------------------------------------------------------\n                                                                                \n                                                                                \n                                                                                \n--------------------------------------------------------------------------------\n                                                                                \n                                                                                \n                                                                                \n--------------------------------------------------------------------------------\n                                                                                \n                                                                                \n                                                                                \n--------------------------------------------------------------------------------\n                                                                                \n                                                                                \n                                                                                \n--------------------------------------------------------------------------------\n                                                                                \n                                                                                \n                                                                                \n--------------------------------------------------------------------------------\n                                                                                \n                                                                                \n                                                                                \n--------------------------------------------------------------------------------\n                                                                                \n                                                                                \n                                                                                \n--------------------------------------------------------------------------------\n                                                                                \n                                                                                \n                                                                                \n--------------------------------------------------------------------------------\n                                                                                \n                                                                                \n                                                                                \n--------------------------------------------------------------------------------\n                                                                                \n                                                                                \n                                                                                \n--------------------------------------------------------------------------------\n                                                                                \n",
+    "rendering_seconds": 0.0016543329984415323,
+    "timing_definition": "Diagnostic wall only; no performance samples or speed ratio",
+    "numerical_diagnostic": {
+      "purpose": "One unnormalized same-state diagnostic; not a benchmark retry",
+      "failed_benchmark_source": "6c05fcde2c4e09daf22dfe34412d5b7402368f97",
+      "failed_benchmark_example_sha256": "b25ae446816b762d1b08935df3c308ccbf7069ae409efc2f34e0a51604fbe893",
+      "readback_caveat": "Original benchmark vector was not saved; same input is reconstructed. Compare native expectation on extracted values to the original energy explicitly.",
+      "original_qulacs_circuit_f64_energy": -75.98072024204285,
+      "original_metal_f32_energy": -75.98074965370054,
+      "normalization_applied": false,
+      "stage": "completed",
+      "metal_native_norm": 1.0000037320032578,
+      "metal_readback_dtype": "complex64",
+      "metal_vector_f32_sha256": "3969a368c47e1058c2c1de02c3f9a5b69331f265d1a4272f4a9929fe8dc0a5a6",
+      "promoted_vector_norm_squared": 1.0000037320032404,
+      "qulacs_load_preserves_values": true,
+      "same_state_qulacs_f64_energy": -75.98100380092858,
+      "same_state_native_metal_f32_energy": -75.98074965370054,
+      "native_same_minus_original_native": 0.0,
+      "native_same_minus_same_f64": 0.000254147228034185,
+      "original_native_minus_same_f64": 0.000254147228034185,
+      "same_f64_minus_original_qulacs_circuit_f64": -0.00028355888572662025,
+      "qulacs_circuit_vector_norm_squared": 0.9999999999999907,
+      "raw_overlap_real": 1.000001865999873,
+      "raw_overlap_imag": 0.0,
+      "raw_overlap_abs_squared": 1.000003732003228,
+      "raw_vector_l2_difference": 1.8671078998607727e-06,
+      "overlap_caveat": "Raw overlap is unnormalized, not fidelity; no rescaling applied",
+      "method": "Public Simulator.run/to_numpy/norm; exact complex64 values promoted unchanged to complex128; Qulacs load verified array_equal; independent Qulacs expectation; native expectation on same values; one Qulacs circuit vector for raw overlap. No normalization.",
+      "first_diagnostic_wall_seconds": 1.5413721249788068,
+      "corrected_cap_seconds": 118,
+      "combined_diagnostic_wall_seconds": 9.753100082976744,
+      "interpretation": "Opposite signed same-state expectation and circuit-state differences partly cancel. Identity expectation conventions differ on unnormalized vectors; this is not proof of a reduction defect or a full root-cause explanation.",
+      "vector_artifact": "Raw vector was not persisted; SHA256 of exactly representable complex64 readback bytes is recorded.",
+      "source_only_identity_convention": {
+        "qulomb_source": "d1b79a8fce0562c4e1e24420742be2362d6f1571:python/qulomb_quri/_estimator_execution.py:523-537",
+        "installed_adapter_matches_historical_git_source": true,
+        "adapter_sha256": "96bf0b4d6604653ee70e8bda7493442a16070420de084f46e0d61d5fb145ee11",
+        "qulomb_identity_expectation": 1.0,
+        "qulacs_source": "https://github.com/qulacs/qulacs/blob/v0.6.14/src/csim/stat_ops_expectation_value.cpp#L467-L480",
+        "qulacs_pauli_source": "https://github.com/qulacs/qulacs/blob/v0.6.14/src/cppsim/pauli_operator.cpp#L132-L185",
+        "qulacs_identity_expectation_on_unnormalized_vector": "sum(abs(amplitude)**2), i.e. total probability mass",
+        "qulacs_minus_native_identity_contribution": "c_I * (norm_squared - 1); native_minus_qulacs has opposite sign",
+        "full_jw_identity_coefficient": null,
+        "coefficient_limitation": "Full JW Pauli identity coefficient was not saved. inputs.hamiltonian_constant is integrals.const (nuclear plus frozen-core contribution before JW), not the full identity coefficient. No substitution, new calculation, or numerical explanatory equality was asserted.",
+        "interpretation": "Source supports an identity convention contribution to the same-state difference, but the available record cannot quantify it or prove it explains all differences. No reduction bug is established.",
+        "source_file_sha256": {
+          "historical-estimator-execution.py.txt": "96bf0b4d6604653ee70e8bda7493442a16070420de084f46e0d61d5fb145ee11",
+          "qulacs-v0.6.14-expectation.cpp.txt": "e9a9781d0e14d8e526ac05fd55f1aafdff8a100fe9b2e622f7fecdb1ce7e5fb5",
+          "qulacs-v0.6.14-pauli.cpp.txt": "ad40e82f5df5846353102d7d09d0b60e054a25f588624b8efe466390753a0ab6"
+        },
+        "quantum_or_chemistry_executions_for_source_check": 0
+      },
+      "recorded_scalar_arithmetic": {
+        "method": "ordinary Python float division/subtraction of previously recorded scalars only",
+        "expression": "same_state_qulacs_f64_energy / metal_native_norm",
+        "quotient_energy_ha": -75.9807202406331,
+        "quotient_minus_original_qulacs_circuit_f64_ha": 1.4097452094574692e-09,
+        "interpretation": "Diagnostic scalar quotient is largely consistent with norm drift in the raw same-vector Qulacs/circuit energy difference. It is not input-vector normalization, a new measurement, or a passing benchmark.",
+        "limitation": "Full JW identity coefficient remains unavailable; native identity-convention contribution is not quantitatively closed. No general reduction defect is inferred.",
+        "quantum_or_chemistry_executions": 0,
+        "benchmark_input_normalization_applied": false
+      }
+    },
+    "diagnostics": "<sandbox-site-packages>/pyscf/lib/misc.py:203: UserWarning: OpenMP is not available. Setting omp_threads to 1 has no effects.\n  warnings.warn('OpenMP is not available. '\n",
+    "pilot_wall_seconds": 8.211727957997937,
+    "recording_label": "water20-numerical-diagnostic-completed",
+    "command": "run_bounded(\"water20\", seconds=118, operation=\"diagnostic\", backends=((\"metal\",\"f32\"),))",
+    "retention": "Original benchmark and first pre-execution diagnostic error remain separate immutable records. Corrected diagnostic used remaining original 120 s; no benchmark retry or pass reclassification.",
+    "energy_diagnostics": {
+      "interpretation": "Saved scalar reference only; benchmark remains FAILED; no input normalization or new measurement.",
+      "qulacs_same_vector": {
+        "convention": "raw v†Hv / v†v (normalized reference)",
+        "raw_energy_ha": -75.98100380092858,
+        "norm_squared": 1.0000037320032578,
+        "normalized_reference_ha": -75.9807202406331,
+        "raw_energy_source": "numerical_diagnostic.same_state_qulacs_f64_energy",
+        "norm_source": "numerical_diagnostic.metal_native_norm (same extracted Metal vector)",
+        "reference_source": "numerical_diagnostic.recorded_scalar_arithmetic.quotient_energy_ha",
+        "source_commit": "0f1755f9e3038c22c855c1fa9d6e89003b396f5c",
+        "wheel_source_commit": "d1b79a8fce0562c4e1e24420742be2362d6f1571",
+        "wheel_sha256": "d45af3f969cf78b833f486b116a6e352d6da32b1f4dbe1d66cbd0a50877be862",
+        "input_sha256": "f2422c1622509806178d61109e7b5ae56f7c0fdef4efd6ba4dd43dbec2a3cd3a",
+        "vector_sha256": "3969a368c47e1058c2c1de02c3f9a5b69331f265d1a4272f4a9929fe8dc0a5a6"
+      },
+      "historical_qulomb_same_vector": {
+        "convention": "mixed identity=1 / raw non-identity; not a raw or normalized expectation",
+        "recorded_energy_ha": -75.98074965370054,
+        "norm_squared": 1.0000037320032578,
+        "normalized_reference_ha": null,
+        "reason": "Historical scalar mixes identity conventions; simple division is invalid.",
+        "energy_source": "numerical_diagnostic.same_state_native_metal_f32_energy",
+        "norm_source": "numerical_diagnostic.metal_native_norm",
+        "wheel_source_commit": "d1b79a8fce0562c4e1e24420742be2362d6f1571",
+        "wheel_sha256": "d45af3f969cf78b833f486b116a6e352d6da32b1f4dbe1d66cbd0a50877be862"
+      }
+    }
+  }
+]

@@ -1,0 +1,6 @@
+# actionlint 1.7.12 predates the official hosted xcode-27 preview label.
+# This is a linter allowlist only; no self-hosted runners are used by CI.
+# https://docs.github.com/en/actions/reference/runners/github-hosted-runners
+self-hosted-runner:
+  labels:
+    - xcode-27

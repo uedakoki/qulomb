@@ -1,0 +1,2 @@
+# Preserve byte-identical upstream license texts, including their whitespace.
+THIRD_PARTY_NOTICES.txt -text whitespace=-blank-at-eol,-blank-at-eof,cr-at-eol

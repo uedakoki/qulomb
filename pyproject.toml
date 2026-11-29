@@ -1,0 +1,91 @@
+[build-system]
+requires = ["maturin<2.0,>=1.9.3"]
+build-backend = "maturin"
+
+[project]
+name = "qulomb"
+dynamic = ["version"]
+description = "Vendor-neutral GPU acceleration for quantum circuit simulation"
+readme = "README.md"
+# The distribution-wide SPDX expression remains a publication review item.
+license = { text = "Qulomb original code: Apache-2.0. Bundled third-party components retain their own terms; see LICENSE, NOTICE and THIRD_PARTY_NOTICES.txt. Distribution-wide license expression pending publication review." }
+license-files = ["LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.txt"]
+authors = [{ name = "UEDA, Koki" }]
+requires-python = ">=3.12"
+dependencies = ["numpy>=2.0"]
+keywords = ["quantum-computing", "gpu", "simulation", "quri-parts"]
+classifiers = [
+  "Development Status :: 2 - Pre-Alpha",
+  "Intended Audience :: Science/Research",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Programming Language :: Rust",
+  "Topic :: Scientific/Engineering :: Physics",
+]
+
+[project.urls]
+Repository = "https://github.com/uedakoki/qulomb"
+Issues = "https://github.com/uedakoki/qulomb/issues"
+
+[project.optional-dependencies]
+quri = ["quri-parts-core>=0.27.0", "quri-parts-circuit>=0.27.0", "quri-parts-rust>=0.27.0"]
+reference = ["qulacs"]
+
+[dependency-groups]
+dev = ["maturin==1.15.0", "ruff==0.17.0", "ty==0.0.86"]
+docs = ["pdoc>=16,<17"]
+test = ["pytest"]
+
+[tool.uv]
+required-version = ">=0.11.14"
+# PEP 517 build environments are resolved separately from the project lock.
+build-constraint-dependencies = ["maturin==1.15.0"]
+
+[tool.maturin]
+locked = true
+manifest-path = "crates/qulomb-python/Cargo.toml"
+python-source = "python"
+module-name = "qulomb._native"
+python-packages = ["qulomb", "qulomb_quri"]
+
+[tool.maturin.sbom]
+rust = false
+
+[tool.pytest.ini_options]
+pythonpath = ["python", "."]
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = [
+  "E",
+  "F",
+  "I",
+  "B",
+  "UP",
+  "RUF",
+  "ANN",
+  "D",
+  "BLE",
+  "SIM",
+  "S101",
+]
+ignore = [
+  "D105",
+  "D107",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*.py" = ["ANN", "D", "S101"]
+"benches/**/*.py" = ["ANN", "D", "S101"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ty.environment]
+root = ["./python"]

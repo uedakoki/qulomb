@@ -1,0 +1,40 @@
+# Wheel installation and supported environments
+
+Qulomb is pre-alpha and is not yet available on PyPI. Use the
+[checkout instructions](user_guide.md#install-a-checkout) unless you already have
+a wheel to evaluate.
+
+| Wheel target | Supported configuration |
+| --- | --- |
+| Apple Silicon | arm64, macOS 27.0 baseline, CPU and Metal in the same wheel |
+| Linux | x86_64, glibc 2.28 baseline, CPU only |
+| Python | CPython 3.12 and 3.13 for the first wheel targets |
+| Other platforms | No initial wheel target for Windows, Intel Mac, Linux arm64, or CUDA |
+
+A wheel tag is a loader compatibility claim, not a guarantee that all hosts were
+tested. Metal also needs an available Apple GPU and Metal runtime. Qulomb does
+not silently fall back to CPU when Metal was requested. Python 3.14 is not part
+of the initial QURI evaluation.
+
+## Install a local wheel
+
+Use the filename and interpreter minor that match your platform. Verify the
+wheel's SHA-256 against the checksum provided with the file. For example, on an
+Apple Silicon Mac with a CPython 3.13 wheel:
+
+```sh
+python3.13 -m venv .venv
+.venv/bin/python -m pip install --only-binary=:all: ./qulomb-0.1.0a1-cp313-cp313-macosx_27_0_arm64.whl
+.venv/bin/python -m pip check
+```
+
+For QURI support, install the same local file with the extra, for example
+`'./qulomb-0.1.0a1-cp313-cp313-macosx_27_0_arm64.whl[quri]'`. On Linux use the
+matching `manylinux_2_28_x86_64` wheel filename instead. Rust and Nix are not
+required to install a compatible wheel.
+
+Start with the [user guide](user_guide.md) or the [small research
+workflows](apple_silicon_workflows.md#reproduce-with-an-installed-wheel). The
+[compatibility matrix](compatibility.md) lists current API and backend
+limits. See [LICENSE](../LICENSE), [NOTICE](../NOTICE) and
+[third-party notices](../THIRD_PARTY_NOTICES.txt) for licensing information.

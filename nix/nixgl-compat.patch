@@ -1,0 +1,22 @@
+--- a/nixGL.nix
++++ b/nixGL.nix
+@@ -90 +89,0 @@
+-        kernel = null;
+@@ -134,4 +133,8 @@
+-                ''export VK_ICD_FILENAMES=${nvidiaLibsOnly}/share/vulkan/icd.d/nvidia_icd.x86_64.json${
+-                  lib.optionalString enable32bits
+-                  ":${nvidiaLibsOnly.lib32}/share/vulkan/icd.d/nvidia_icd.i686.json"
+-                }"''${VK_ICD_FILENAMES:+:$VK_ICD_FILENAMES}"''
++                ''
++                  NVIDIA_ICD=(${nvidiaLibsOnly}/share/vulkan/icd.d/nvidia_icd*.json)
++                  ${lib.optionalString enable32bits "NVIDIA_ICD32=(${nvidiaLibsOnly.lib32}/share/vulkan/icd.d/nvidia_icd*.json)"}
++                  export VK_ICD_FILENAMES=''${NVIDIA_ICD[*]}${
++                    lib.optionalString enable32bits
++                    '':''${NVIDIA_ICD32[*]}''
++                  }"''${VK_ICD_FILENAMES:+:$VK_ICD_FILENAMES}"
++                ''
+@@ -237,2 +240,2 @@
+-          versionMatch = builtins.match ".*Module  ([0-9.]+)  .*" data;
+-        in if versionMatch != null then builtins.head versionMatch else null;
++          versionMatch = builtins.match ".*(Module|x86_64|aarch64)  +([0-9.]+)  +.*" data;
++        in if versionMatch != null then builtins.elemAt versionMatch 1 else null;

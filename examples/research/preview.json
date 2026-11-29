@@ -1,0 +1,9 @@
+{
+  "version": "0.1.0a1",
+  "wheel": "qulomb-0.1.0a1-cp313-cp313-macosx_27_0_arm64.whl",
+  "wheel_sha256": "ca64cae7d94402574ab62c6a1ef17f7fc048e67a06c8106a9f3decc53f4398a6",
+  "native_sha256": "8a3ffca087eaad14b96eee144e7dc6084845493fee9cff259ece3a5ae5e8da4d",
+  "source_tree": "7169cbc02ea0cdf157376104467e457e156492cb",
+  "build_input_sha256": "09c51a4a842a8d751729a6d35a4cfba72de6e36597a20c6eddca36e7cec09678",
+  "kind": "unpublished local CPU+Metal preview; not a portable release artifact"
+}

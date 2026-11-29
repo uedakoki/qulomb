@@ -1,0 +1,98 @@
+name: release
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_sha:
+        description: Reviewed source SHA and immutable v0.1.0a1 tag target
+        type: string
+        required: true
+      candidate_id:
+        description: Exact candidate identity
+        type: string
+        required: true
+      candidate_run_id:
+        description: Successful release-candidate workflow run ID
+        type: string
+        required: true
+      candidate_run_attempt:
+        description: Exact successful attempt
+        type: string
+        required: true
+      candidate_artifact_id:
+        description: Exact frozen artifact ID (not a name search)
+        type: string
+        required: true
+      manifest_sha256:
+        description: Owner-reviewed manifest SHA256 from the freeze receipt
+        type: string
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: pypi-initial-release
+  cancel-in-progress: false
+
+env:
+  SOURCE_SHA: ${{ inputs.source_sha }}
+  EXPECTED_VERSION: 0.1.0a1
+  CANDIDATE_ID: ${{ inputs.candidate_id }}
+  CANDIDATE_MATRIX: macos-arm64-linux-x86_64-cp312-cp313
+  CANDIDATE_RUN_ID: ${{ inputs.candidate_run_id }}
+  CANDIDATE_RUN_ATTEMPT: ${{ inputs.candidate_run_attempt }}
+  CANDIDATE_ARTIFACT_ID: ${{ inputs.candidate_artifact_id }}
+  MANIFEST_SHA256: ${{ inputs.manifest_sha256 }}
+  RELEASE_REPOSITORY: ${{ vars.PUBLIC_RELEASE_REPOSITORY }}
+  PYPI_PUBLISHER_READY: ${{ vars.PYPI_PUBLISHER_READY }}
+  RELEASE_APPROVED_MANIFEST_SHA256: ${{ vars.RELEASE_APPROVED_MANIFEST_SHA256 }}
+
+jobs:
+  validate:
+    if: ${{ !github.event.repository.private && github.ref == 'refs/heads/main' && github.repository == vars.PUBLIC_RELEASE_REPOSITORY }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: scripts/ci/release.py
+          sparse-checkout-cone-mode: false
+      - name: Verify public repo, approval, tag, exact run and artifact bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci/release.py promote
+
+  publish:
+    needs: validate
+    if: ${{ !github.event.repository.private && github.ref == 'refs/heads/main' && github.repository == vars.PUBLIC_RELEASE_REPOSITORY }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: pypi
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    steps:
+      # Only the trusted dispatch revision's validator is checked out. No
+      # downloaded candidate scripts, build, install or runtime tests run here.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: scripts/ci/release.py
+          sparse-checkout-cone-mode: false
+      - name: Revalidate the exact archive and stage only identical wheels
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci/release.py promote
+      - uses: pypa/gh-action-pypi-publish@ed0c53931b1dc9bd32cbe73a98c7f6766f8a527e # v1.13.0
+        with:
+          packages-dir: publish-wheels/
+          skip-existing: false
+          attestations: false

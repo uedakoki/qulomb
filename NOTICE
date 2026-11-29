@@ -1,0 +1,13 @@
+Qulomb
+Copyright 2026 UEDA, Koki
+
+Qulomb's original code and documentation are licensed under the Apache License,
+Version 2.0. See LICENSE.
+
+Third-party components retain their own licenses and copyright notices.
+See THIRD_PARTY_NOTICES.txt for the CPU/Metal native build dependency notices.
+Runtime Python dependencies are installed separately and are not relicensed by
+Qulomb. The distribution-wide license expression and native redistribution
+conditions remain under review. These notices do not certify that all publication
+conditions have been resolved. Publication requires a separate explicit
+instruction from the owner.

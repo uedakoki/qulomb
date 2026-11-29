@@ -1,0 +1,27 @@
+[package]
+name = "qulomb-python"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Native Python extension for Qulomb"
+keywords = ["quantum", "simulation", "python"]
+categories = ["science"]
+publish = false
+
+[lib]
+name = "_native"
+crate-type = ["cdylib"]
+
+[features]
+default = []
+cuda = ["qulomb-core/cuda"]
+metal = ["qulomb-core/metal"]
+
+[dependencies]
+num-complex = "0.4"
+numpy = "0.29"
+pyo3 = { version = "0.29", features = ["extension-module"] }
+qulomb-core = { path = "../qulomb-core" }

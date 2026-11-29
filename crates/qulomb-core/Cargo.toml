@@ -1,0 +1,47 @@
+[package]
+name = "qulomb-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Backend-neutral core for Qulomb quantum statevector simulation"
+keywords = ["quantum", "simulation", "gpu"]
+categories = ["science"]
+publish = false
+
+[features]
+default = []
+cuda = ["dep:cubecl", "dep:cubecl-common", "cubecl/cuda"]
+metal = ["dep:cubecl", "dep:cubecl-common", "cubecl/metal-native"]
+vulkan = ["dep:cubecl", "dep:cubecl-common", "cubecl/wgpu", "dep:cubecl-wgpu", "dep:wgpu"]
+
+[dependencies]
+cubecl = { version = "=0.11.0", optional = true }
+cubecl-common = { version = "=0.11.0", optional = true }
+thiserror = "2"
+
+[[test]]
+name = "cuda_boundary"
+path = "tests/cuda_boundary.rs"
+required-features = ["cuda"]
+
+[[test]]
+name = "metal_simulator"
+path = "tests/metal_simulator.rs"
+required-features = ["metal"]
+
+[[test]]
+name = "metal_density"
+path = "tests/metal_density.rs"
+required-features = ["metal"]
+
+[[test]]
+name = "metal_trajectory"
+path = "tests/metal_trajectory.rs"
+required-features = ["metal"]
+
+[target.'cfg(target_os = "linux")'.dependencies]
+cubecl-wgpu = { version = "=0.11.0", optional = true, default-features = false, features = ["std", "spirv"] }
+wgpu = { version = "=30.0.0", optional = true, default-features = false, features = ["std", "vulkan"] }
