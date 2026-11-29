@@ -44,4 +44,4 @@ required-features = ["metal"]
 
 [target.'cfg(target_os = "linux")'.dependencies]
 cubecl-wgpu = { version = "=0.11.0", optional = true, default-features = false, features = ["std", "spirv"] }
-wgpu = { version = "=30.0.0", optional = true, default-features = false, features = ["std", "vulkan"] }
+wgpu = { version = "=30.0.2", optional = true, default-features = false, features = ["std", "vulkan"] }
