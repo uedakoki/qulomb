@@ -163,4 +163,4 @@ wheel. Require an installed `site-packages` import path
 and explicit Metal success. This leaves the environment available for inspection
 and performs no publication. Capture stdout, dependency versions, source SHA and
 wheel checksum alongside the commands; retain temporary outputs for a finite
-period. Qulomb is not yet available on PyPI.
+period. For the published release, see the [distribution guide](distribution.md#install-from-pypi).

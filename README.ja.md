@@ -9,16 +9,24 @@ Qulomb は量子回路向けの実験的で移植性のある GPU 状態ベク�
 CUDA を必須としない GPU シミュレーションを探求することが目標です。
 バックエンドを明示的に選択し、CubeCL のすべての対象でのサポートを約束するものではありません。
 
-Qulomb はプレアルファ段階で、まだ PyPI に公開していません。リポジトリからビルドするか、
-ローカルの候補 wheel をインストールしてください。リリースまでに API や性能が変わる可能性があり、
-API の安定性は保証しません。
+Qulomb はプレアルファ段階です。API や性能は変更されることがあり、API の安定性は保証しません。
 
-初回 wheel リリースは Apple Silicon 向けに、通常の CPython 3.12 / 3.13（cp312/cp313）で
-CPU、Metal、オプションの QURI extra を使える構成で準備しています。
-候補は macOS 27.0 で検証しました。古い macOS と macOS 27.0.1 は未検証です。
-Python 3.14 は上流の Qulacs wheel を待つため初回 QURI 評価では延期しており、
-保持している cp314 wheel は未公開の検証用 artifact です。
-[対応環境とローカル wheel のインストール方法](docs/distribution.md)を参照してください。Qulomb はまだ PyPI では配布していません。
+## PyPI からインストールする
+
+[Qulomb 0.1.0a1](https://pypi.org/project/qulomb/0.1.0a1/) は CPython 3.12 / 3.13 向けの
+wheel を公開しています。Apple Silicon（macOS 27.0 以上）は CPU と Metal、Linux x86_64
+（glibc 2.28 以上）は CPU のみです。macOS 27.0.1 の実機で CPU と Metal を確認済みです。
+Python 3.14 は今回の配布対象外です。
+
+対応する Python の仮想環境で実行してください。
+
+```sh
+python -m pip install 'qulomb==0.1.0a1'
+# QURI Parts 連携も使う場合:
+python -m pip install 'qulomb[quri]==0.1.0a1'
+```
+
+詳しくは[配布ガイド](docs/distribution.md)を参照してください。
 
 ## リポジトリからインストールする
 
@@ -92,7 +100,6 @@ Copyright 2026 UEDA, Koki
 Qulomb 独自のコードと文書は [Apache-2.0](LICENSE) でライセンスされています。
 第三者のコンポーネントには各自のライセンスが適用されます。
 [NOTICE](NOTICE) と[第三者に関する通知](THIRD_PARTY_NOTICES.txt)を参照してください。
-所有者は将来の配布先に PyPI を選択しています。公開には所有者からの別途の明示的な指示が必要です。
 配布物全体のライセンス表現とネイティブコードの再配布条件は引き続き確認中です。
 これらの通知は、公開条件がすべて解決済みであることを証明するものではありません。
 

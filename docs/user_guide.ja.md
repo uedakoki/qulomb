@@ -5,12 +5,11 @@
 このガイドでは、サポートしている Python と QURI Parts の使い方を紹介します。
 対応範囲は[互換性マトリクス](compatibility.md)にまとめています。
 
-ビルド済みの CPU + Metal wheel は[wheel のインストールとサポート方針](distribution.md)に従ってください。
-PyPI 公開は準備中です。リポジトリでの開発には引き続き Python 3.13 を使用します。
+PyPI からのインストール方法と対応環境は[配布ガイド](distribution.md#install-from-pypi)を参照してください。
 
 ## リポジトリからインストールする
 
-Qulomb はプレアルファ段階で、まだ wheel を公開していません。リポジトリを取得して使います。
+開発する場合はリポジトリを取得し、Python 3.13 を使います。
 
 ```bash
 git clone https://github.com/uedakoki/qulomb.git
@@ -281,7 +280,7 @@ uv run --locked --extra quri python examples/quri_stochastic_sampler.py
 繰り返しのパラメーター更新や、同条件でのサンプリングと密度行列の比較には、
 [Apple Silicon ワークフロー](apple_silicon_workflows.md)を参照してください。
 再現可能な小規模実行による CPU `f64` の参照、CPU / Metal `f32` の結果、実時間の測定範囲、
-統計誤差、状態サイズの推定を含みます。Qulomb はまだ PyPI では配布していません。
+統計誤差、状態サイズの推定を含みます。
 
 ### 既知の制限
 
