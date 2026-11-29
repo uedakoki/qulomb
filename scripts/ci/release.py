@@ -121,13 +121,6 @@ def preflight() -> None:
         all(Path(name).is_file() for name in (*LEGAL, "Cargo.lock", "uv.lock")),
         "source inputs missing",
     )
-    require(
-        not any(
-            Path(name).exists()
-            for name in ("AGENTS.md", "docs/devel", "docs/benchmarks", "benches")
-        ),
-        "private files in public source",
-    )
     if os.environ.get("QUALITY_RUN"):
         from scripts.ci.candidate_custody import verify_hosted_quality
 

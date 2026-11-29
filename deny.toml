@@ -6,7 +6,7 @@ version = 2
 # ID: RUSTSEC-2024-0436 (paste 1.0.15)
 # impact: unmaintained build-time proc-macro; maintenance/supply-chain risk.
 # This advisory does not report a runtime vulnerability.
-# reason: CubeCL 0.11.0 includes this dependency; no patched version is available.
+# reason: CubeCL 0.11.4 includes this dependency; no patched version is available.
 # owner: Qulomb maintainers
 # approved: 2026-10-29; retain the existing exception for 0.1.0a1.
 # recheck: 2026-11-28 or the next CubeCL update, whichever comes first.

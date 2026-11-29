@@ -204,8 +204,6 @@ jobs:
             ~/.cargo/registry
             target/nix
           key: quality-${{ runner.os }}-${{ github.job }}-${{ hashFiles('flake.lock', 'uv.lock', 'Cargo.lock', 'justfile', 'pyproject.toml', 'Cargo.toml', 'crates/**/Cargo.toml') }}
-          restore-keys: |
-            quality-${{ runner.os }}-${{ github.job }}-
       - run: nix develop --command just check-python
 
   rust:
@@ -232,8 +230,6 @@ jobs:
             ~/.cargo/registry
             target/nix
           key: quality-${{ runner.os }}-${{ github.job }}-${{ hashFiles('flake.lock', 'Cargo.lock', 'justfile', 'pyproject.toml', 'Cargo.toml', 'crates/**/Cargo.toml') }}
-          restore-keys: |
-            quality-${{ runner.os }}-${{ github.job }}-
       - name: Check Cargo dependency feature graph
         run: nix develop --command just cargo-tree-features
       - name: Run Rust quality gates

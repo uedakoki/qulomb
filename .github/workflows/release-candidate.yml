@@ -67,7 +67,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 -m scripts.ci.release preflight
       - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
-      - name: Check locks and public documentation boundary
+      - name: Check locks and documentation links
         run: |
           nix develop --command uv lock --check
           nix develop --command cargo metadata --locked --no-deps --format-version 1 > /dev/null

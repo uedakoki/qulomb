@@ -22,8 +22,6 @@ _PRIVATE = (
     "/nix/store",
     "/var/folders/",
     ".git/",
-    "docs/devel/",
-    "docs/benchmarks/",
 )
 
 
@@ -101,6 +99,11 @@ def inspect_wheel(
             if not valid:
                 raise ValueError(f"wheel RECORD hash/size mismatch: {name}")
         info = record.rsplit("/", 1)[0]
+        if any(
+            name.partition("/")[0] not in {"qulomb", "qulomb_quri", info} or "/" not in name
+            for name in names
+        ):
+            raise ValueError("unexpected wheel member root")
         if legal_root is not None:
             for name in LEGAL:
                 expected = (legal_root / name).read_bytes()

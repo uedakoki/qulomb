@@ -497,7 +497,7 @@ def _probe_record(
         else "unavailable"
         if valid and status in skipped_statuses | {"runtime_probe_failed"}
         else "unknown",
-        "cubecl": "0.11.0",
+        "cubecl": "0.11.4",
         "runtime": "cubecl::cuda::CudaRuntime",
         "reason": (
             "unsupported canonical probe ID" if not valid else f"cuda-doctor status: {status}"
@@ -989,7 +989,7 @@ def _host_evidence_result() -> EvidenceResult:
             passed=passed, diagnostic=diagnostic, inventory=inventory
         ),
         "no_fallback": True,
-        "cubecl": "0.11.0",
+        "cubecl": "0.11.4",
         "runtime": "cubecl::cuda::CudaRuntime",
         "runtime_libraries": {
             "driver_library": diagnostic.cuda_driver_library,

@@ -85,6 +85,16 @@ def test_explicit_paths_and_record_fail_closed(tmp_path):
         wheel_privacy.inspect_wheel(tmp_path / "bad.whl")
 
 
+def test_rejects_files_outside_the_packaged_modules_and_metadata(tmp_path):
+    wheel = tmp_path / "fixture.whl"
+    with zipfile.ZipFile(wheel, "w") as archive:
+        archive.writestr("qulomb/_native.so", b"neutral")
+        archive.writestr("unexpected/artifact.txt", b"not packaged")
+        write_record(archive, "qulomb.dist-info")
+    with pytest.raises(ValueError, match="unexpected wheel member root"):
+        wheel_privacy.inspect_wheel(wheel)
+
+
 def test_sbom_disabled_without_changing_legal_metadata():
     config = tomllib.loads((ROOT / "pyproject.toml").read_text())
     assert config["tool"]["maturin"]["sbom"] == {"rust": False}
