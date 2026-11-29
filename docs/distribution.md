@@ -1,8 +1,8 @@
 # Wheel installation and supported environments
 
-Qulomb is pre-alpha and is not yet available on PyPI. Use the
-[checkout instructions](user_guide.md#install-a-checkout) unless you already have
-a wheel to evaluate.
+[Qulomb 0.1.0a1](https://pypi.org/project/qulomb/0.1.0a1/) is a pre-alpha
+release. Install it from PyPI on a supported target, or use the
+[checkout instructions](user_guide.md#install-a-checkout) for development.
 
 | Wheel target | Supported configuration |
 | --- | --- |
@@ -15,6 +15,20 @@ A wheel tag is a loader compatibility claim, not a guarantee that all hosts were
 tested. Metal also needs an available Apple GPU and Metal runtime. Qulomb does
 not silently fall back to CPU when Metal was requested. Python 3.14 is not part
 of the initial QURI evaluation.
+
+## Install from PyPI
+
+In a virtual environment with CPython 3.12 or 3.13, install the published wheel:
+
+```sh
+python -m pip install --only-binary=:all: 'qulomb==0.1.0a1'
+# With QURI Parts support:
+python -m pip install --only-binary=:all: 'qulomb[quri]==0.1.0a1'
+```
+
+The macOS deployment baseline is 27.0. CPU and Metal were tested on Apple
+Silicon with macOS 27.0.1; the Linux CPU wheels were tested with glibc 2.28
+and 2.34.
 
 ## Install a local wheel
 

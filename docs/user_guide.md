@@ -5,13 +5,12 @@ English | [日本語](user_guide.ja.md)
 This guide shows how to use the public Python and QURI Parts APIs. See the
 [compatibility matrix](compatibility.md) for supported backends and gates.
 
-For an already-built CPU + Metal wheel, follow the
-[wheel installation and support policy](distribution.md). PyPI publication is
-pending; checkout development still uses Python 3.13.
+For installation from PyPI and supported targets, see the
+[distribution guide](distribution.md#install-from-pypi).
 
 ## Install a checkout
 
-Qulomb is pre-alpha and does not publish a wheel yet. Use a repository checkout:
+Use a repository checkout for development with Python 3.13:
 
 ```bash
 git clone https://github.com/uedakoki/qulomb.git
@@ -295,7 +294,7 @@ uv run --locked --extra quri python examples/quri_stochastic_sampler.py
 For repeated parameter updates and a same-condition sampling/density comparison,
 follow the [Apple Silicon workflows](apple_silicon_workflows.md). They include
 CPU `f64` references, CPU/Metal `f32` results, wall-time boundaries, statistical
-error, and state-size estimates from a small reproducible run. Qulomb is not yet available on PyPI.
+error, and state-size estimates from a small reproducible run.
 
 ### Known limitations
 
