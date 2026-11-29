@@ -28,8 +28,8 @@ The package's base dependency is NumPy. QURI examples additionally need the
 optional `quri` extra.
 
 The extra requires `quri-parts-core`, `quri-parts-circuit`, and
-`quri-parts-rust` at `>=0.27.0`; the current `uv.lock` resolves all three to
-`0.27.0`. Use `--locked` to reproduce that resolution. Test and CI results
+`quri-parts-rust` at `>=0.28.0`; the current `uv.lock` resolves all three to
+`0.28.0`. Use `--locked` to reproduce that resolution. Test and CI results
 identify the versions and backends actually checked; the dependency range is
 not a guarantee for every later version. The generated gate catalog retains
 its frozen 0.25.1 provenance independently of these dependencies.
@@ -232,13 +232,13 @@ and the [estimator helper contract](user_guide.md#quri-parts).
 
 ### Parametric and sampling helpers
 
-QURI Parts 0.27.0 standard helpers can derive parametric samplers from the
+QURI Parts 0.28.0 standard helpers can derive parametric samplers from the
 regular or concurrent sampler, and can build sampling estimators from the
 concurrent sampler. Sampling estimators return an `Estimate` whose `.value` is
 the expectation estimated from counts and whose `.error` is the statistical
 standard error. The standard helper composition covers
 `CircuitQuantumState` and `ParametricCircuitQuantumState` on CPU `f32`/`f64`,
-Metal `f32`, and CUDA `f32` through the standard QURI Parts 0.27.0 parameter,
+Metal `f32`, and CUDA `f32` through the standard QURI Parts 0.28.0 parameter,
 concurrent, and sampling-estimator helpers. The existing `QuantumStateVector` estimator path remains
 available as shown in the estimator example above. CUDA standard/ideal sampler
 execution and helper composition use the explicit f32 probability bridge, with
@@ -299,12 +299,6 @@ error, and state-size estimates from a small reproducible run. Qulomb is not yet
 
 ### Known limitations
 
-- Published QURI Parts 0.27.0 loses non-empty `MeasurementNoise.qubit_indices`
-  in its resolver, so that selector can affect all qubits in the terminal flush.
-  Neither noise route guarantees non-empty selector parity. Empty/all-qubit
-  selectors and the other placements remain covered. The examples above use
-  `BitFlipNoise` and avoid this limitation; check the upstream resolver behavior before depending on a non-empty selector. Qulomb does not repair the selector or substitute an
-  unreleased dependency.
 - Metal/CUDA `f64`, direct unbound parametric execution through public adapter
   factories, and general/derivative estimator helpers on QSV remain unsupported.
 - Backend availability depends on the build and host. The

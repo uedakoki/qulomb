@@ -30,7 +30,11 @@ jobs:
       - name: Run ordinary build, tests, docs, lock, wheel, and generated checks
         run: nix develop --command just check
       - name: Run the lower/current/latest QURI dependency matrix
-        run: nix develop --command just dependency-matrix --forward
+        run: |
+          set -euo pipefail
+          nix develop --command uv python install --no-bin 3.14
+          forward_python="$(nix develop --command uv python find --no-project --managed-python 3.14)"
+          nix develop --command just dependency-matrix --forward-python "$forward_python"
       - name: Run the exact MSRV CPU check
         run: nix develop --command just test-msrv
       - name: Run the latest stable Rust all-target/all-feature check

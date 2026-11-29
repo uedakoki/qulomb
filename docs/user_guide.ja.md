@@ -25,8 +25,8 @@ uv sync --locked --extra quri
 Rust ソースを編集したら、Python で試す前に `just rebuild` を実行してください。
 基本の依存パッケージは NumPy です。QURI の例にはオプションの `quri` extra も必要です。
 
-extra は `quri-parts-core`、`quri-parts-circuit`、`quri-parts-rust` の `>=0.27.0` を要求し、
-現在の `uv.lock` は3つとも `0.27.0` に解決します。`--locked` を使うと同じ解決を再現できます。
+extra は `quri-parts-core`、`quri-parts-circuit`、`quri-parts-rust` の `>=0.28.0` を要求し、
+現在の `uv.lock` は3つとも `0.28.0` に解決します。`--locked` を使うと同じ解決を再現できます。
 テストと CI の結果は実際に検証したバージョンとバックエンドを示しており、依存バージョン範囲は
 将来のすべてのバージョンでの動作保証ではありません。生成ゲートカタログの固定された 0.25.1 の来歴は、
 これらの依存関係とは独立に保持します。
@@ -224,11 +224,11 @@ general・微分ヘルパーを通した QSV の組成と CUDA `f64` は対象�
 
 ### パラメトリック・サンプリング用ヘルパー
 
-QURI Parts 0.27.0 の標準ヘルパーを使うと、通常または concurrent のサンプラーから
+QURI Parts 0.28.0 の標準ヘルパーを使うと、通常または concurrent のサンプラーから
 パラメトリックサンプラーを作り、concurrent サンプラーからサンプリング推定器を作れます。
 サンプリング推定器は `Estimate` を返します。`.value` はカウントから推定した期待値、
 `.error` は統計的な標準誤差です。
-QURI Parts 0.27.0 の標準パラメーター、concurrent、サンプリング推定器のヘルパーによる組成は、
+QURI Parts 0.28.0 の標準パラメーター、concurrent、サンプリング推定器のヘルパーによる組成は、
 CPU `f32` / `f64`、Metal `f32`、CUDA `f32` の `CircuitQuantumState` と
 `ParametricCircuitQuantumState` をサポートします。
 既存の `QuantumStateVector` 推定器の経路も、前述の推定器の例のとおり利用できます。
@@ -285,12 +285,6 @@ uv run --locked --extra quri python examples/quri_stochastic_sampler.py
 
 ### 既知の制限
 
-- 公開済みの QURI Parts 0.27.0 はリゾルバー内で空でない `MeasurementNoise.qubit_indices` を
-  失うため、このセレクターが終端の flush で全量子ビットに作用する場合があります。
-  どちらのノイズ経路も空でないセレクターの一致は保証しません。空・全量子ビットのセレクターと
-  他の配置は引き続き検証対象です。上の例は `BitFlipNoise` を使ってこの制限を避けています。
-  空でない selector に依存する前に、上流 resolver の挙動を確認してください。
-  Qulomb はセレクターを修復せず、未リリースの依存関係にも置き換えません。
 - Metal / CUDA の `f64`、公開アダプターファクトリーを通した未束縛パラメトリック回路の直接実行、
   QSV に対する general・微分推定器ヘルパーは未対応です。
 - バックエンドの利用可否はビルドとホストに依存します。

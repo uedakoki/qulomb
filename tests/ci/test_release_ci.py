@@ -536,9 +536,9 @@ def test_candidate_hides_consumer_output_when_validation_fails(
                     {
                         "device": device,
                         "qulomb": identity["version"],
-                        "quri_parts_core": "0.27.0",
-                        "quri_parts_circuit": "0.27.0",
-                        "quri_parts_rust": "0.27.0",
+                        "quri_parts_core": "0.28.0",
+                        "quri_parts_circuit": "0.28.0",
+                        "quri_parts_rust": "0.28.0",
                         "native_path": private_path,
                     }
                 )

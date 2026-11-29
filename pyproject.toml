@@ -30,7 +30,7 @@ Repository = "https://github.com/uedakoki/qulomb"
 Issues = "https://github.com/uedakoki/qulomb/issues"
 
 [project.optional-dependencies]
-quri = ["quri-parts-core>=0.27.0", "quri-parts-circuit>=0.27.0", "quri-parts-rust>=0.27.0"]
+quri = ["quri-parts-core>=0.28.0", "quri-parts-circuit>=0.28.0", "quri-parts-rust>=0.28.0"]
 reference = ["qulacs"]
 
 [dependency-groups]

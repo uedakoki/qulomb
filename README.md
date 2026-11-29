@@ -63,9 +63,7 @@ for the current support contract. CPU and Metal `f32` statevector execution are
 formal surfaces; CPU `f64` and explicit CUDA `f32` statevector execution are
 experimental. Backend selection is explicit and does not silently fall back to a
 different device. The matrix links to user-facing reference material.
-The QURI extra requires core/circuit/rust `>=0.27.0` (currently locked to
-`0.27.0`); see the [user guide's known limitations](docs/user_guide.md#known-limitations)
-for the published `MeasurementNoise` selector exception.
+The QURI extra requires core/circuit/rust `>=0.28.0` (locked to `0.28.0`).
 
 Useful entry points:
 

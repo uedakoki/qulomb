@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.12"
 
 [manifest]
@@ -1107,9 +1107,9 @@ test = [
 requires-dist = [
     { name = "numpy", specifier = ">=2.0" },
     { name = "qulacs", marker = "extra == 'reference'" },
-    { name = "quri-parts-circuit", marker = "extra == 'quri'", specifier = ">=0.27.0" },
-    { name = "quri-parts-core", marker = "extra == 'quri'", specifier = ">=0.27.0" },
-    { name = "quri-parts-rust", marker = "extra == 'quri'", specifier = ">=0.27.0" },
+    { name = "quri-parts-circuit", marker = "extra == 'quri'", specifier = ">=0.28.0" },
+    { name = "quri-parts-core", marker = "extra == 'quri'", specifier = ">=0.28.0" },
+    { name = "quri-parts-rust", marker = "extra == 'quri'", specifier = ">=0.28.0" },
 ]
 provides-extras = ["quri", "reference"]
 
@@ -1124,7 +1124,7 @@ test = [{ name = "pytest" }]
 
 [[package]]
 name = "quri-parts-circuit"
-version = "0.27.0"
+version = "0.28.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "mpmath" },
@@ -1133,14 +1133,14 @@ dependencies = [
     { name = "quri-parts-rust" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/09/40/9dd0c8ef6849babf1fed360e4ed12362faf7ed71b361770271b2e8e2229e/quri_parts_circuit-0.27.0.tar.gz", hash = "sha256:73e31634214825a7d212848b4aaecc122601a275bf304b581eafde96aff821f2", size = 45177, upload-time = "2026-09-14T11:29:39.382Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/6b/19/c7590b9ef4f1e2f6ec2d657ca1c5f25485554eba5f450a3b087b138d483c/quri_parts_circuit-0.28.0.tar.gz", hash = "sha256:4d0cac8f5dd34ed3786a7889a5b6a0f2a59279c1e5f91afafcedd3fd533d05a7", size = 46232, upload-time = "2026-10-29T06:24:22.045Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/ef/26/64ea4d0c7d477a05a14d77f2cb8073fd93b6e734115294fcc2e78a05692c/quri_parts_circuit-0.27.0-py3-none-any.whl", hash = "sha256:74bd0f961e3605c3b019d17100428ffb070df047d21b2f4551c0b4a9fb4ef72d", size = 66964, upload-time = "2026-09-14T08:13:51.611Z" },
+    { url = "https://files.pythonhosted.org/packages/27/58/20cdcb01167670e0f572b277aafb5560ab9622188ffc7739cc49faa77d52/quri_parts_circuit-0.28.0-py3-none-any.whl", hash = "sha256:aa994267bd26acfb4ef63fd4f1bcee36c398e25d089bc4aa5797397fe3a4f0a2", size = 67945, upload-time = "2026-10-29T06:23:57.697Z" },
 ]
 
 [[package]]
 name = "quri-parts-core"
-version = "0.27.0"
+version = "0.28.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "mpmath" },
@@ -1151,14 +1151,14 @@ dependencies = [
     { name = "scipy" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/d2/84/6485eeeb09b547330c44d30849188e448d790e3175e3ea221bfb9ef20b96/quri_parts_core-0.27.0.tar.gz", hash = "sha256:6331875f88c71659d0e56edc66ffaf6d04d3b8b2122e0ef918230205897833ab", size = 62129, upload-time = "2026-09-14T11:29:40.693Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/7f/34/d412958f0edc4193967aca878a0f588e269297ea4543cf246ae96fb58e0c/quri_parts_core-0.28.0.tar.gz", hash = "sha256:f767a4e92b388a605721683b2a3af56382a272331a9f1b2b2c2d54abc40e2287", size = 63665, upload-time = "2026-10-29T06:24:23.392Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/06/56/bd2209cf1d4deeeb61164f810203608f1fe28c25a20b6b1f487c5fbc4f95/quri_parts_core-0.27.0-py3-none-any.whl", hash = "sha256:5ad4262b35f422d64494d59cf0db1b2e5019f15118366b601afd1e161ac115d0", size = 104461, upload-time = "2026-09-14T08:13:53.524Z" },
+    { url = "https://files.pythonhosted.org/packages/d2/53/e6b22fe4be36a94e0b25d82f698417312b1ca7b7026ef2e27540e4c4ff01/quri_parts_core-0.28.0-py3-none-any.whl", hash = "sha256:77f525f427766677488c6d5e8ce33caf6c3e9cdd917aedac646d01edee61b41a", size = 106658, upload-time = "2026-10-29T06:23:59.551Z" },
 ]
 
 [[package]]
 name = "quri-parts-qulacs"
-version = "0.27.0"
+version = "0.28.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "qulacs" },
@@ -1167,25 +1167,25 @@ dependencies = [
     { name = "quri-parts-rust" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/12/64/57e3dba5ab98d2a2f65d81951ba9d5540808a6a891821566468be852c4b4/quri_parts_qulacs-0.27.0.tar.gz", hash = "sha256:780565c31432d49bb42ec2c94d13875503d51affa0e81226f201274ab77b567f", size = 19343, upload-time = "2026-09-14T11:29:46.668Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/62/a5/05b725ccf8f79d2cf123af032f86ba1d7435b30fddd02efe74c947908d63/quri_parts_qulacs-0.28.0.tar.gz", hash = "sha256:1f222a2b1cbbdb43b845a6c57464d78b51981b1f044d70214c146070832d330f", size = 19554, upload-time = "2026-10-29T06:24:29.728Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/93/ea/04e25268d7f3defac259814c24ef9a475cd9979526937b0e767bdb1a9b0e/quri_parts_qulacs-0.27.0-py3-none-any.whl", hash = "sha256:ea5f5e5bc390a11d3da53715ec2aa2e3711b308ec3ba8febe868067aa2843f57", size = 28664, upload-time = "2026-09-14T11:29:29.187Z" },
+    { url = "https://files.pythonhosted.org/packages/57/ef/48f64507887b1d72c2a26372934fae3f0d1817040249a67788a8b470d3c1/quri_parts_qulacs-0.28.0-py3-none-any.whl", hash = "sha256:09c004e0b6b8b2cf3ee608e50f7f0230c43b7e066a5a8d654be16553543ed960", size = 28893, upload-time = "2026-10-29T06:24:10.218Z" },
 ]
 
 [[package]]
 name = "quri-parts-rust"
-version = "0.27.0"
+version = "0.28.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "numpy" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/d9/3c/2657918c65a03c115fc621a7222da217cc28a7e8b529bf1a4b4ee3cbe26f/quri_parts_rust-0.27.0.tar.gz", hash = "sha256:f1f516094a3b1fa1c759fa882eaaa3d43c45fba560adf400480fba427069f4ff", size = 35474, upload-time = "2026-09-14T11:29:47.242Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/4a/1d/e04da19bc7c987c6260284d83b656f8d1b9610cc135a1b8d778eb374cb88/quri_parts_rust-0.28.0.tar.gz", hash = "sha256:9f607d4aa70683aafa18ff75d306dea10d16d060a6a854426506741906db9dc9", size = 36067, upload-time = "2026-10-29T06:24:30.775Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/67/b0/e4d7e928c82f73f1ef5e541aa382e40d1749f9b8ece4feaad82e942f8b0a/quri_parts_rust-0.27.0-cp39-abi3-macosx_11_0_universal2.whl", hash = "sha256:2cb7ba571ce0db74b203beca8192924d0a8bc2bbcaa65d6690ac130e20952bd0", size = 601917, upload-time = "2026-09-14T11:29:30.062Z" },
-    { url = "https://files.pythonhosted.org/packages/c3/48/9a802dadfc40047dacda104ea070fb32f2af2ddf5eaff25661f174a2f6ea/quri_parts_rust-0.27.0-cp39-abi3-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:39af8a747b81f7a38b0f2ce4872a9b45e82befdb7c66a753e6ed77d0917f29f6", size = 657090, upload-time = "2026-09-14T11:29:31.104Z" },
-    { url = "https://files.pythonhosted.org/packages/da/fa/5f77510681d8682688533401c36ea6fae1cf7ad6e307185d9718a1ad83c5/quri_parts_rust-0.27.0-cp39-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:2e8b80e4c8cd18da2460c0f1bf7c17dd6bc9373cf71b5f247d51b635bcc5d5c8", size = 670578, upload-time = "2026-09-14T11:29:32.039Z" },
-    { url = "https://files.pythonhosted.org/packages/79/56/b9cdea08bfeb95559ed2e2d42f8b3f58d160b6e68eaa0df88b67be8a6e70/quri_parts_rust-0.27.0-cp39-abi3-win_amd64.whl", hash = "sha256:ff2f52e317f8b07777d84f6f8d9c3b684920b1d22904aac76321faf8c1c20a51", size = 470950, upload-time = "2026-09-14T11:29:33.055Z" },
+    { url = "https://files.pythonhosted.org/packages/44/fb/ebc96dda5e754670a9ee6604aaabacf8a313790c8b769db197c57f80487f/quri_parts_rust-0.28.0-cp39-abi3-macosx_11_0_universal2.whl", hash = "sha256:35a5fb22cffbd4eea77a8112c78a833bfeba2c39ac7ae8e437b24519c16cc530", size = 607538, upload-time = "2026-10-29T06:24:11.199Z" },
+    { url = "https://files.pythonhosted.org/packages/4d/27/5ed2437e4da1ddd2c7607cf6ac74f3a246ea02ce9d3b3336a15d6040a03c/quri_parts_rust-0.28.0-cp39-abi3-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:0311213b366994a04477276cdfda75e4ae43a371ccb2d0ac6aea7cf4e3674c3e", size = 659442, upload-time = "2026-10-29T06:24:12.797Z" },
+    { url = "https://files.pythonhosted.org/packages/5d/fc/ab11356320350c813ae352b8d5b45f4e5de99ed167798123f7d5cbe9c672/quri_parts_rust-0.28.0-cp39-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:f5c758c303a76acea7a00421ac6ca348975638de6f0f253b28ecb9669e8a638e", size = 673172, upload-time = "2026-10-29T06:24:13.95Z" },
+    { url = "https://files.pythonhosted.org/packages/26/74/37d225126533a17f94fdec81c5023e1b3642b2f2e9e351daf5a10f0d2aa8/quri_parts_rust-0.28.0-cp39-abi3-win_amd64.whl", hash = "sha256:8dc730f884ebe3c8452ea062fed3fb9d035665e9b8cbfd94c765adcc5b58d867", size = 473123, upload-time = "2026-10-29T06:24:15.181Z" },
 ]
 
 [[package]]

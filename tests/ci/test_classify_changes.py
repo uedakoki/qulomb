@@ -187,6 +187,9 @@ def test_quality_workflow_gate_semantics_are_explicit() -> None:
         "nix develop --command just lint-workflows",
         "nix develop --command just test-msrv",
         "nix develop --command just dependency-matrix",
+        "nix develop --command uv python install --no-bin 3.14",
+        "nix develop --command uv python find --no-project --managed-python 3.14",
+        'nix develop --command just dependency-matrix --forward-python "$forward_python"',
         "nix develop --command just audit-dependencies rust",
         "nix develop --command just audit-dependencies python",
     ):
@@ -230,7 +233,10 @@ def test_periodic_workflow_runs_forward_matrix_latest_rust_and_audits() -> None:
     assert "ref: ${{ github.sha }}" in workflow
     for command in (
         "just check",
-        "just dependency-matrix --forward",
+        "uv python install --no-bin 3.14",
+        "uv python find --no-project --managed-python 3.14",
+        'just dependency-matrix --forward-python "$forward_python"',
+        "set -euo pipefail",
         "just test-msrv",
         "just audit-dependencies",
         "just lint-workflows",

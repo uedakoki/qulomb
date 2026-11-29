@@ -20,6 +20,8 @@ version, wheel/native SHA256 and build-input digest. The later notebook-only
 changes do not change the runtime, build, packaging inputs or this wheel's source.
 This native macOS 27.0 arm64 / CPython 3.13.13 preview is not a portable release
 artifact or a newly measured replacement for the historical records below.
+This frozen preview uses QURI Parts 0.27.0; the current package requires 0.28.0 or
+newer. Do not use the preview lock with a new release wheel.
 
 Place the matching wheel beside the launcher at:
 
