@@ -34,7 +34,7 @@ quri = ["quri-parts-core>=0.28.0", "quri-parts-circuit>=0.28.0", "quri-parts-rus
 reference = ["qulacs"]
 
 [dependency-groups]
-dev = ["maturin==1.16.0", "ruff==0.17.6", "ty==0.0.111"]
+dev = ["maturin==1.16.0", "ruff==0.17.6", "ty==1.0.0"]
 docs = ["pdoc>=16,<17"]
 test = ["pytest"]
 
