@@ -36,7 +36,7 @@ mod tests {
         GenericBarrierReason, LoweredOperation, LoweringCapability, MetalF32DiagonalCapability,
         NoDiagonalCapability, PlannedOperation,
     };
-    use crate::circuit::CircuitBuilder;
+    use crate::{circuit::CircuitBuilder, gate::SingleQubitMatrixF64};
 
     macro_rules! circuit {
         ($n_qubits:expr) => {{
@@ -160,6 +160,44 @@ mod tests {
         assert_eq!(
             barrier.reason(),
             GenericBarrierReason::DiagonalInventoryUnsupported
+        );
+    }
+
+    #[test]
+    fn planner_classifies_controlled_complex_matrices_by_both_components() {
+        let phase = SingleQubitMatrixF64 {
+            re: [0.6, 0.0, 0.0, 0.8],
+            im: [0.8, 0.0, 0.0, -0.6],
+        };
+        let x = SingleQubitMatrixF64 {
+            re: [0.0, 1.0, 1.0, 0.0],
+            im: [0.0; 4],
+        };
+        let imaginary_x = SingleQubitMatrixF64 {
+            re: [0.0; 4],
+            im: [0.0, 1.0, 1.0, 0.0],
+        };
+        let circuit = circuit!(
+            2,
+            multi_controlled(vec![0], 1, phase);
+            multi_controlled(vec![0], 1, x);
+            multi_controlled(vec![0], 1, imaginary_x)
+        );
+
+        let planned = plan_operations(&circuit, &CpuDiagonalCapability).unwrap();
+        let [PlannedOperation::DiagonalRun(diagonal), PlannedOperation::GenericBarrier(real_off_diagonal), PlannedOperation::GenericBarrier(imaginary_off_diagonal)] =
+            planned.as_slice()
+        else {
+            panic!("only the controlled phase is strictly diagonal");
+        };
+        assert_eq!(diagonal.gates(), &circuit.gates()[..1]);
+        assert_eq!(
+            real_off_diagonal.reason(),
+            GenericBarrierReason::NonDiagonalBarrier
+        );
+        assert_eq!(
+            imaginary_off_diagonal.reason(),
+            GenericBarrierReason::NonDiagonalBarrier
         );
     }
 

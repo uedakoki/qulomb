@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import FrozenInstanceError, dataclass
 from numbers import Integral
 
 import numpy as np
@@ -10,6 +10,13 @@ from quri_parts.core.operator import Operator, pauli_label
 def test_convert_single_pauli_label() -> None:
     converted = convert_operator(pauli_label("Z0 X1"))
     assert converted.terms == (((("Z", 0), ("X", 1)), 1.0 + 0.0j),)
+
+
+def test_converted_operator_is_immutable() -> None:
+    converted = convert_operator(pauli_label("Z0"))
+
+    with pytest.raises(FrozenInstanceError):
+        converted.terms = ()
 
 
 def test_convert_operator_sum() -> None:
@@ -275,12 +282,16 @@ def test_accepts_and_normalizes_numpy_integer_indices() -> None:
     assert converted.terms == (((("Z", 0), ("X", 1)), 1.0 + 0.0j),)
 
 
-def test_rejects_pauli_index_outside_portable_usize_range() -> None:
+def test_portable_usize_upper_boundary_for_pauli_index() -> None:
     @dataclass(frozen=True)
     class FakePauli:
         name: str
 
     first_non_portable_index = 1 << (np.dtype(np.uintp).itemsize * 8)
+
+    last_portable_index = first_non_portable_index - 1
+    converted = convert_operator(((last_portable_index, FakePauli("Z")),))
+    assert converted.terms == (((("Z", last_portable_index),), 1.0 + 0.0j),)
 
     with pytest.raises(OperatorConversionError, match="portable usize range"):
         convert_operator(((first_non_portable_index, FakePauli("Z")),))

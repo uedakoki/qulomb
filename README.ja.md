@@ -13,7 +13,7 @@ Qulomb はプレアルファ段階です。API や性能は変更されること
 
 ## PyPI からインストールする
 
-[Qulomb 0.1.0a1](https://pypi.org/project/qulomb/0.1.0a1/) は CPython 3.12 / 3.13 向けの
+[Qulomb 0.1.0a2](https://pypi.org/project/qulomb/0.1.0a2/) は CPython 3.12 / 3.13 向けの
 wheel を公開しています。Apple Silicon（macOS 27.0 以上）は CPU と Metal、Linux x86_64
 （glibc 2.28 以上）は CPU のみです。macOS 27.0.1 の実機で CPU と Metal を確認済みです。
 Python 3.14 は今回の配布対象外です。
@@ -21,9 +21,9 @@ Python 3.14 は今回の配布対象外です。
 対応する Python の仮想環境で実行してください。
 
 ```sh
-python -m pip install 'qulomb==0.1.0a1'
+python -m pip install 'qulomb==0.1.0a2'
 # QURI Parts 連携も使う場合:
-python -m pip install 'qulomb[quri]==0.1.0a1'
+python -m pip install 'qulomb[quri]==0.1.0a2'
 ```
 
 詳しくは[配布ガイド](docs/distribution.md)を参照してください。

@@ -8,10 +8,10 @@ on:
         required: true
         type: string
       expected_version:
-        description: First release version
+        description: Release version
         required: true
         type: choice
-        options: [0.1.0a1]
+        options: [0.1.0a2]
       candidate_id:
         description: Unique lowercase candidate identity
         required: true
