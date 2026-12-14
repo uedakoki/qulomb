@@ -195,3 +195,55 @@ pub(super) fn write_measurement_outcome(
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{next_random, select_measurement_outcome, CoreError};
+
+    #[test]
+    fn rejects_invalid_weights_and_non_finite_or_zero_total_mass() {
+        for weights in [[-1.0, 2.0], [f64::NAN, 1.0], [f64::INFINITY, 1.0]] {
+            assert_eq!(
+                select_measurement_outcome(&weights, &mut 0),
+                Err(CoreError::BackendExecutionFailed(
+                    "measurement probabilities are invalid".to_owned()
+                ))
+            );
+        }
+        for weights in [[0.0, 0.0], [f64::MAX, f64::MAX]] {
+            assert_eq!(
+                select_measurement_outcome(&weights, &mut 0),
+                Err(CoreError::BackendExecutionFailed(
+                    "measurement probability mass is not positive and finite".to_owned()
+                ))
+            );
+        }
+    }
+
+    #[test]
+    fn uses_relative_weight_and_skips_zero_weight_outcomes() {
+        // The first draws for states 0 and 1 are 0 and about 0.345, respectively.
+        let weights = [0.0, 2.0, 0.0, 4.0, 0.0, 6.0, 0.0];
+        assert_eq!(select_measurement_outcome(&weights, &mut 0), Ok(1));
+        assert_eq!(select_measurement_outcome(&weights, &mut 1), Ok(3));
+
+        // With total mass 1, the threshold is exactly the first positive weight.
+        let mut rng = 1;
+        let first = next_random(&mut rng);
+        assert_eq!(
+            select_measurement_outcome(&[first, 0.0, 1.0 - first], &mut 1),
+            Ok(2)
+        );
+    }
+
+    #[test]
+    fn rounding_fallback_returns_last_positive_outcome_not_a_trailing_zero() {
+        // With the largest possible draw, the subnormal mass rounds the
+        // threshold up to the total. The fallback still must return a supported outcome.
+        let mut rng = 0x7feb_d6e3_dc1c_af5b;
+        assert_eq!(
+            select_measurement_outcome(&[f64::from_bits(1), 0.0], &mut rng),
+            Ok(0)
+        );
+    }
+}

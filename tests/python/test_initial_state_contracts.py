@@ -146,6 +146,35 @@ def test_initial_state_rank_is_rejected_before_native_protocol_extraction() -> N
     assert native.calls == []
 
 
+@pytest.mark.parametrize("misreported", ["rank", "dtype"])
+def test_ndarray_subclass_metadata_is_rechecked_before_native_execution(misreported: str) -> None:
+    class MisreportedRank(np.ndarray):
+        @property
+        def ndim(self) -> int:
+            return 1
+
+    class MisreportedDtype(np.ndarray):
+        @property
+        def dtype(self) -> np.dtype:
+            return np.dtype(np.complex128)
+
+    if misreported == "rank":
+        initial = np.array([[1, 0]], dtype=np.complex64).view(MisreportedRank)
+    else:
+        initial = np.array([1, 0], dtype=np.complex64).view(MisreportedDtype)
+    native = _RecordingNativeSimulator()
+    simulator = Simulator.__new__(Simulator)
+    simulator._device = "cpu"
+    simulator._precision = "f32"
+    simulator._native = native
+
+    with pytest.raises(InvalidCircuitError) as caught:
+        simulator.run(CircuitBuilder(1).build(), initial_state=initial)
+
+    assert caught.value.error_code == "invalid_input"
+    assert native.calls == []
+
+
 @pytest.mark.parametrize("precision", ["f32", "f64"])
 @pytest.mark.parametrize("strided", [False, True])
 @pytest.mark.parametrize("readonly", [False, True])

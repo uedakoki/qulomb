@@ -207,8 +207,8 @@ fn prepared_cpu_reductions_reuse_injected_f32_and_f64_states() {
 #[test]
 fn prepared_cpu_marginal_probabilities_preserve_subset_order_and_reuse_state() {
     let circuit = empty_circuit(3);
-    let re = [0.0_f64, 0.5, 0.0, 0.0, (0.75_f64).sqrt(), 0.0, 0.0, 0.0];
-    let im = [0.0_f64; 8];
+    let re = [0.0_f64, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0];
+    let im = [0.0_f64, 0.0, 0.0, 0.0, (0.75_f64).sqrt(), 0.0, 0.0, 0.0];
     let options = RunOptions {
         precision: Precision::F64,
         initial_state: InitialState::F64StateVector { re: &re, im: &im },
