@@ -82,8 +82,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {target: macos-cp312, python: '3.12', runner: xcode-27}
-          - {target: macos-cp313, python: '3.13', runner: xcode-27}
+          - {target: macos, python: '', runner: xcode-27}
           - {target: linux-cp312, python: '3.12', runner: ubuntu-24.04}
           - {target: linux-cp313, python: '3.13', runner: ubuntu-24.04}
     env:
@@ -99,15 +98,37 @@ jobs:
       - name: Qualify macOS builder and use the existing recipe
         if: startsWith(matrix.target, 'macos')
         run: |
-          nix develop --command uv python install "$PYTHON_MINOR"
-          interpreter="$(nix develop --command uv python find --no-project "$PYTHON_MINOR")"
-          nix develop --command uv run --no-project --python "$interpreter" --with maturin==1.16.0 "$interpreter" scripts/ci/release.py qualify-mac
-          nix develop --command just build-metal-wheel "$interpreter" built
-          mv toolchain.json built/toolchain.json
+          for minor in 3.12 3.13; do
+            output="built/cp${minor//./}"
+            nix develop --command uv python install "$minor"
+            interpreter="$(nix develop --command uv python find --no-project "$minor")"
+            nix develop --command uv run --no-project --python "$interpreter" --with maturin==1.16.0 "$interpreter" scripts/ci/release.py qualify-mac
+            nix develop --command just build-metal-wheel "$interpreter" "$output"
+            mv toolchain.json "$output/toolchain.json"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.target == 'macos'
+        with:
+          name: built-macos-cp312-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            built/cp312/*.whl
+            built/cp312/toolchain.json
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.target == 'macos'
+        with:
+          name: built-macos-cp313-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            built/cp313/*.whl
+            built/cp313/toolchain.json
+          if-no-files-found: error
+          retention-days: 14
       - name: Use the existing digest-pinned manylinux CPU recipe
         if: startsWith(matrix.target, 'linux')
         run: bash tools/dependencies/build_linux_wheel.sh "$PYTHON_MINOR" built
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: startsWith(matrix.target, 'linux')
         with:
           name: built-${{ matrix.target }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
