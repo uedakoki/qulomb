@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wheel installation and supported environments | Qulomb 0.1.0a2</title>
+<style>
+body{font:1rem/1.65 system-ui,sans-serif;margin:0 auto;padding:1rem;max-width:76ch;
+overflow-wrap:anywhere}
+nav{border-bottom:1px solid #999;padding-bottom:1rem}
+pre{background:#f1f3f5;padding:1rem;overflow:auto;overflow-wrap:normal}
+table{border-collapse:collapse;display:block;overflow:auto}
+td,th{border:1px solid #999;padding:.4rem .7rem;text-align:start}
+</style>
+<nav aria-label="Qulomb">Qulomb 0.1.0a2 · <a href="index.html">Home</a> ·
+<a href="user_guide.ja.html">日本語</a> · <a href="user_guide.html">English</a> ·
+<a href="api/index.html">Python API</a></nav>
+<main><h1 id="wheel-installation-and-supported-environments">Wheel installation and supported environments</h1>
+
+<p><a href="https://pypi.org/project/qulomb/0.1.0a2/">Qulomb 0.1.0a2</a> is a pre-alpha
+release. Install it from PyPI on a supported target, or use the
+<a href="user_guide.html#install-a-checkout">checkout instructions</a> for development.</p>
+
+<table>
+<thead>
+<tr>
+  <th>Wheel target</th>
+  <th>Supported configuration</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>Apple Silicon</td>
+  <td>arm64, macOS 27.0 baseline, CPU and Metal in the same wheel</td>
+</tr>
+<tr>
+  <td>Linux</td>
+  <td>x86_64, glibc 2.28 baseline, CPU only</td>
+</tr>
+<tr>
+  <td>Python</td>
+  <td>CPython 3.12 and 3.13 for the first wheel targets</td>
+</tr>
+<tr>
+  <td>Other platforms</td>
+  <td>No initial wheel target for Windows, Intel Mac, Linux arm64, or CUDA</td>
+</tr>
+</tbody>
+</table>
+
+<p>A wheel tag is a loader compatibility claim, not a guarantee that all hosts were
+tested. Metal also needs an available Apple GPU and Metal runtime. Qulomb does
+not silently fall back to CPU when Metal was requested. Python 3.14 is not part
+of the initial QURI evaluation.</p>
+
+<h2 id="install-from-pypi">Install from PyPI</h2>
+
+<p>In a virtual environment with CPython 3.12 or 3.13, install the published wheel:</p>
+
+<div class="codehilite">
+<pre><span></span><code>python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>--only-binary<span class="o">=</span>:all:<span class="w"> </span><span class="s1">'qulomb==0.1.0a2'</span>
+<span class="c1"># With QURI Parts support:</span>
+python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>--only-binary<span class="o">=</span>:all:<span class="w"> </span><span class="s1">'qulomb[quri]==0.1.0a2'</span>
+</code></pre>
+</div>
+
+<p>The macOS deployment baseline is 27.0. CPU and Metal were tested on Apple
+Silicon with macOS 27.0.1; the Linux CPU wheels were tested with glibc 2.28
+and 2.34.</p>
+
+<h2 id="install-a-local-wheel">Install a local wheel</h2>
+
+<p>Use the filename and interpreter minor that match your platform. Verify the
+wheel's SHA-256 against the checksum provided with the file. For example, on an
+Apple Silicon Mac with a CPython 3.13 wheel:</p>
+
+<div class="codehilite">
+<pre><span></span><code>python3.13<span class="w"> </span>-m<span class="w"> </span>venv<span class="w"> </span>.venv
+.venv/bin/python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>--only-binary<span class="o">=</span>:all:<span class="w"> </span>./qulomb-0.1.0a2-cp313-cp313-macosx_27_0_arm64.whl
+.venv/bin/python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>check
+</code></pre>
+</div>
+
+<p>For QURI support, install the same local file with the <code>[quri]</code> extra. To
+reproduce the candidate's QURI setup, pin all three dependencies in the same
+install command:</p>
+
+<div class="codehilite">
+<pre><span></span><code>.venv/bin/python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>--only-binary<span class="o">=</span>:all:<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span><span class="s1">'./qulomb-0.1.0a2-cp313-cp313-macosx_27_0_arm64.whl[quri]'</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>quri-parts-core<span class="o">==</span><span class="m">0</span>.28.0<span class="w"> </span>quri-parts-circuit<span class="o">==</span><span class="m">0</span>.28.0<span class="w"> </span>quri-parts-rust<span class="o">==</span><span class="m">0</span>.28.0
+.venv/bin/python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>check
+</code></pre>
+</div>
+
+<p>On Linux use the matching <code>manylinux_2_28_x86_64</code> wheel filename instead. Rust and Nix are not
+required to install a compatible wheel.</p>
+
+<p>Start with the <a href="user_guide.html">user guide</a> or the <a href="apple_silicon_workflows.html#reproduce-with-an-installed-wheel">small research
+workflows</a>. The
+<a href="compatibility.html">compatibility matrix</a> lists current API and backend
+limits. See <a href="https://github.com/uedakoki/qulomb/blob/22cabb90ba7c93c01d3289a107c54f41f3476047/LICENSE">LICENSE</a>, <a href="https://github.com/uedakoki/qulomb/blob/22cabb90ba7c93c01d3289a107c54f41f3476047/NOTICE">NOTICE</a> and
+<a href="https://github.com/uedakoki/qulomb/blob/22cabb90ba7c93c01d3289a107c54f41f3476047/THIRD_PARTY_NOTICES.txt">third-party notices</a> for licensing information.</p>
+</main>
+</html>

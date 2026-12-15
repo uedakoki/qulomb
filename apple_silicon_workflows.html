@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Small Apple Silicon research workflows | Qulomb 0.1.0a2</title>
+<style>
+body{font:1rem/1.65 system-ui,sans-serif;margin:0 auto;padding:1rem;max-width:76ch;
+overflow-wrap:anywhere}
+nav{border-bottom:1px solid #999;padding-bottom:1rem}
+pre{background:#f1f3f5;padding:1rem;overflow:auto;overflow-wrap:normal}
+table{border-collapse:collapse;display:block;overflow:auto}
+td,th{border:1px solid #999;padding:.4rem .7rem;text-align:start}
+</style>
+<nav aria-label="Qulomb">Qulomb 0.1.0a2 · <a href="index.html">Home</a> ·
+<a href="user_guide.ja.html">日本語</a> · <a href="user_guide.html">English</a> ·
+<a href="api/index.html">Python API</a></nav>
+<main><h1 id="small-apple-silicon-research-workflows">Small Apple Silicon research workflows</h1>
+
+<p>The <a href="https://github.com/uedakoki/qulomb/blob/22cabb90ba7c93c01d3289a107c54f41f3476047/examples/research/README.md">QURI Parts chemistry notebook</a> includes seven
+selected recorded observations and bounded, explicitly submitted LIVE forms.
+Its isolated launcher currently uses an unpublished local preview wheel. Recorded
+viewing/export runs no science; LIVE resource guards are tested on macOS arm64 /
+Python 3.13. Linux notebook LIVE support and the final public-index install remain
+unverified. See its README for numerical failures and historical replay limits.</p>
+
+<p>These two examples reuse the <a href="https://github.com/uedakoki/qulomb/blob/22cabb90ba7c93c01d3289a107c54f41f3476047/examples/quri_estimator_helpers.py">QURI estimator helpers</a>,
+<a href="https://github.com/uedakoki/qulomb/blob/22cabb90ba7c93c01d3289a107c54f41f3476047/examples/quri_stochastic_sampler.py">stochastic sampler</a>, and the same density
+factory as the <a href="https://github.com/uedakoki/qulomb/blob/22cabb90ba7c93c01d3289a107c54f41f3476047/examples/quri_density_matrix.py">density example</a>. They show
+repeated parameter updates and finite-shot noise estimation with a CPU <code>f64</code>
+reference, CPU <code>f32</code>, and explicit Metal <code>f32</code>. They are deliberately small;
+they provide analytic checks and measurement boundaries, not a scaling result.
+CPU <code>f64</code> remains experimental. No GPU <code>f64</code>, CUDA, or new optimizer is involved.</p>
+
+<h2 id="reproduce-from-a-checkout">Reproduce from a checkout</h2>
+
+<p>Use the <a href="user_guide.html#install-a-checkout">checkout installation</a>, then run from
+the repository root. Use the ordinary Rust/uv setup or optional Nix shell,
+with Apple Silicon and Xcode Command Line Tools for Metal:</p>
+
+<div class="codehilite">
+<pre><span></span><code>uv<span class="w"> </span>sync<span class="w"> </span>--locked<span class="w"> </span>--group<span class="w"> </span><span class="nb">test</span><span class="w"> </span>--extra<span class="w"> </span>quri<span class="w"> </span>--reinstall-package<span class="w"> </span>qulomb<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--config-setting<span class="o">=</span>build-args<span class="o">=</span>--features<span class="o">=</span>metal
+uv<span class="w"> </span>run<span class="w"> </span>--no-sync<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>qulomb._metal_diagnostics
+
+<span class="k">for</span><span class="w"> </span>variant<span class="w"> </span><span class="k">in</span><span class="w"> </span>cpu-f64<span class="w"> </span>cpu-f32<span class="w"> </span>metal-f32<span class="p">;</span><span class="w"> </span><span class="k">do</span>
+<span class="w">  </span><span class="nv">device</span><span class="o">=</span><span class="s2">"</span><span class="si">${</span><span class="nv">variant</span><span class="p">%-*</span><span class="si">}</span><span class="s2">"</span>
+<span class="w">  </span><span class="nv">precision</span><span class="o">=</span><span class="s2">"</span><span class="si">${</span><span class="nv">variant</span><span class="p">#*-</span><span class="si">}</span><span class="s2">"</span>
+<span class="w">  </span>uv<span class="w"> </span>run<span class="w"> </span>--no-sync<span class="w"> </span>python<span class="w"> </span>examples/quri_estimator_helpers.py<span class="w"> </span>--vqe<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--device<span class="w"> </span><span class="s2">"</span><span class="nv">$device</span><span class="s2">"</span><span class="w"> </span>--precision<span class="w"> </span><span class="s2">"</span><span class="nv">$precision</span><span class="s2">"</span><span class="w"> </span>--iterations<span class="w"> </span><span class="m">8</span><span class="w"> </span>--measured-runs<span class="w"> </span><span class="m">3</span>
+<span class="w">  </span>uv<span class="w"> </span>run<span class="w"> </span>--no-sync<span class="w"> </span>python<span class="w"> </span>examples/quri_stochastic_sampler.py<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--device<span class="w"> </span><span class="s2">"</span><span class="nv">$device</span><span class="s2">"</span><span class="w"> </span>--precision<span class="w"> </span><span class="s2">"</span><span class="nv">$precision</span><span class="s2">"</span><span class="w"> </span>--shots<span class="w"> </span><span class="m">128</span><span class="w"> </span>--seed<span class="w"> </span><span class="m">7</span><span class="w"> </span>--measured-runs<span class="w"> </span><span class="m">3</span>
+<span class="k">done</span>
+</code></pre>
+</div>
+
+<p>Require the Metal diagnostic to report <code>available</code>. Each route is selected explicitly;
+there is no fallback to CPU. Use <code>--no-sync</code> after the Metal build so a default
+CPU-only installation does not replace it or remove the QURI extra. The explicit
+reinstall also handles a checkout previously built without Metal. On a CPU-only host, run just the two
+CPU variants. Output contains values and raw timing samples; the stochastic
+example prints a short summary before its JSON. These are local example results,
+not a new benchmark artifact format. Record the input, dependency versions, selected backend and output alongside the command.</p>
+
+<h2 id="repeated-vqe">Repeated VQE</h2>
+
+<p>The ansatz is <code>RY(theta)|0&gt;</code> on one qubit, with <code>H = Z0 + 0.5 X0</code>.
+Its energy is <code>cos(theta) + 0.5 sin(theta)</code> and its derivative is
+<code>-sin(theta) + 0.5 cos(theta)</code>. The actual gradient comes from QURI's standard
+<code>create_parameter_shift_gradient_estimator</code>, wrapping the existing vector
+estimator. Start at <code>theta = pi/4</code>, use learning rate <code>0.4</code>, and perform eight
+updates <code>theta -= 0.4 * gradient</code>. Every repeat resets the initial angle.
+Each repeat evaluates energy and gradient at nine points, including the final
+point after the eighth update. The original helper demonstration is still
+available without <code>--vqe</code>.</p>
+
+<p>The example checks the whole trajectory against an independent analytic <code>f64</code>
+recurrence with absolute tolerance <code>1e-12</code> for CPU <code>f64</code> and <code>1e-5</code> for <code>f32</code>.
+Tests also compare both <code>f32</code> routes directly with CPU <code>f64</code>, including angles,
+energies, and gradients. Initial energy is <code>1.060660171780</code>; the CPU <code>f64</code> final
+angle, energy, and gradient are <code>3.256912762354</code>, <code>-1.050890340441</code>, and
+<code>-0.381614324113</code>. Eight updates illustrate descent; they do not reach the exact
+minimum <code>-sqrt(1.25)</code>.</p>
+
+<p>Warmup times circuit/state/operator construction, factory and helper creation,
+and one complete energy/gradient evaluation. Repeated-call timers include QURI
+parameter binding, conversion, state preparation, execution, synchronization,
+and scalar readback. They exclude the already-created circuit/factory, Python
+imports, process startup, printing, and analytic checks after each timed repeat.
+The estimator is closed after the repeats, outside their timers. There is one
+warmup per process; this is not a guarantee of a cold GPU/driver shader cache.</p>
+
+<h2 id="noise-sampling-versus-density">Noise sampling versus density</h2>
+
+<p>Both routes use the same one-qubit X circuit, <code>NoiseModel([BitFlipNoise(0.25)])</code>,
+and Z observable. Z measurement adds no basis rotation and therefore no extra
+gate/noise application. The expected density result is exactly <code>-0.5</code>.
+Stochastic sampling draws a fresh trajectory for each shot; density propagates
+the mean channel and has no shot error. Neither route uses <code>MeasurementNoise</code>
+selectors affected by the known QURI resolver limitation described in
+<a href="user_guide.html#known-limitations">the user guide</a>.</p>
+
+<p>Use 128 shots per call, seeds 7, 8, and 9 for the three measured calls. Warmup
+uses seed 7 in a separate sampler, so it does not consume the first measured
+stream. Within-backend seeded reproducibility is checked; equal seeds do not
+promise bitwise equality across backends or future implementations.</p>
+
+<p>For independent +/-1 shots, the theoretical standard error is
+<code>sqrt(0.75 / shots) = 0.076546554462</code> at 128 shots. QURI 0.27 reports the empirical
+standard error <code>sqrt((1 - sample_mean**2) / shots)</code> without Bessel correction.
+It can be zero for a small sample with no observed variance. The example uses
+the conservative Hoeffding bound <code>sqrt(2*log(2/1e-9)/shots)</code> for its statistical
+check, with failure probability at most <code>1e-9</code> per independent call under the
+model. This is an assertion bound, not a typical error bar; at 128 shots it is
+<code>0.578473381755</code>. Regression tests use 256 shots, where the bound is below 0.5,
+so omitting the bit-flip channel fails while rare sample fluctuations are allowed.</p>
+
+<p>Circuit/state/noise/observable construction has a separate <code>setup_seconds</code>.
+Each route then has one full warmup call and three repeated calls. Every call
+includes sampler/estimator creation, conversion, state preparation, noise
+execution, synchronization, and result readback. QURI's lazy sampling value and
+error are materialized before stopping the timer. Checks and printing are
+outside it. These are completed QURI results: the timer includes materializing the value and error.</p>
+
+<h2 id="memory-estimates-and-scope-limits">Memory estimates and scope limits</h2>
+
+<p>The scripts report wall time and numerical results. They do not measure peak
+process/device memory, allocator residency, transfer volume or internal stage
+timings. Physical host RAM is configuration, not a measured workload peak.
+The following are theoretical payload sizes for one complex f32 state:</p>
+
+<table>
+<thead>
+<tr>
+  <th style="text-align:right;">Qubits</th>
+  <th style="text-align:right;">Vector: <code>8 * 2**n</code> bytes</th>
+  <th style="text-align:right;">Density: <code>8 * 4**n</code> bytes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td style="text-align:right;">1 (executed)</td>
+  <td style="text-align:right;">16 B</td>
+  <td style="text-align:right;">32 B</td>
+</tr>
+<tr>
+  <td style="text-align:right;">10 (estimate only)</td>
+  <td style="text-align:right;">8 KiB</td>
+  <td style="text-align:right;">8 MiB</td>
+</tr>
+<tr>
+  <td style="text-align:right;">15 (estimate only)</td>
+  <td style="text-align:right;">256 KiB</td>
+  <td style="text-align:right;">8 GiB</td>
+</tr>
+<tr>
+  <td style="text-align:right;">16 (estimate only)</td>
+  <td style="text-align:right;">512 KiB</td>
+  <td style="text-align:right;">32 GiB</td>
+</tr>
+</tbody>
+</table>
+
+<p>CPU f64 doubles those payloads. Working buffers, host copies, conversion,
+runtime overhead, and other applications need additional memory. A 16-qubit
+f32 density payload alone is 32 GiB; the estimate is not a runnable capacity claim.
+The larger rows are estimates, not execution evidence.
+Trajectory sampling avoids the full density payload but its time grows with
+shots; per-shot execution, synchronization and result costs warrant keeping this
+demonstration bounded.</p>
+
+<h2 id="reproduce-with-an-installed-wheel">Reproduce with an installed wheel</h2>
+
+<p>Use the <a href="distribution.html#install-a-local-wheel">local CPU + Metal candidate policy</a>.
+A compatible wheel needs no Rust or Nix to execute. Select CPython 3.12 or 3.13 for the initial evaluation.
+Python 3.14 is deferred pending upstream Qulacs wheels as described there.
+Examples are checkout files, not wheel contents. Copy the two scripts into an
+isolated directory and run entirely against installed runtime packages.
+For source preparation, export the tracked lock from the repository root
+(inside <code>nix develop</code>, or with separately installed Python 3.13 and <code>uv</code>):</p>
+
+<div class="codehilite">
+<pre><span></span><code><span class="nv">WHEEL</span><span class="o">=</span><span class="s2">"/absolute/path/to/qulomb-0.1.0a2-cp313-cp313-macosx_27_0_arm64.whl"</span>
+<span class="nv">RUN_DIR</span><span class="o">=</span><span class="s2">"</span><span class="k">$(</span>mktemp<span class="w"> </span>-d<span class="k">)</span><span class="s2">"</span>
+uv<span class="w"> </span><span class="nb">export</span><span class="w"> </span>--locked<span class="w"> </span>--extra<span class="w"> </span>quri<span class="w"> </span>--no-dev<span class="w"> </span>--no-emit-project<span class="w"> </span>--no-emit-local<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--no-header<span class="w"> </span>--no-annotate<span class="w"> </span>--no-hashes<span class="w"> </span>--format<span class="w"> </span>requirements.txt<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--output-file<span class="w"> </span><span class="s2">"</span><span class="nv">$RUN_DIR</span><span class="s2">/requirements.txt"</span>
+uv<span class="w"> </span>venv<span class="w"> </span>--python<span class="w"> </span>python3.13<span class="w"> </span><span class="s2">"</span><span class="nv">$RUN_DIR</span><span class="s2">/env"</span>
+uv<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>--python<span class="w"> </span><span class="s2">"</span><span class="nv">$RUN_DIR</span><span class="s2">/env/bin/python"</span><span class="w"> </span>--only-binary<span class="o">=</span>:all:<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-r<span class="w"> </span><span class="s2">"</span><span class="nv">$RUN_DIR</span><span class="s2">/requirements.txt"</span><span class="w"> </span><span class="s2">"</span><span class="nv">$WHEEL</span><span class="s2">"</span>
+uv<span class="w"> </span>pip<span class="w"> </span>check<span class="w"> </span>--python<span class="w"> </span><span class="s2">"</span><span class="nv">$RUN_DIR</span><span class="s2">/env/bin/python"</span>
+shasum<span class="w"> </span>-a<span class="w"> </span><span class="m">256</span><span class="w"> </span><span class="s2">"</span><span class="nv">$WHEEL</span><span class="s2">"</span>
+cp<span class="w"> </span>examples/quri_estimator_helpers.py<span class="w"> </span>examples/quri_stochastic_sampler.py<span class="w"> </span><span class="s2">"</span><span class="nv">$RUN_DIR</span><span class="s2">/"</span>
+<span class="nb">cd</span><span class="w"> </span><span class="s2">"</span><span class="nv">$RUN_DIR</span><span class="s2">"</span>
+<span class="s2">"</span><span class="nv">$RUN_DIR</span><span class="s2">/env/bin/python"</span><span class="w"> </span>-I<span class="w"> </span>-c<span class="w"> </span><span class="s1">'import qulomb; print(qulomb.__file__)'</span>
+<span class="k">for</span><span class="w"> </span>variant<span class="w"> </span><span class="k">in</span><span class="w"> </span>cpu-f64<span class="w"> </span>cpu-f32<span class="w"> </span>metal-f32<span class="p">;</span><span class="w"> </span><span class="k">do</span>
+<span class="w">  </span><span class="s2">"</span><span class="nv">$RUN_DIR</span><span class="s2">/env/bin/python"</span><span class="w"> </span>-I<span class="w"> </span>quri_estimator_helpers.py<span class="w"> </span>--vqe<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--device<span class="w"> </span><span class="s2">"</span><span class="si">${</span><span class="nv">variant</span><span class="p">%-*</span><span class="si">}</span><span class="s2">"</span><span class="w"> </span>--precision<span class="w"> </span><span class="s2">"</span><span class="si">${</span><span class="nv">variant</span><span class="p">#*-</span><span class="si">}</span><span class="s2">"</span><span class="w"> </span>--measured-runs<span class="w"> </span><span class="m">1</span>
+<span class="w">  </span><span class="s2">"</span><span class="nv">$RUN_DIR</span><span class="s2">/env/bin/python"</span><span class="w"> </span>-I<span class="w"> </span>quri_stochastic_sampler.py<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--device<span class="w"> </span><span class="s2">"</span><span class="si">${</span><span class="nv">variant</span><span class="p">%-*</span><span class="si">}</span><span class="s2">"</span><span class="w"> </span>--precision<span class="w"> </span><span class="s2">"</span><span class="si">${</span><span class="nv">variant</span><span class="p">#*-</span><span class="si">}</span><span class="s2">"</span><span class="w"> </span>--shots<span class="w"> </span><span class="m">128</span><span class="w"> </span>--measured-runs<span class="w"> </span><span class="m">1</span>
+<span class="k">done</span>
+</code></pre>
+</div>
+
+<p>Use an absolute candidate path matching the interpreter and the actual prepared
+wheel. Require an installed <code>site-packages</code> import path
+and explicit Metal success. This leaves the environment available for inspection
+and performs no publication. Capture stdout, dependency versions, source SHA and
+wheel checksum alongside the commands; retain temporary outputs for a finite
+period. For the published release, see the <a href="distribution.html#install-from-pypi">distribution guide</a>.</p>
+</main>
+</html>

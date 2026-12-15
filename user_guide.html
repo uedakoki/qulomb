@@ -1,0 +1,372 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Qulomb user guide | Qulomb 0.1.0a2</title>
+<style>
+body{font:1rem/1.65 system-ui,sans-serif;margin:0 auto;padding:1rem;max-width:76ch;
+overflow-wrap:anywhere}
+nav{border-bottom:1px solid #999;padding-bottom:1rem}
+pre{background:#f1f3f5;padding:1rem;overflow:auto;overflow-wrap:normal}
+table{border-collapse:collapse;display:block;overflow:auto}
+td,th{border:1px solid #999;padding:.4rem .7rem;text-align:start}
+</style>
+<nav aria-label="Qulomb">Qulomb 0.1.0a2 · <a href="index.html">Home</a> ·
+<a href="user_guide.ja.html">日本語</a> · <a href="user_guide.html">English</a> ·
+<a href="api/index.html">Python API</a></nav>
+<main><h1 id="qulomb-user-guide">Qulomb user guide</h1>
+
+<p>English | <a href="user_guide.ja.html">日本語</a></p>
+
+<p>This guide shows how to use the public Python and QURI Parts APIs. See the
+<a href="compatibility.html">compatibility matrix</a> for supported backends and gates.</p>
+
+<p>For installation from PyPI and supported targets, see the
+<a href="distribution.html#install-from-pypi">distribution guide</a>.</p>
+
+<h2 id="install-a-checkout">Install a checkout</h2>
+
+<p>Use a repository checkout for development with Python 3.13:</p>
+
+<div class="codehilite">
+<pre><span></span><code>git<span class="w"> </span>clone<span class="w"> </span>https://github.com/uedakoki/qulomb.git
+<span class="nb">cd</span><span class="w"> </span>qulomb
+uv<span class="w"> </span>python<span class="w"> </span>install<span class="w"> </span><span class="m">3</span>.13
+uv<span class="w"> </span>sync<span class="w"> </span>--locked<span class="w"> </span>--extra<span class="w"> </span>quri
+</code></pre>
+</div>
+
+<p>Install the native compiler/linker, Rust/rustup, and uv following the
+<a href="https://github.com/uedakoki/qulomb/blob/22cabb90ba7c93c01d3289a107c54f41f3476047/CONTRIBUTING.md#prerequisites">prerequisites and source setup</a>. The checkout
+selects Python 3.13 and Rust 1.99.1; Nix remains an optional setup path. After
+editing native Rust sources, run <code>just rebuild</code> before testing Python usage.
+The package's base dependency is NumPy. QURI examples additionally need the
+optional <code>quri</code> extra.</p>
+
+<p>The extra requires <code>quri-parts-core</code>, <code>quri-parts-circuit</code>, and
+<code>quri-parts-rust</code> at <code>&gt;=0.28.0</code>; the current <code>uv.lock</code> resolves all three to
+<code>0.28.0</code>. Use <code>--locked</code> to reproduce that resolution. Test and CI results
+identify the versions and backends actually checked; the dependency range is
+not a guarantee for every later version. The generated gate catalog retains
+its frozen 0.25.1 provenance independently of these dependencies.</p>
+
+<div class="codehilite">
+<pre><span></span><code>uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>--extra<span class="w"> </span>quri<span class="w"> </span>python<span class="w"> </span>examples/quri_sampler.py
+uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>--extra<span class="w"> </span>quri<span class="w"> </span>python<span class="w"> </span>examples/quri_estimator.py
+</code></pre>
+</div>
+
+<h2 id="build-a-cpu-circuit">Build a CPU circuit</h2>
+
+<p><code>CircuitBuilder</code> is a mutable fluent builder. <code>build()</code> returns an immutable
+<code>Circuit</code> snapshot, which is then passed to an explicit <code>Simulator</code>:</p>
+
+<div class="codehilite">
+<pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">qulomb</span><span class="w"> </span><span class="kn">import</span> <span class="n">CircuitBuilder</span><span class="p">,</span> <span class="n">Simulator</span>
+
+<span class="n">circuit</span> <span class="o">=</span> <span class="n">CircuitBuilder</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span><span class="o">.</span><span class="n">h</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">cnot</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">build</span><span class="p">()</span>
+<span class="n">state</span> <span class="o">=</span> <span class="n">Simulator</span><span class="p">(</span><span class="n">device</span><span class="o">=</span><span class="s2">"cpu"</span><span class="p">)</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="n">circuit</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">state</span><span class="o">.</span><span class="n">to_numpy</span><span class="p">())</span>  <span class="c1"># independent, writeable NumPy copy</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">state</span><span class="o">.</span><span class="n">to_numpy_view</span><span class="p">())</span>  <span class="c1"># read-only NumPy view</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">state</span><span class="o">.</span><span class="n">probabilities</span><span class="p">())</span>  <span class="c1"># computational-basis probabilities</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">state</span><span class="o">.</span><span class="n">norm</span><span class="p">())</span>
+</code></pre>
+</div>
+
+<p>The Bell-state circuit has support at basis indices <code>0</code> and <code>3</code>. Qulomb uses
+little-endian indexing: qubit <code>0</code> is the least-significant bit. The builder
+supports the current 21-gate vocabulary listed in the
+<a href="api_reference.html">Python API reference</a> and the gate rows of the
+<a href="compatibility.html">compatibility matrix</a>.</p>
+
+<p>Run the checked-in scripts from the repository root when you want a longer
+example:</p>
+
+<div class="codehilite">
+<pre><span></span><code>uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>examples/bell_state.py
+uv<span class="w"> </span>run<span class="w"> </span>python<span class="w"> </span>examples/ghz_state.py
+</code></pre>
+</div>
+
+<h2 id="precision-and-initial-state">Precision and initial state</h2>
+
+<p><code>f32</code> is the default precision. CPU <code>f64</code> is an experimental CPU-only path:</p>
+
+<div class="codehilite">
+<pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">qulomb</span><span class="w"> </span><span class="kn">import</span> <span class="n">Simulator</span>
+
+<span class="n">f32_state</span> <span class="o">=</span> <span class="n">Simulator</span><span class="p">(</span><span class="n">device</span><span class="o">=</span><span class="s2">"cpu"</span><span class="p">,</span> <span class="n">precision</span><span class="o">=</span><span class="s2">"f32"</span><span class="p">)</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="n">circuit</span><span class="p">)</span>
+<span class="n">f64_state</span> <span class="o">=</span> <span class="n">Simulator</span><span class="p">(</span><span class="n">device</span><span class="o">=</span><span class="s2">"cpu"</span><span class="p">,</span> <span class="n">precision</span><span class="o">=</span><span class="s2">"f64"</span><span class="p">)</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="n">circuit</span><span class="p">)</span>
+</code></pre>
+</div>
+
+<p>Initial state is scoped to one <code>run()</code> call. Use a little-endian basis index or
+a normalized NumPy statevector whose dtype matches the selected precision:</p>
+
+<div class="codehilite">
+<pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+
+<span class="n">basis_state</span> <span class="o">=</span> <span class="n">Simulator</span><span class="p">(</span><span class="n">device</span><span class="o">=</span><span class="s2">"cpu"</span><span class="p">)</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="n">circuit</span><span class="p">,</span> <span class="n">initial_state</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span>
+<span class="n">vector</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">],</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">complex64</span><span class="p">)</span>
+<span class="n">zero_state</span> <span class="o">=</span> <span class="n">Simulator</span><span class="p">(</span><span class="n">device</span><span class="o">=</span><span class="s2">"cpu"</span><span class="p">)</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="n">circuit</span><span class="p">,</span> <span class="n">initial_state</span><span class="o">=</span><span class="n">vector</span><span class="p">)</span>
+</code></pre>
+</div>
+
+<p>CPU accepts <code>complex64</code> for <code>f32</code> and <code>complex128</code> for <code>f64</code>. Metal accepts the
+<code>f32</code>/<code>complex64</code> form when its runtime is available. Invalid shape, dtype,
+normalization, finiteness, or basis range is rejected at the public boundary.
+See <a href="user_guide.html#precision-and-initial-state">Python API</a> and
+<a href="user_guide.html#selecting-a-backend">error model</a> for the complete boundary.</p>
+
+<h2 id="sampling-and-measurements">Sampling and measurements</h2>
+
+<p>The native Python API exposes sparse counts for shot execution. Mid-circuit
+measurement is part of this native circuit surface:</p>
+
+<div class="codehilite">
+<pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">qulomb</span><span class="w"> </span><span class="kn">import</span> <span class="n">CircuitBuilder</span><span class="p">,</span> <span class="n">Simulator</span>
+
+<span class="n">circuit</span> <span class="o">=</span> <span class="n">CircuitBuilder</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">n_clbits</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">h</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">measure</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">build</span><span class="p">()</span>
+<span class="n">counts</span> <span class="o">=</span> <span class="n">Simulator</span><span class="p">(</span><span class="n">device</span><span class="o">=</span><span class="s2">"cpu"</span><span class="p">)</span><span class="o">.</span><span class="n">run_shots</span><span class="p">(</span><span class="n">circuit</span><span class="p">,</span> <span class="mi">100</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">7</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">counts</span><span class="p">)</span>
+</code></pre>
+</div>
+
+<p><code>run_shots()</code> returns a <code>dict[int, int]</code> of non-zero classical results. Generic
+QURI <code>convert_circuit()</code> keeps <code>Measurement</code> unsupported, while the adapter's
+dedicated shot runner can send measured QURI circuits to this native route; see
+the <a href="user_guide.html#quri-parts">QURI adapter specification</a>.</p>
+
+<h2 id="quri-parts">QURI Parts</h2>
+
+<p>Install the optional group and use the adapter factories with a concrete QURI
+circuit:</p>
+
+<div class="codehilite">
+<pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">qulomb_quri</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">create_concurrent_vector_sampler</span><span class="p">,</span>
+    <span class="n">create_vector_ideal_sampler</span><span class="p">,</span>
+    <span class="n">create_vector_sampler</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">quri_parts.circuit</span><span class="w"> </span><span class="kn">import</span> <span class="n">QuantumCircuit</span>
+
+<span class="n">circuit</span> <span class="o">=</span> <span class="n">QuantumCircuit</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span>
+<span class="n">circuit</span><span class="o">.</span><span class="n">add_H_gate</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
+<span class="n">circuit</span><span class="o">.</span><span class="n">add_CNOT_gate</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
+
+<span class="n">sample</span> <span class="o">=</span> <span class="n">create_vector_sampler</span><span class="p">(</span><span class="n">device</span><span class="o">=</span><span class="s2">"cpu"</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">7</span><span class="p">)(</span><span class="n">circuit</span><span class="p">,</span> <span class="mi">1000</span><span class="p">)</span>
+<span class="n">ideal</span> <span class="o">=</span> <span class="n">create_vector_ideal_sampler</span><span class="p">(</span><span class="n">device</span><span class="o">=</span><span class="s2">"cpu"</span><span class="p">)(</span><span class="n">circuit</span><span class="p">,</span> <span class="mi">1000</span><span class="p">)</span>
+<span class="n">batch</span> <span class="o">=</span> <span class="n">create_concurrent_vector_sampler</span><span class="p">(</span><span class="n">device</span><span class="o">=</span><span class="s2">"cpu"</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">7</span><span class="p">)([(</span><span class="n">circuit</span><span class="p">,</span> <span class="mi">1000</span><span class="p">),</span> <span class="p">(</span><span class="n">circuit</span><span class="p">,</span> <span class="mi">1000</span><span class="p">)])</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">sample</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">ideal</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">batch</span><span class="p">)</span>
+</code></pre>
+</div>
+
+<p><code>create_concurrent_vector_sampler()</code> returns QURI Parts' <code>ConcurrentSampler</code>.
+It consumes an iterable of <code>(circuit, shots)</code> pairs eagerly, samples each pair
+sequentially through one base sampler, and returns count mappings in input order.
+An empty iterable returns <code>[]</code>. The per-pair validation, <code>shots=0</code> behavior,
+precision support, errors, and native fallback rules are the same as for
+<code>create_vector_sampler()</code>. A seeded factory is reproducible for the same
+sequential call sequence; thread sharing is not guaranteed. The factory does
+not retain native execution resources or expose <code>close()</code>.</p>
+
+<p>The estimator accepts Pauli operators and a
+<code>CircuitQuantumState</code>/<code>GeneralCircuitQuantumState</code> (CQS) or <code>QuantumStateVector</code>
+(QSV) carrying initial amplitudes and an attached concrete circuit. These inputs
+work on CPU <code>f32</code>/<code>f64</code>, Metal <code>f32</code>, and experimental CUDA <code>f32</code>:</p>
+
+<div class="codehilite">
+<pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">qulomb_quri</span><span class="w"> </span><span class="kn">import</span> <span class="n">create_vector_estimator</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">quri_parts.core.operator</span><span class="w"> </span><span class="kn">import</span> <span class="n">pauli_label</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">quri_parts.core.state</span><span class="w"> </span><span class="kn">import</span> <span class="n">GeneralCircuitQuantumState</span><span class="p">,</span> <span class="n">QuantumStateVector</span>
+
+<span class="n">quri_state</span> <span class="o">=</span> <span class="n">GeneralCircuitQuantumState</span><span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="n">circuit</span><span class="p">)</span>
+<span class="n">estimate</span> <span class="o">=</span> <span class="n">create_vector_estimator</span><span class="p">(</span><span class="n">device</span><span class="o">=</span><span class="s2">"cpu"</span><span class="p">)(</span><span class="n">pauli_label</span><span class="p">(</span><span class="s2">"Z0 Z1"</span><span class="p">),</span> <span class="n">quri_state</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">estimate</span><span class="o">.</span><span class="n">value</span><span class="p">)</span>
+
+<span class="n">qsv_state</span> <span class="o">=</span> <span class="n">QuantumStateVector</span><span class="p">(</span>
+    <span class="mi">2</span><span class="p">,</span>
+    <span class="n">vector</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">],</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">complex128</span><span class="p">),</span>
+    <span class="n">circuit</span><span class="o">=</span><span class="n">circuit</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="n">qsv_estimate</span> <span class="o">=</span> <span class="n">create_vector_estimator</span><span class="p">(</span><span class="n">device</span><span class="o">=</span><span class="s2">"cpu"</span><span class="p">,</span> <span class="n">precision</span><span class="o">=</span><span class="s2">"f64"</span><span class="p">)(</span>
+    <span class="n">pauli_label</span><span class="p">(</span><span class="s2">"Z0 Z1"</span><span class="p">),</span> <span class="n">qsv_state</span>
+<span class="p">)</span>
+<span class="k">assert</span> <span class="n">np</span><span class="o">.</span><span class="n">allclose</span><span class="p">(</span><span class="n">qsv_estimate</span><span class="o">.</span><span class="n">value</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">)</span>
+</code></pre>
+</div>
+
+<h3 id="native-quri-shot-runner">Native QURI shot runner</h3>
+
+<p>The <a href="https://github.com/uedakoki/qulomb/blob/22cabb90ba7c93c01d3289a107c54f41f3476047/examples/quri_shot_runner.py">native QURI shot runner example</a> builds a
+deterministic <code>X(0)</code> circuit, measures <code>q0</code> into <code>c0</code>, and prints
+<code>classical_counts</code> with its total. Run it from the repository root:</p>
+
+<div class="codehilite">
+<pre><span></span><code>uv<span class="w"> </span>run<span class="w"> </span>--extra<span class="w"> </span>quri<span class="w"> </span>python<span class="w"> </span>examples/quri_shot_runner.py
+</code></pre>
+</div>
+
+<p>The generic <code>convert_circuit()</code> route still rejects <code>Measurement</code>; the public
+shot runner is the documented route for measured QURI circuits. See the
+<a href="user_guide.html#native-quri-shot-runner">QURI adapter specification</a>
+for result, ordering, validation, and backend boundaries.</p>
+
+<p>The estimator owns a selected-precision copy of QSV amplitudes and applies its
+attached concrete circuit once. It reuses prepared state only for the same
+state object; pass a new object after changing a vector in place. The adapter
+also provides <code>convert_circuit</code>, <code>convert_operator</code>, and the explicit
+<code>convert_parametric_circuit</code> binding helper. Direct parametric execution,
+non-Pauli observables, and arbitrary initial-state input beyond QSV remain
+outside the current public adapter surface. CUDA <code>f32</code> estimator requests are
+supported experimentally for CQS and QSV with
+<code>PauliLabel</code>/<code>Operator</code> <code>X</code>/<code>Y</code>/<code>Z</code> terms through native general-Pauli
+reduction. CUDA <code>f32</code> sampler and ideal-sampler requests use the native
+execution path and materialize only a private probability vector for host-side
+sampling or weighting. CUDA <code>f64</code>, state types beyond CQS/QSV, and
+unsupported/new gate payloads remain unsupported.
+Unsupported requests fail explicitly; they do not fall back to CPU, Metal, or a
+reference simulator.</p>
+
+<p>QURI Parts standard estimator helpers can wrap the base estimator for
+<code>CircuitQuantumState</code> and <code>ParametricCircuitQuantumState</code> on CPU <code>f32</code>/<code>f64</code>,
+Metal <code>f32</code>, and experimental CUDA <code>f32</code>. <code>create_general_estimator_from_estimator</code>
+provides normal, parametric, concurrent, and concurrent-parametric forms with
+QURI broadcast semantics and input order; concurrent calls are evaluated
+sequentially. The standard parameter-shift gradient, numerical gradient, and
+parameter-shift Hessian helpers are supported through that wrapper. On CUDA,
+select the CUDA base estimator explicitly; QURI performs parameter binding and
+derivative arithmetic on the host while circuit simulation stays on CUDA.
+CUDA unavailable, unsupported gate/input, and execution errors propagate through
+the wrapper without CPU, Metal, or reference fallback. CUDA helper composition
+through the general and derivative helpers is limited to CQS and parametric
+CQS. Separately, QURI's <code>create_parametric_estimator(base_estimator)</code> accepts
+<code>ParametricQuantumStateVector</code>: binding produces a QSV evaluated by the same
+base estimator, including experimental CUDA <code>f32</code>. QSV composition through
+the general and derivative helpers and CUDA <code>f64</code> remain outside this
+integration. The base estimator owns <code>close()</code> and its context manager;
+the QURI wrapper has no <code>close()</code> and shared instance thread-safety is not
+guaranteed. Custom binding or differentiation engines and native parallel
+execution remain outside this integration. See the <a href="https://github.com/uedakoki/qulomb/blob/22cabb90ba7c93c01d3289a107c54f41f3476047/examples/quri_estimator_helpers.py">helper example</a>
+and the <a href="user_guide.html#quri-parts">estimator helper contract</a>.</p>
+
+<h3 id="parametric-and-sampling-helpers">Parametric and sampling helpers</h3>
+
+<p>QURI Parts 0.28.0 standard helpers can derive parametric samplers from the
+regular or concurrent sampler, and can build sampling estimators from the
+concurrent sampler. Sampling estimators return an <code>Estimate</code> whose <code>.value</code> is
+the expectation estimated from counts and whose <code>.error</code> is the statistical
+standard error. The standard helper composition covers
+<code>CircuitQuantumState</code> and <code>ParametricCircuitQuantumState</code> on CPU <code>f32</code>/<code>f64</code>,
+Metal <code>f32</code>, and CUDA <code>f32</code> through the standard QURI Parts 0.28.0 parameter,
+concurrent, and sampling-estimator helpers. The existing <code>QuantumStateVector</code> estimator path remains
+available as shown in the estimator example above. CUDA standard/ideal sampler
+execution and helper composition use the explicit f32 probability bridge, with
+sampling and estimator counts processed on the host.</p>
+
+<p>The adapter also provides <code>create_vector_state_sampler</code>,
+<code>create_concurrent_vector_state_sampler</code>, and <code>create_vector_ideal_state_sampler</code>
+for CQS/QSV on CPU <code>f32</code>/<code>f64</code>, Metal <code>f32</code>, and CUDA <code>f32</code>. A QSV's amplitudes
+are copied at the selected precision and its attached circuit is applied once;
+the caller's input is unchanged. QURI's
+<code>create_parametric_state_sampler_from_state_sampler</code> and <code>GeneralSampler</code>
+compose these factories, including parametric QSV. This is a separate
+<a href="user_guide.html#quri-parts">StateSampler contract</a>, with no
+independent native parallel execution or implicit backend fallback.</p>
+
+<p>See the <a href="https://github.com/uedakoki/qulomb/blob/22cabb90ba7c93c01d3289a107c54f41f3476047/examples/quri_sampler_helpers.py">sampler helper example</a> for the
+complete composition with parametric circuits and sampling estimators.
+Run the complete QURI examples with:</p>
+
+<div class="codehilite">
+<pre><span></span><code>uv<span class="w"> </span>run<span class="w"> </span>--extra<span class="w"> </span>quri<span class="w"> </span>python<span class="w"> </span>examples/quri_sampler.py
+uv<span class="w"> </span>run<span class="w"> </span>--extra<span class="w"> </span>quri<span class="w"> </span>python<span class="w"> </span>examples/quri_sampler_helpers.py
+uv<span class="w"> </span>run<span class="w"> </span>--extra<span class="w"> </span>quri<span class="w"> </span>python<span class="w"> </span>examples/quri_estimator.py
+uv<span class="w"> </span>run<span class="w"> </span>--extra<span class="w"> </span>quri<span class="w"> </span>python<span class="w"> </span>examples/quri_estimator_helpers.py
+uv<span class="w"> </span>run<span class="w"> </span>--extra<span class="w"> </span>quri<span class="w"> </span>python<span class="w"> </span>examples/quri_shot_runner.py
+</code></pre>
+</div>
+
+<h3 id="state-evaluation-overlap-and-noise">State evaluation, overlap, and noise</h3>
+
+<p><code>evaluate_state_to_vector(state, device=..., precision=...)</code> evaluates CQS/QSV
+once and returns a QURI QSV with an empty circuit. The exact overlap and
+weighted-sum overlap factories use this route, read both full amplitude vectors
+to the host, and calculate magnitude-squared overlap with NumPy. CPU
+<code>f32</code>/<code>f64</code>, Metal <code>f32</code>, and experimental CUDA <code>f32</code> are accepted; see the
+<a href="https://github.com/uedakoki/qulomb/blob/22cabb90ba7c93c01d3289a107c54f41f3476047/examples/quri_overlap.py">overlap example</a>.</p>
+
+<p>For a QURI <code>NoiseModel</code>, density-matrix factories evaluate the mean channel
+action exactly; stochastic-vector samplers draw an independent noise trajectory
+for each shot. Both cover the 13 channels and three standard placements listed
+in the <a href="user_guide.html#state-evaluation-overlap-and-noise">noise contracts</a>.
+The <a href="https://github.com/uedakoki/qulomb/blob/22cabb90ba7c93c01d3289a107c54f41f3476047/examples/quri_density_matrix.py">density-matrix example</a> demonstrates
+expectations, counts, and ideal weights. The
+<a href="https://github.com/uedakoki/qulomb/blob/22cabb90ba7c93c01d3289a107c54f41f3476047/examples/quri_stochastic_sampler.py">stochastic example</a> composes a noisy
+sampler with QURI's sampling estimator:</p>
+
+<div class="codehilite">
+<pre><span></span><code>uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>--extra<span class="w"> </span>quri<span class="w"> </span>python<span class="w"> </span>examples/quri_overlap.py
+uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>--extra<span class="w"> </span>quri<span class="w"> </span>python<span class="w"> </span>examples/quri_density_matrix.py
+uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>--extra<span class="w"> </span>quri<span class="w"> </span>python<span class="w"> </span>examples/quri_stochastic_sampler.py
+</code></pre>
+</div>
+
+<h3 id="small-research-workflows">Small research workflows</h3>
+
+<p>For repeated parameter updates and a same-condition sampling/density comparison,
+follow the <a href="apple_silicon_workflows.html">Apple Silicon workflows</a>. They include
+CPU <code>f64</code> references, CPU/Metal <code>f32</code> results, wall-time boundaries, statistical
+error, and state-size estimates from a small reproducible run.</p>
+
+<h3 id="known-limitations">Known limitations</h3>
+
+<ul>
+<li>Metal/CUDA <code>f64</code>, direct unbound parametric execution through public adapter
+factories, and general/derivative estimator helpers on QSV remain unsupported.</li>
+<li>Backend availability depends on the build and host. The
+<a href="compatibility.html">compatibility matrix</a> records maturity
+separately from runtime evidence; these examples make no GPU availability claim.</li>
+</ul>
+
+<h2 id="selecting-a-backend">Selecting a backend</h2>
+
+<p>Backend selection is explicit:</p>
+
+<div class="codehilite">
+<pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">qulomb</span><span class="w"> </span><span class="kn">import</span> <span class="n">Simulator</span>
+
+<span class="n">cpu</span> <span class="o">=</span> <span class="n">Simulator</span><span class="p">(</span><span class="n">device</span><span class="o">=</span><span class="s2">"cpu"</span><span class="p">)</span>
+<span class="n">metal</span> <span class="o">=</span> <span class="n">Simulator</span><span class="p">(</span><span class="n">device</span><span class="o">=</span><span class="s2">"metal"</span><span class="p">)</span>
+<span class="n">cuda</span> <span class="o">=</span> <span class="n">Simulator</span><span class="p">(</span><span class="n">device</span><span class="o">=</span><span class="s2">"cuda"</span><span class="p">,</span> <span class="n">precision</span><span class="o">=</span><span class="s2">"f32"</span><span class="p">)</span>
+</code></pre>
+</div>
+
+<p>For an explicit Metal source build and runtime check, follow
+<a href="https://github.com/uedakoki/qulomb/blob/22cabb90ba7c93c01d3289a107c54f41f3476047/CONTRIBUTING.md#optional-metal-checks">the optional Metal setup</a>.</p>
+
+<p>CPU is the portable development path. Metal is a formal Apple Silicon backend,
+but can be unavailable on a particular build or host. CUDA <code>f32</code> statevector
+execution is experimental and is accepted only by a native extension built with
+the CUDA feature. A known-but-unavailable backend raises
+<code>DeviceUnavailableError</code>; an unsupported device or capability raises the
+corresponding structured error. No explicit backend request is silently changed
+to another device.</p>
+
+<p>Use the <a href="compatibility.html">compatibility matrix</a> for the current
+maturity and environment status, and the <a href="user_guide.html#selecting-a-backend">error model</a>
+for error precedence and mappings.</p>
+
+<h2 id="where-to-look-next">Where to look next</h2>
+
+<ul>
+<li><a href="api_reference.html">Python API reference</a></li>
+<li><a href="docs.html">Documentation map</a></li>
+</ul>
+</main>
+</html>

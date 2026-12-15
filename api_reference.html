@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Python API reference | Qulomb 0.1.0a2</title>
+<style>
+body{font:1rem/1.65 system-ui,sans-serif;margin:0 auto;padding:1rem;max-width:76ch;
+overflow-wrap:anywhere}
+nav{border-bottom:1px solid #999;padding-bottom:1rem}
+pre{background:#f1f3f5;padding:1rem;overflow:auto;overflow-wrap:normal}
+table{border-collapse:collapse;display:block;overflow:auto}
+td,th{border:1px solid #999;padding:.4rem .7rem;text-align:start}
+</style>
+<nav aria-label="Qulomb">Qulomb 0.1.0a2 · <a href="index.html">Home</a> ·
+<a href="user_guide.ja.html">日本語</a> · <a href="user_guide.html">English</a> ·
+<a href="api/index.html">Python API</a></nav>
+<main><h1 id="python-api-reference">Python API reference</h1>
+
+<p><a href="api/index.html">Browse the released API reference</a>. The instructions below are for a local build from source.</p>
+
+<p>Generate a local HTML reference from the docstrings and type annotations of
+<code>qulomb</code> and <code>qulomb_quri</code>:</p>
+
+<div class="codehilite">
+<pre><span></span><code>just<span class="w"> </span>build-api-docs
+uv<span class="w"> </span>run<span class="w"> </span>--no-sync<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>http.server<span class="w"> </span><span class="m">8000</span><span class="w"> </span>--directory<span class="w"> </span>build/api
+</code></pre>
+</div>
+
+<p>Open <code>http://localhost:8000</code> to browse both packages. Stop the server with Ctrl-C.
+First complete the <a href="https://github.com/uedakoki/qulomb/blob/22cabb90ba7c93c01d3289a107c54f41f3476047/CONTRIBUTING.md#setup-and-build">source setup</a>, using
+ordinary Rust/uv tools or the optional Nix environment. Run from the repository root.</p>
+
+<p>The recipe selects Python 3.13, uses the tracked <code>uv.lock</code>, installs the <code>docs</code>
+dependency group and QURI extra, and builds/installs the native extension through
+the existing uv/maturin project build. An existing up-to-date environment and
+native build are reused. No GPU execution is required. Python 3.14 QURI dependency
+availability remains a separate <a href="distribution.html">distribution limitation</a>.</p>
+
+<p>The generator is <a href="https://pdoc.dev/docs/pdoc.html">pdoc</a>, locked in <code>uv.lock</code>.
+It documents the objects exported in each root package's <code>__all__</code>, including
+their public methods and attributes. Implementation submodules, private helpers,
+native bridge classes, <code>qulomb_reference</code>, Rust API docs, and developer documents
+are excluded. Source-code panels are disabled to keep internal implementation
+details out of the reference. <code>Circuit</code> and <code>StateVector</code> are obtained from the
+builder and simulator rather than constructed directly.</p>
+
+<p>Generated HTML and its search index live in <code>build/api/</code>, covered by the existing
+<code>/build/</code> Git ignore rule. They are local, disposable output: do not commit or
+publish them. The recipe overwrites the current pages; remove <code>build/api/</code> before
+rebuilding if inspecting output left by a different generator or module selection.</p>
+
+<p><code>just check-python</code> (and therefore <code>just check</code>) includes <code>build-api-docs</code>.
+Dependency, native import, rendering, and pdoc warning failures return a nonzero
+exit status. This command generates local documentation.</p>
+
+<p>For usage examples, see the <a href="user_guide.html">user guide</a> and
+<a href="compatibility.html">compatibility matrix</a>.</p>
+</main>
+</html>
