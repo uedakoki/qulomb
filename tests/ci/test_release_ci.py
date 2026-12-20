@@ -23,7 +23,7 @@ ROOT = Path(__file__).parents[2]
 def identity(monkeypatch):
     env = {
         "SOURCE_SHA": "a" * 40,
-        "EXPECTED_VERSION": "0.1.0a2",
+        "EXPECTED_VERSION": "0.1.0a3",
         "CANDIDATE_ID": "fixture",
         "CANDIDATE_MATRIX": release.MATRIX,
         "GITHUB_REPOSITORY": "example/qulomb",
@@ -38,12 +38,12 @@ def identity(monkeypatch):
 
 
 def make_wheel(
-    root, target, *, version="0.1.0a2", extra=None, native=b"fixture bytes; not executed"
+    root, target, *, version="0.1.0a3", extra=None, native=b"fixture bytes; not executed"
 ):
-    name = release.filename(target, "0.1.0a2")
+    name = release.filename(target, "0.1.0a3")
     wheel = root / name
-    info = "qulomb-0.1.0a2.dist-info"
-    tag = name.removeprefix("qulomb-0.1.0a2-").removesuffix(".whl")
+    info = "qulomb-0.1.0a3.dist-info"
+    tag = name.removeprefix("qulomb-0.1.0a3-").removesuffix(".whl")
     with zipfile.ZipFile(wheel, "w") as archive:
         archive.writestr("qulomb/_native.so", native)
         archive.writestr("qulomb/py.typed", "")
@@ -65,6 +65,7 @@ def make_wheel(
         ("CANDIDATE_ID", "../../x"),
         ("CANDIDATE_ID", "$(echo x)"),
         ("EXPECTED_VERSION", "0.1.0"),
+        ("EXPECTED_VERSION", "0.1.0a2"),
         ("CANDIDATE_MATRIX", "linux-cp313"),
         ("GITHUB_REF", "refs/heads/topic"),
         ("RELEASE_REPOSITORY", ""),
@@ -192,8 +193,8 @@ def candidate(identity, monkeypatch, tmp_path):
         if mac:
             record["metal"] = {
                 "wheel_sha256": record["wheel"]["sha256"],
-                "base": {"device": "metal", "qulomb": "0.1.0a2"},
-                "quri": {"device": "metal", "qulomb": "0.1.0a2"},
+                "base": {"device": "metal", "qulomb": "0.1.0a3"},
+                "quri": {"device": "metal", "qulomb": "0.1.0a3"},
             }
         (validated / f"{target}.json").write_text(json.dumps(record))
     for name in release.LEGAL:
@@ -207,13 +208,13 @@ def test_freeze_exact_bytes_and_matrix(candidate, tmp_path):
     assert set(manifest["wheels"]) == set(release.TARGETS)
     assert len(list((tmp_path / "frozen").iterdir())) == 5
     for target in release.TARGETS:
-        name = release.filename(target, "0.1.0a2")
+        name = release.filename(target, "0.1.0a3")
         assert (candidate / name).read_bytes() == (tmp_path / "frozen" / name).read_bytes()
 
 
 @pytest.mark.parametrize("defect", ["missing", "changed", "extra", "no-metal", "wrong-attempt"])
 def test_freeze_rejects_incomplete_or_mutated_evidence(candidate, tmp_path, defect):
-    wheel = candidate / release.filename("macos-cp312", "0.1.0a2")
+    wheel = candidate / release.filename("macos-cp312", "0.1.0a3")
     evidence = candidate / "macos-cp312.json"
     if defect == "missing":
         wheel.unlink()
@@ -326,7 +327,7 @@ def promotion(candidate, tmp_path, monkeypatch, identity):
         "environments/pypi": {
             "protection_rules": [{"type": "required_reviewers", "reviewers": [{"id": 1}]}]
         },
-        "git/ref/tags/v0.1.0a2": {"object": {"type": "commit", "sha": identity["source"]}},
+        "git/ref/tags/v0.1.0a3": {"object": {"type": "commit", "sha": identity["source"]}},
         "actions/runs/500": run,
         "actions/artifacts/700": artifact,
         f"git/commits/{identity['source']}": {"tree": {"sha": "b" * 40}},
@@ -394,7 +395,7 @@ def test_promotion_rejects_untrusted_metadata(promotion, tmp_path, monkeypatch, 
         monkeypatch.setenv("MANIFEST_SHA256", "0" * 64)
         monkeypatch.setenv("RELEASE_APPROVED_MANIFEST_SHA256", "0" * 64)
     elif defect == "tag":
-        promotion["git/ref/tags/v0.1.0a2"]["object"]["sha"] = "c" * 40
+        promotion["git/ref/tags/v0.1.0a3"]["object"]["sha"] = "c" * 40
     else:
         promotion["git/commits/" + "a" * 40]["tree"]["sha"] = "c" * 40
     with pytest.raises(ValueError):
@@ -465,8 +466,8 @@ def test_candidate_consumer_metal_failure_produces_no_evidence(
     monkeypatch.setenv("TARGET", "macos-cp312")
     built = tmp_path / "built"
     built.mkdir()
-    (built / release.filename("macos-cp312", "0.1.0a2")).write_bytes(
-        (candidate / release.filename("macos-cp312", "0.1.0a2")).read_bytes()
+    (built / release.filename("macos-cp312", "0.1.0a3")).write_bytes(
+        (candidate / release.filename("macos-cp312", "0.1.0a3")).read_bytes()
     )
     toolchain = json.loads((candidate / "macos-cp312.json").read_text())["toolchain"]
     (built / "toolchain.json").write_text(json.dumps(toolchain))
@@ -519,7 +520,7 @@ def test_candidate_hides_consumer_output_when_validation_fails(
     monkeypatch.setattr(release, "qualify_mac", lambda: {})
     smoke = candidate_check.wheel_smoke
     monkeypatch.setattr(smoke.sys, "platform", "darwin")
-    monkeypatch.setattr(smoke, "_assert_wheel_contents", lambda _: "qulomb-0.1.0a2.dist-info")
+    monkeypatch.setattr(smoke, "_assert_wheel_contents", lambda _: "qulomb-0.1.0a3.dist-info")
     private_path = "/Users/fixture/private-build"
     wheel_url = wheel.as_uri()
     steps = {"base": "base", "quri": "QURI", "venv": "example"}
@@ -707,7 +708,7 @@ def test_workflow_security_boundaries():
 def test_promotion_rejects_changed_archive_and_evidence(promotion, tmp_path, monkeypatch, defect):
     with zipfile.ZipFile(io.BytesIO(promotion["_archive"])) as archive:
         members = {name: archive.read(name) for name in archive.namelist()}
-    name = release.filename("macos-cp312", "0.1.0a2")
+    name = release.filename("macos-cp312", "0.1.0a3")
     manifest = json.loads(members["manifest.json"])
     record = manifest["wheels"]["macos-cp312"]
     if defect == "extra-file":
@@ -748,7 +749,7 @@ def test_preflight_requires_exact_source_and_successful_main_quality(
     monkeypatch.delenv("QUALITY_RUN", raising=False)
     for name in (*release.LEGAL, "Cargo.lock", "uv.lock"):
         (tmp_path / name).write_text("fixture")
-    (tmp_path / "Cargo.toml").write_text('[workspace.package]\nversion = "0.1.0-alpha.2"\n')
+    (tmp_path / "Cargo.toml").write_text('[workspace.package]\nversion = "0.1.0-alpha.3"\n')
     (tmp_path / "pyproject.toml").write_text('[project]\nname = "qulomb"\ndynamic = ["version"]\n')
     dirty = False
     monkeypatch.setattr(

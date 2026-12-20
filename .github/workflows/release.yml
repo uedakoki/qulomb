@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       source_sha:
-        description: Reviewed source SHA and immutable v0.1.0a2 tag target
+        description: Reviewed source SHA and immutable v0.1.0a3 tag target
         type: string
         required: true
       candidate_id:
@@ -36,7 +36,7 @@ concurrency:
 
 env:
   SOURCE_SHA: ${{ inputs.source_sha }}
-  EXPECTED_VERSION: 0.1.0a2
+  EXPECTED_VERSION: 0.1.0a3
   CANDIDATE_ID: ${{ inputs.candidate_id }}
   CANDIDATE_MATRIX: macos-arm64-linux-x86_64-cp312-cp313
   CANDIDATE_RUN_ID: ${{ inputs.candidate_run_id }}

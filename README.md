@@ -14,17 +14,17 @@ guaranteed.
 
 ## Install from PyPI
 
-[Qulomb 0.1.0a2](https://pypi.org/project/qulomb/0.1.0a2/) provides wheels for
+[Qulomb](https://pypi.org/project/qulomb/) provides wheels for
 CPython 3.12 and 3.13 on Apple Silicon (macOS 27.0 minimum, CPU and Metal)
-and Linux x86_64 (glibc 2.28 minimum, CPU only). CPU and Metal were tested
-on macOS 27.0.1. Python 3.14 is not part of this release.
+and Linux x86_64 (glibc 2.28 minimum, CPU only).
+Python 3.14 is not part of this release.
 
-In a virtual environment with a supported Python version:
+Once 0.1.0a3 is available on PyPI, run these commands in a virtual environment with a supported Python version:
 
 ```sh
-python -m pip install 'qulomb==0.1.0a2'
+python -m pip install 'qulomb==0.1.0a3'
 # With QURI Parts support:
-python -m pip install 'qulomb[quri]==0.1.0a2'
+python -m pip install 'qulomb[quri]==0.1.0a3'
 ```
 
 See the [distribution guide](https://github.com/uedakoki/qulomb/blob/main/docs/distribution.md) for supported environments and
