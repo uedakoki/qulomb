@@ -126,6 +126,12 @@ uv tool run pre-commit run --all-files
 
 ## 任意の Metal 検証
 
+GitHub Actions の `quality` は CPU テストを実行し、Metal に関係する変更と手動実行では
+macOS の `metal_build` で Metal 対応のテストをコンパイルします。
+ホスト環境では GPU を使用しないため、検証結果の Metal 実行状態は `not-run` です。
+Metal の動作を変更した場合は、同じコミットを実機で検証し、結果を PR に記載してください。
+リリース候補の検証では、実機 Mac で通常の Metal テストと 25 量子ビットのテストの両方を実行します。
+
 Metal には Apple Silicon Mac と MSL 3.2 対応のネイティブ SDK・ランタイムが必要です。
 どちらのセットアップ経路でも、明示的にビルドして検証してください。
 

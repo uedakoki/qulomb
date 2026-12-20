@@ -524,7 +524,7 @@ def test_cli_gate_results_alias_is_rejected(tmp_path: Path) -> None:
 def test_workflows_run_and_upload_attempt_bound_transient_summary_after_gates() -> None:
     quality_workflow = QUALITY_WORKFLOW.read_text()
     quality = quality_workflow.split("\n  quality:\n", maxsplit=1)[1].split(
-        "\n  metal:\n", maxsplit=1
+        "\n  metal_build:\n", maxsplit=1
     )[0]
     expected_name = "qulomb-validation-summary-${{ github.run_id }}-${{ github.run_attempt }}"
     expected_path = (
@@ -537,12 +537,18 @@ def test_workflows_run_and_upload_attempt_bound_transient_summary_after_gates() 
 
     assert (
         "needs: [classify, docs, python, rust, workflow_lint, msrv, "
-        "quri_matrix, ecosystem_audit_rust, ecosystem_audit_python, latest_rust, metal]" in quality
+        "quri_matrix, ecosystem_audit_rust, ecosystem_audit_python, latest_rust, metal_build]"
+        in quality
     )
     assert "produce_validation_summary.py" in quality
     assert "VALIDATION_GATE_RESULTS" in quality
     assert '"docs":{"required":true,"result":"${{ needs.docs.result }}"}' in quality
-    assert "VALIDATION_BACKEND_RECORDS" in quality
+    assert (
+        '"metal_build":{"required":'
+        """${{ needs.classify.outputs.metal_required == 'true' }},"""
+        '"result":"${{ needs.metal_build.result }}"}' in quality
+    )
+    assert '"metal":{"required":false,"status":"not-run"}' in quality
     assert "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9" in quality
     assert "if: always()" in quality
     assert "retention-days: 14" in quality
