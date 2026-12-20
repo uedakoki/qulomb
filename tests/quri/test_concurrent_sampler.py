@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from collections.abc import Iterator
+
 import numpy as np
 import pytest
 import qulomb_quri._sampling_backend as sampling_backend_module
@@ -160,3 +162,82 @@ def test_concurrent_state_sampler_zero_shots_skip_state_conversion(
     concurrent = create_concurrent_vector_state_sampler(device="cpu", seed=123)
 
     assert concurrent([(object(), 0)]) == [{}]  # type: ignore[list-item]
+
+
+@pytest.mark.parametrize("state_entry", [False, True], ids=["circuit", "state"])
+def test_concurrent_sampler_does_not_pull_past_error_or_rewind(
+    monkeypatch: pytest.MonkeyPatch,
+    state_entry: bool,
+) -> None:
+    events: list[tuple[object, ...]] = []
+    original_error = RuntimeError("native callback stopped")
+
+    class RecordingRng:
+        draws = 0
+
+        def integers(self, *args: object, **kwargs: object) -> int:
+            del args, kwargs
+            self.draws += 1
+            events.append(("seed", self.draws))
+            return self.draws
+
+    def make_rng(seed: int) -> RecordingRng:
+        events.append(("factory", seed))
+        return RecordingRng()
+
+    def native_counts(
+        device: str,
+        circuit: object,
+        shots: int,
+        seed: int,
+        *,
+        precision: object,
+        initial_state: np.ndarray | None = None,
+    ) -> tuple[np.ndarray, float, int]:
+        del circuit
+        assert (device, precision) == ("cpu", "f32")
+        events.append(("native", shots, seed, initial_state is not None))
+        if shots == 4:
+            raise original_error
+        values = [0, shots] if seed == 3 else [shots, 0]
+        return np.array(values, dtype=np.uint32), 0.0, 0
+
+    monkeypatch.setattr(sampler_module.np.random, "default_rng", make_rng)
+    monkeypatch.setattr(sampling_backend_module, "native_sample_counts", native_counts)
+    circuit = QuantumCircuit(1)
+    first = GeneralCircuitQuantumState(1, circuit) if state_entry else circuit
+    vector = QuantumStateVector(1, vector=np.array([0.0, 1.0], dtype=np.complex128))
+    later = vector if state_entry else circuit
+    factory = (
+        create_concurrent_vector_state_sampler if state_entry else create_concurrent_vector_sampler
+    )
+    concurrent = factory(device="cpu", seed=19)
+
+    def requests() -> Iterator[tuple[object, int]]:
+        for key, source, shots in (("valid", first, 3), ("zero", object(), 0), ("fail", later, 4)):
+            events.append(("pull", key))
+            yield source, shots
+        pytest.fail(f"the original iterator was pulled past its first failing request: {events!r}")
+
+    class Requests:
+        def __iter__(self) -> Iterator[tuple[object, int]]:
+            events.append(("iter",))
+            return requests()
+
+    with pytest.raises(RuntimeError) as stopped:
+        concurrent(Requests())
+    assert stopped.value is original_error
+    assert concurrent([(later, 5)]) == [{1: 5}]
+    assert events == [
+        ("factory", 19),
+        ("iter",),
+        ("pull", "valid"),
+        ("seed", 1),
+        ("native", 3, 1, False),
+        ("pull", "zero"),
+        ("pull", "fail"),
+        ("seed", 2),
+        ("native", 4, 2, state_entry),
+        ("seed", 3),
+        ("native", 5, 3, state_entry),
+    ]

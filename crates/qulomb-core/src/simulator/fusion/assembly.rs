@@ -4,6 +4,8 @@
 //! that immutable decision into a backend capability's lowered operations; it
 //! never searches the source circuit or reclassifies a gate.
 
+mod order;
+
 use crate::{
     error::CoreError,
     gate::{Gate, SingleQubitMatrix},
@@ -158,20 +160,15 @@ pub(crate) fn assemble_single_qubit_run(
 ) -> Result<AssembledSingleQubitRun, CoreError> {
     let mut target_matrices = try_reserve_vec::<FusedTargetMatrix>(run.target_order().len())?;
     for &target in run.target_order() {
-        let mut composed = None;
-        for gate in run.source_gates() {
-            let Some((gate_target, matrix)) = gate.single_qubit_matrix() else {
-                return Err(CoreError::InvalidInput(
-                    "single-qubit assembly received a non-matrix gate",
-                ));
-            };
-            if gate_target == target {
-                composed = Some(match composed {
-                    Some(previous) => multiply_single_qubit_matrices(matrix, previous),
-                    None => matrix,
-                });
-            }
-        }
+        let composed = order::compose_target(
+            run.source_gates(),
+            target,
+            &Gate::single_qubit_matrix,
+            multiply_single_qubit_matrices,
+        )
+        .map_err(|()| {
+            CoreError::InvalidInput("single-qubit assembly received a non-matrix gate")
+        })?;
         let Some(matrix) = composed else {
             return Err(CoreError::InvalidInput(
                 "single-qubit assembly target has no source gate",
@@ -299,6 +296,38 @@ mod tests {
             assembled.target_matrices()[2].matrix.im,
             [0.0, -1.0, 1.0, 0.0]
         );
+    }
+
+    #[test]
+    fn shared_gpu_lowerer_uses_the_late_rounded_named_matrix_in_source_order() {
+        use crate::{circuit::CircuitBuilder, simulator::fusion::planner};
+
+        let mut builder = CircuitBuilder::new(3).unwrap();
+        builder.rx(2, 1e40).unwrap();
+        builder.ry(0, 2.1).unwrap();
+        builder.u2(2, f64::MAX, f64::MAX).unwrap();
+        let circuit = builder.build().unwrap();
+        let plan = planner::plan_operations(&circuit, &planner::NoDiagonalCapability).unwrap();
+        let lowered = lower_operations(&plan, LoweringCapability::FusedSingleQubitRun).unwrap();
+        let [LoweredOperation::FusedSingleQubitRun(run)] = lowered.as_slice() else {
+            panic!("one fused run")
+        };
+        let [first, second] = run.target_matrices() else {
+            panic!("two target matrices")
+        };
+        assert_eq!((first.target, second.target), (2, 0));
+        // MPFR phases and independent U2 * RX matrix, row-major.
+        let want = [
+            (0x3fcec1bc5ac4eb31, 0xbfe53e03faa9e968),
+            (0x3fcf2d9252fec5e3, 0xbfe547fbd1302b68),
+            (0xbfd002b7f2242e9b, 0xbfe533e9dd83317c),
+            (0x3fcf9935fc628a17, 0x3fe52a36a4536e08),
+        ];
+        for (i, (r, j)) in want.into_iter().enumerate() {
+            assert!((f64::from(first.matrix.re[i]) - f64::from_bits(r)).abs() <= 1e-6);
+            assert!((f64::from(first.matrix.im[i]) - f64::from_bits(j)).abs() <= 1e-6);
+        }
+        assert_eq!(second.matrix.re[0].to_bits(), 0x3efe_c1a2);
     }
 
     #[test]

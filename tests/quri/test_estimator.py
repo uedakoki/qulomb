@@ -696,6 +696,21 @@ def test_cuda_estimator_matches_cpu_for_complex_multi_term_operator() -> None:
     assert abs(estimate.value - cpu.value) <= 3e-5
 
 
+@pytest.mark.parametrize(
+    ("operator", "expected"),
+    [
+        (Operator({PAULI_IDENTITY: 64}), 64 + 2**-12),
+        (Operator({PAULI_IDENTITY: 64, pauli_label("Y0"): 1}), 64 + 2**-8 + 2**-12),
+    ],
+)
+def test_cuda_raw_identity_inside_norm_tolerance(operator, expected) -> None:
+    # Z-only and general Pauli reductions must both preserve the norm defect.
+    _require_cuda_runtime()
+    state = QuantumStateVector(1, vector=np.array([1, 1j * 2**-9], dtype=np.complex64))
+    with create_vector_estimator(device="cuda", precision="f32") as cuda:
+        assert cuda(operator, state).value == pytest.approx(expected, abs=1e-6, rel=0)
+
+
 def test_cuda_qsv_estimator_matches_cpu_for_pauli_reductions_without_mutation() -> None:
     _require_cuda_runtime()
     phase = 0.37
@@ -764,6 +779,54 @@ def test_cuda_estimator_reuses_switches_and_releases_prepared_state() -> None:
     estimator.close()
     with pytest.raises(BackendContractError, match="closed"):
         estimator(pauli_label("Z0"), first)
+
+
+@pytest.mark.parametrize(
+    ("device", "precision", "atol"),
+    [
+        ("cpu", "f32", 3e-6),
+        ("cpu", "f64", 1e-12),
+        pytest.param("metal", "f32", 3e-6, marks=pytest.mark.requires_metal),
+        ("cuda", "f32", 3e-6),
+    ],
+)
+def test_estimator_switches_between_same_distribution_states(device, precision, atol):
+    # Phase alone changes the mixed Pauli result, not either Z result.
+    if device == "cuda":
+        _require_cuda_runtime()
+    circuit = QuantumCircuit(3)
+    circuit.add_CNOT_gate(2, 0)
+    gates = circuit.gates
+    vectors = np.zeros((2, 8), dtype=np.complex128)
+    vectors[:, 1] = 3 / 5
+    vectors[:, 5] = [4j / 5, -4j / 5]
+    first, second = [
+        QuantumStateVector(3, vector=vector.copy(), circuit=circuit) for vector in vectors
+    ]
+    single_z = pauli_label("Z0")
+    multi_z = Operator({single_z: 3, pauli_label("Z0 Z2"): -2})
+    mixed = Operator(
+        {
+            PAULI_IDENTITY: 2,
+            pauli_label("X0 Y2"): 1 + 2j,
+            pauli_label("Y0 X2"): -3 + 1j,
+            single_z: 2 - 1j,
+        }
+    )
+    with create_vector_estimator(device=device, precision=precision) as estimator:
+        for state, mixed_numerator in (
+            (first, 160 + 17j),
+            (second, -32 - 31j),
+            (first, 160 + 17j),
+        ):
+            for operator, numerator in ((single_z, 7), (multi_z, 71), (mixed, mixed_numerator)):
+                result = estimator(operator, state)
+                assert result.value == pytest.approx(numerator / 25, abs=atol, rel=0)
+                assert result.error == 0
+
+    np.testing.assert_array_equal(first.vector, vectors[0])
+    np.testing.assert_array_equal(second.vector, vectors[1])
+    assert first.circuit.gates == second.circuit.gates == circuit.gates == gates
 
 
 @pytest.mark.requires_metal

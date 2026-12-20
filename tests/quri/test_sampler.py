@@ -1,4 +1,5 @@
 import inspect
+import os
 from numbers import Integral
 
 import numpy as np
@@ -117,6 +118,54 @@ def test_vector_ideal_state_sampler_weights_selected_state_after_attached_circui
         vector=np.array([0.0, 0.0, 0.0, 1.0], dtype=np.complex128),
     )
     assert sampler(replacement, shots=32) == {3: 32.0}
+
+
+@pytest.mark.parametrize(
+    ("device", "precision"),
+    [
+        pytest.param("cpu", "f32", id="cpu-f32"),
+        pytest.param("cpu", "f64", id="cpu-f64"),
+        pytest.param("metal", "f32", id="metal-f32", marks=pytest.mark.requires_metal),
+        pytest.param(
+            "cuda",
+            "f32",
+            id="cuda-f32",
+            marks=pytest.mark.skipif(
+                os.environ.get("QULOMB_CUDA_HOST_EVIDENCE") != "1",
+                reason="requires the physical CUDA test gate",
+            ),
+        ),
+    ],
+)
+def test_host_ideal_state_sampler_preserves_complex_basis_weights(
+    device: str, precision: str
+) -> None:
+    # Born masses before X0: [0, 1/2, 1/4, 1/4]. The first
+    # nonzero amplitude has both planes; the second uses only imaginary.
+    vector = np.array([0, 0.5 + 0.5j, 0.5j, 0.5], dtype=np.complex128)
+    circuit = QuantumCircuit(2)
+    circuit.add_X_gate(0)
+    state = QuantumStateVector(2, vector=vector, circuit=circuit)
+    original_vector = state.vector.copy()
+    # Still only four weights. The large request selects the Metal host
+    # weighting path; ideal never loops over shots or draws from an RNG.
+    shots = (1 << 24) + 1 if device == "metal" else 3
+    counts = create_vector_ideal_state_sampler(device=device, precision=precision)(state, shots)
+
+    assert counts == {0: shots / 2, 2: shots / 4, 3: shots / 4}
+    assert all(type(weight) is float for weight in counts.values())
+    np.testing.assert_array_equal(state.vector, original_vector)
+
+
+def test_cpu_host_standard_sampler_observes_imaginary_basis_without_reindexing() -> None:
+    circuit = QuantumCircuit(2)
+    circuit.add_X_gate(0)
+    state = QuantumStateVector(2, vector=np.array([0, 0, 1j, 0]), circuit=circuit)
+
+    counts = create_vector_state_sampler(device="cpu", precision="f64", seed=72)(state, 3)
+
+    assert counts == {3: 3}
+    assert type(counts[3]) is int
 
 
 def test_vector_ideal_state_sampler_accepts_circuit_quantum_state() -> None:
@@ -545,10 +594,9 @@ def test_host_samplers_reject_invalid_probability_backend_payloads(
     monkeypatch: pytest.MonkeyPatch,
     payload: object,
 ) -> None:
-    # The CPU native-counts path is the default for representable shots.  Use
-    # the established counter-width boundary to exercise host payload
-    # validation without manufacturing a retired capability fallback.
-    monkeypatch.setattr(sampler_module, "_MAX_NATIVE_SAMPLE_SHOTS", 0)
+    # CPU f64 uses the real host route; no RNG method may be needed to
+    # reject a malformed backend payload.
+    monkeypatch.setattr(sampler_module.np.random, "default_rng", lambda seed: object())
 
     monkeypatch.setattr(
         sampling_backend_module,
@@ -556,8 +604,8 @@ def test_host_samplers_reject_invalid_probability_backend_payloads(
         lambda device, circuit, **kwargs: (payload, 0.0),
     )
     for sampler in (
-        create_vector_sampler(device="cpu", seed=123),
-        create_vector_ideal_sampler(device="cpu"),
+        create_vector_sampler(device="cpu", precision="f64", seed=123),
+        create_vector_ideal_sampler(device="cpu", precision="f64"),
     ):
         with pytest.raises(BackendContractError, match="probability_vector backend"):
             sampler(QuantumCircuit(1), shots=4)
@@ -714,41 +762,139 @@ def test_host_sampling_uses_one_multinomial_count_vector(
     assert sum(counts.values()) == shots
 
 
-def test_metal_standard_sampler_rejects_shots_above_native_counts_limit(
-    monkeypatch: pytest.MonkeyPatch,
+_U32_SHOTS = (1 << 32) - 1
+_I64_SHOTS = (1 << 63) - 1
+
+
+@pytest.mark.parametrize("device", ["metal", "cuda"])
+@pytest.mark.parametrize("state_input", [False, True])
+@pytest.mark.parametrize(
+    "shots", [_U32_SHOTS - 1, _U32_SHOTS, _U32_SHOTS + 1, _I64_SHOTS - 1, _I64_SHOTS]
+)
+def test_standard_gpu_shot_limits_preserve_device_input_and_counts(
+    monkeypatch: pytest.MonkeyPatch, device: str, state_input: bool, shots: int
 ) -> None:
-    class FailRng:
+    calls: list[str] = []
+
+    class RecordingRng:
         def integers(self, *args: object, **kwargs: object) -> int:
-            raise AssertionError("invalid native counts shots must not consume sampler seed")
+            calls.append("native-seed")
+            return 42
 
-    def fail_native_sample_counts(
-        device: str,
-        circuit: object,
-        shots: int,
-        seed: int,
-        *,
-        precision: object,
-    ) -> tuple[np.ndarray, float, int]:
-        del device, circuit, shots, seed, precision
-        raise AssertionError("invalid native counts shots must not reach the backend")
+        def multinomial(self, n: int, probabilities: np.ndarray) -> np.ndarray:
+            calls.append("host-draw")
+            assert n == shots
+            np.testing.assert_array_equal(probabilities, [0.75, 0.25])
+            return np.array([n - 1, 1], dtype=np.int64)
 
-    shots = sampler_module._MAX_NATIVE_SAMPLE_SHOTS + 1
-    monkeypatch.setattr(sampling_backend_module, "native_sample_counts", fail_native_sample_counts)
-    monkeypatch.setattr(sampler_module.np.random, "default_rng", lambda seed: FailRng())
-    sampler = create_vector_sampler(device="metal", seed=123)
+    def check_request(actual_device, circuit, precision, initial_state):
+        assert actual_device == device
+        assert circuit.n_qubits == 1
+        assert precision == "f32"
+        if state_input:
+            assert initial_state.dtype == np.complex64
+            np.testing.assert_array_equal(initial_state, [0j, 1j])
+        else:
+            assert initial_state is None
 
-    with pytest.raises(
-        SamplerInputError,
-        match=(
-            r"^invalid sampler shots 4294967296: expected "
-            r"non-negative integer up to 4294967295$"
-        ),
-    ) as exc_info:
-        sampler(QuantumCircuit(1), shots=shots)
-    assert (
-        str(exc_info.value)
-        == "invalid sampler shots 4294967296: expected non-negative integer up to 4294967295"
+    def probability_vector(actual_device, circuit, *, precision, initial_state=None):
+        calls.append("probability")
+        check_request(actual_device, circuit, precision, initial_state)
+        return np.array([0.75, 0.25], dtype=np.float32), 0.0
+
+    def native_counts(actual_device, circuit, n, seed, *, precision, initial_state=None):
+        calls.append("native-counts")
+        check_request(actual_device, circuit, precision, initial_state)
+        assert n == shots and seed == 42
+        return np.array([n - 1, 1], dtype=np.uint32), 0.0, 8
+
+    monkeypatch.setattr(sampler_module.np.random, "default_rng", lambda seed: RecordingRng())
+    monkeypatch.setattr(sampling_backend_module, "probability_vector", probability_vector)
+    monkeypatch.setattr(sampling_backend_module, "native_sample_counts", native_counts)
+    if state_input:
+        sampler = create_vector_state_sampler(device=device, seed=123)
+        counts = sampler(QuantumStateVector(1, vector=np.array([0j, 1j])), shots)
+    else:
+        sampler = create_vector_sampler(device=device, seed=123)
+        counts = sampler(QuantumCircuit(1), shots)
+
+    assert counts == {0: shots - 1, 1: 1}
+    assert all(type(key) is int and type(count) is int for key, count in counts.items())
+    assert calls == (
+        ["native-seed", "native-counts"]
+        if device == "metal" and shots <= _U32_SHOTS
+        else ["probability", "host-draw"]
     )
+
+
+@pytest.mark.parametrize("device", ["metal", "cuda"])
+@pytest.mark.parametrize("factory", [create_vector_sampler, create_vector_state_sampler])
+def test_standard_gpu_host_limit_and_zero_precede_conversion_and_draw(
+    monkeypatch: pytest.MonkeyPatch, device: str, factory
+) -> None:
+    def unreachable(*args, **kwargs):
+        pytest.fail("a rejected or zero-shot request must not convert or execute")
+
+    monkeypatch.setattr(sampler_module, "convert_circuit", unreachable)
+    monkeypatch.setattr(sampler_module, "_convert_state", unreachable)
+    monkeypatch.setattr(sampler_module, "_sample_native_circuit", unreachable)
+    sampler = factory(device=device, seed=123)
+    assert sampler(object(), 0) == {}
+    for shots in (-1, True, _I64_SHOTS + 1):
+        with pytest.raises(SamplerInputError) as caught:
+            sampler(object(), shots)
+        assert caught.value.error_code == "invalid_input"
+        if shots == _I64_SHOTS + 1:
+            assert str(_I64_SHOTS) in str(caught.value)
+
+
+@pytest.mark.parametrize("device", ["metal", "cuda"])
+@pytest.mark.parametrize("failure", ["capability", "resource", "readback", "shape"])
+def test_wide_standard_gpu_preserves_first_probability_failure_without_retry(
+    monkeypatch: pytest.MonkeyPatch, device: str, failure: str
+) -> None:
+    first = {
+        "capability": UnsupportedCapabilityError(
+            "capability refused probability",
+            capability_code=sampler_module.NATIVE_SAMPLER_UNAVAILABLE,
+        ),
+        "resource": ExecutionError(
+            "probability allocation refused",
+            error_code="resource_limit_exceeded",
+            requested_bytes=32,
+            limit_bytes=16,
+        ),
+        "readback": ExecutionError("first probability readback failed"),
+    }.get(failure)
+    calls: list[str] = []
+
+    class NoDraw:
+        def integers(self, *args, **kwargs):
+            pytest.fail("direct host path must not consume a native seed")
+
+        def multinomial(self, *args, **kwargs):
+            pytest.fail("a failed probability request must not draw")
+
+    def probabilities(actual_device, circuit, *, precision):
+        calls.append(actual_device)
+        assert actual_device == device and precision == "f32"
+        if first is not None:
+            raise first
+        return np.array([1.0], dtype=np.float32), 0.0
+
+    def no_native(*args, **kwargs):
+        pytest.fail("a failed direct request must not retry the native path")
+
+    monkeypatch.setattr(sampler_module.np.random, "default_rng", lambda seed: NoDraw())
+    monkeypatch.setattr(sampling_backend_module, "probability_vector", probabilities)
+    monkeypatch.setattr(sampling_backend_module, "native_sample_counts", no_native)
+    with pytest.raises(type(first) if first is not None else BackendContractError) as caught:
+        create_vector_sampler(device=device, seed=123)(QuantumCircuit(1), _U32_SHOTS + 1)
+    assert calls == [device]
+    if first is not None:
+        assert caught.value is first
+    else:
+        assert "invalid vector length" in str(caught.value)
 
 
 @pytest.mark.parametrize(

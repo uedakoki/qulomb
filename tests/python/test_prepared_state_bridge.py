@@ -6,6 +6,7 @@ import qulomb._prepared_state as prepared_state_module
 from qulomb import (
     CircuitBuilder,
     DeviceUnavailableError,
+    ExecutionError,
     InvalidCircuitError,
     Simulator,
     UnsupportedCapabilityError,
@@ -32,6 +33,12 @@ class _PreparedNativeDouble:
         if self._error is not None:
             raise self._error
         return [float(len(term)) for term in z_qubit_terms], 0.0, 4 * len(z_qubit_terms), 2, 16
+
+    def marginal_probabilities(self, subset: list[int]) -> tuple[list[float], float, int, int, int]:
+        self.calls += 1
+        if self._error is not None:
+            raise self._error
+        return [1.0], 0.0, 4, 1, 0
 
 
 class _LifecycleNativeDouble:
@@ -97,6 +104,61 @@ def test_private_prepared_state_marginal_probabilities_validate_subset() -> None
         assert prepared._accounting() == before
     finally:
         prepared.close()
+
+
+def test_private_prepared_marginal_keeps_unstructured_index_validation() -> None:
+    class InvalidIndex:
+        def __index__(self) -> int:
+            raise ValueError("cannot normalize this index")
+
+    prepared = Simulator(device="cpu")._prepare_state(CircuitBuilder(2).build())
+    before = prepared._accounting()
+    try:
+        with pytest.raises(InvalidCircuitError, match="must contain integer") as err:
+            prepared._marginal_probabilities((InvalidIndex(),))  # type: ignore[arg-type]
+        assert (err.value.error_code, err.value.category) == ("invalid_input", "invalid")
+        with pytest.raises(TypeError):
+            prepared._marginal_probabilities((0.5,))  # type: ignore[arg-type]
+        with pytest.raises(InvalidCircuitError, match="out of range") as overflow:
+            prepared._marginal_probabilities((1 << 80,))
+        assert isinstance(overflow.value.__cause__, OverflowError)
+        assert prepared._accounting() == before
+    finally:
+        prepared.close()
+
+
+@pytest.mark.parametrize(
+    ("code", "error_type", "expected_code", "category"),
+    [
+        (
+            "unsupported_capability",
+            UnsupportedCapabilityError,
+            "unsupported_capability",
+            "unsupported",
+        ),
+        ("resource_limit_exceeded", ExecutionError, "resource_limit_exceeded", "resource"),
+        ("backend_execution_failed", ExecutionError, "backend_execution_failed", "runtime"),
+        ("new_native_code", ExecutionError, "backend_execution_failed", "runtime"),
+    ],
+)
+def test_private_prepared_marginal_translates_native_discriminators(
+    code, error_type, expected_code, category
+) -> None:
+    error = ValueError("internal detail")
+    error.error_code = code  # type: ignore[attr-defined]
+    if code == "resource_limit_exceeded":
+        error.requested_bytes = 64  # type: ignore[attr-defined]
+        error.limit_bytes = 32  # type: ignore[attr-defined]
+    native = _PreparedNativeDouble(error=error)
+    prepared = prepared_state_module._PreparedState(native)  # type: ignore[arg-type]
+    with pytest.raises(error_type) as err:
+        prepared._marginal_probabilities((0,))
+    assert (err.value.error_code, err.value.category) == (expected_code, category)
+    assert "internal detail" not in str(err.value)
+    assert err.value.__cause__ is error
+    if code == "resource_limit_exceeded":
+        assert (err.value.requested_bytes, err.value.limit_bytes) == (64, 32)
+    assert native.calls == 1
 
 
 def test_private_prepared_state_lifecycle_errors_are_invalid_input() -> None:

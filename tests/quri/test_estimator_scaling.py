@@ -3,7 +3,7 @@ from dataclasses import dataclass
 import numpy as np
 import pytest
 import qulomb_quri.estimator as estimator_module
-from qulomb import Simulator
+from qulomb import Circuit, Simulator
 from qulomb_quri import (
     BackendContractError,
     CircuitConversionError,
@@ -804,6 +804,46 @@ def test_same_state_grouped_readback_reuses_probability_vectors_by_measurement_b
             strict=True,
         )
     )
+
+
+@pytest.mark.parametrize(("precision", "tolerance"), [("f32", 1e-5), ("f64", 1e-12)])
+def test_grouped_pauli_order(
+    precision: str, tolerance: float, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    circuit = QuantumCircuit(3)
+    circuit.add_H_gate(2)
+    circuit.add_S_gate(2)
+    circuit.add_X_gate(1)
+    circuit.add_X_gate(0)
+    circuit.add_H_gate(0)
+    operator = Operator()
+    operator.add_term(pauli_label("Y2 Z1"), -1.0)
+    operator.add_term(pauli_label("Z1 X0"), -2.0)
+    operator.add_term(pauli_label("Y2 X0"), 4.0)
+
+    readbacks: list[np.ndarray] = []
+    probabilities = Simulator._probabilities
+
+    def record(simulator: Simulator, circuit: Circuit) -> tuple[np.ndarray, float]:
+        result = probabilities(simulator, circuit)
+        readbacks.append(result[0])
+        return result
+
+    monkeypatch.setattr(Simulator, "_probabilities", record)
+    estimate = _estimate_with_internal_acceleration(
+        operator,
+        GeneralCircuitQuantumState(3, circuit),
+        device="cpu",
+        precision=precision,
+        capability="same_state_pauli_grouped_readback",
+    )
+
+    # One shared readback of |011⟩; only Y2 X0 keeps its sign on bit reversal.
+    assert estimate.metrics["measurement_group_count"] == 1
+    assert estimate.metrics["probability_readback_count"] == 1
+    np.testing.assert_allclose(readbacks, [[0, 0, 0, 1, 0, 0, 0, 0]], rtol=0, atol=tolerance)
+    assert estimate.term_expectations == pytest.approx((-1, 1, -1), abs=tolerance)
+    assert estimate.value == pytest.approx(-5, abs=tolerance)
 
 
 def test_grouped_readback_splits_terms_that_need_different_measurement_bases() -> None:

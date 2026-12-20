@@ -44,34 +44,12 @@ _MAX_HOST_SAMPLE_SHOTS = int(np.iinfo(np.int64).max)
 NATIVE_SAMPLER_UNAVAILABLE = "native_sampler_unavailable"
 
 
-def _validate_native_sample_shots(shots: int) -> None:
-    if shots > _MAX_NATIVE_SAMPLE_SHOTS:
-        raise _invalid_sampler_shots(
-            shots,
-            reason=f"non-negative integer up to {_MAX_NATIVE_SAMPLE_SHOTS}",
-        )
-
-
 def _validate_host_sample_shots(shots: int) -> None:
     if shots > _MAX_HOST_SAMPLE_SHOTS:
         raise _invalid_sampler_shots(
             shots,
             reason=f"non-negative integer up to {_MAX_HOST_SAMPLE_SHOTS} for host sampling",
         )
-
-
-def _validate_vector_sampler_shots(
-    device: str,
-    precision: Precision | str,
-    shots: int,
-) -> None:
-    cpu_f64 = device == "cpu" and (
-        precision is Precision.F64 or (isinstance(precision, str) and precision == "f64")
-    )
-    if device == "metal":
-        _validate_native_sample_shots(shots)
-    elif device == "cuda" or cpu_f64 or device != "cpu" or shots > _MAX_NATIVE_SAMPLE_SHOTS:
-        _validate_host_sample_shots(shots)
 
 
 def _sample_native_circuit(
@@ -213,7 +191,7 @@ def create_vector_sampler(
         normalized_shots = _validate_sampler_shots(shots)
         if normalized_shots == 0:
             return {}
-        _validate_vector_sampler_shots(device, precision, normalized_shots)
+        _validate_host_sample_shots(normalized_shots)
         native_circuit = convert_circuit(circuit)
         return _sample_native_circuit(
             device,
@@ -245,7 +223,7 @@ def create_vector_state_sampler(
         normalized_shots = _validate_sampler_shots(shots)
         if normalized_shots == 0:
             return {}
-        _validate_vector_sampler_shots(device, precision, normalized_shots)
+        _validate_host_sample_shots(normalized_shots)
         native_circuit, initial_state = _convert_state(state, precision)
         return _sample_native_circuit(
             device,

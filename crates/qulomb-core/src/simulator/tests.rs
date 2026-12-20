@@ -33,6 +33,67 @@ fn metal_shot_layout_checks_dimensions_and_overflow() {
 }
 
 #[test]
+#[cfg(target_pointer_width = "64")]
+fn metal_shot_plan_checks_peak_and_descriptors_before_reserving() {
+    use crate::error::CoreError;
+
+    let huge = circuit!(60);
+    let wide = crate::circuit::CircuitBuilder::new_with_clbits(1, (1usize << 32) + 1);
+    let mut builder = wide.unwrap();
+    builder.measure(vec![0], vec![1usize << 32]).unwrap();
+    let unsupported = builder.build().unwrap();
+    super::plan::inject_host_plan_build_failure();
+    assert!(matches!(
+        ExecutionPlan::new_metal_shots(&huge, 1, Precision::F32),
+        Err(CoreError::ResourceSizeOverflow {
+            operation: "Metal shot minimum execution peak"
+        })
+    ));
+    assert!(matches!(
+        ExecutionPlan::new_metal_shots(&unsupported, 1, Precision::F32),
+        Err(CoreError::UnsupportedCapability(_))
+    ));
+    // Neither rejection consumed the injected allocation failure.
+    assert!(matches!(
+        ExecutionPlan::new_metal_shots(&circuit!(59), 1, Precision::F32),
+        Err(CoreError::ResourceAllocationFailed {
+            requested_bytes: 0,
+            ..
+        })
+    ));
+}
+
+#[test]
+#[cfg(target_pointer_width = "64")]
+fn metal_shot_plan_rejects_only_unrepresentable_destinations_before_device_use() {
+    use crate::{circuit::CircuitBuilder, error::CoreError};
+
+    let boundary = 1usize << 32;
+    let circuit_for = |cbit| {
+        let mut builder = CircuitBuilder::new_with_clbits(1, boundary + 1).unwrap();
+        builder.x(0).unwrap();
+        builder.measure(vec![0], vec![cbit]).unwrap();
+        builder.build().unwrap()
+    };
+    let wide = circuit_for(boundary);
+    assert!(matches!(
+        ExecutionPlan::new_metal_shots(&wide, 1, Precision::F32),
+        Err(CoreError::UnsupportedCapability(
+            "metal measurement classical indices must fit in u32"
+        ))
+    ));
+    assert!(matches!(
+        ExecutionPlan::new_metal_shots(&wide, 1, Precision::F64),
+        Err(CoreError::UnsupportedCapability(
+            "unsupported precision for device: metal does not support f64"
+        ))
+    ));
+    // This checks only descriptors, not the total width, and allocates no device memory.
+    assert!(ExecutionPlan::new_metal_shots(&circuit_for(boundary - 1), 1, Precision::F32).is_ok());
+    assert!(ExecutionPlan::new_metal_shots(&wide, 0, Precision::F32).is_ok());
+}
+
+#[test]
 fn bounded_shot_layout_mutations_fail_without_panicking_or_allocating() {
     for seed in 0..64_usize {
         let (n_qubits, n_clbits, shots, max_measurement_targets) = match seed % 4 {
@@ -101,6 +162,40 @@ fn host_plan_cache_validates_warm_inputs_without_rebuilding() {
 
     ExecutionPlan::new(&circuit, valid, PlanBackendKind::CpuSequential, &[]).unwrap();
     assert_eq!(circuit.host_plan_build_count(), 1);
+}
+
+#[test]
+fn host_plan_cache_accounts_for_this_raw_and_returned_buffer() {
+    let circuit = circuit!(1, h(0));
+    let options = RunOptions {
+        precision: Precision::F32,
+        initial_state: InitialState::Zero,
+    };
+    let plan = |raw_words, returned_bytes| {
+        ExecutionPlan::new_with_readback(
+            &circuit,
+            options,
+            PlanBackendKind::CpuSequential,
+            &[],
+            PlanReadback::buffer(raw_words, 4, returned_bytes, 1).unwrap(),
+        )
+        .unwrap()
+    };
+    // The two layouts intentionally have different element counts as well
+    // as different element widths (the host may return a packed byte Vec).
+    let short = plan(8, 52);
+    // Metadata only: cross the fixed plan peak without allocating either buffer.
+    let long = plan(128, 768);
+    assert!(Arc::ptr_eq(&short.host, &long.host));
+    assert_eq!(circuit.host_plan_build_count(), 1);
+    for (plan, raw, returned) in [(&short, 32, 52), (&long, 512, 768)] {
+        let members = plan.host_allocations();
+        assert!(members.contains(&HostAllocationMember::ReadbackBytes(raw)));
+        assert!(members.contains(&HostAllocationMember::ReturnedVec(returned)));
+    }
+    // Raw readback and the final vector coexist. At the larger size their
+    // sum dominates the fixed plan peak, so either half cannot be dropped.
+    assert_eq!(long.resource_estimate().temporary_bytes(), 512 + 768);
 }
 
 #[test]
@@ -580,6 +675,245 @@ fn execution_plan_accounts_exact_construction_and_execution_peaks() {
 }
 
 #[test]
+fn same_target_fusion_order() {
+    use super::cpu;
+    use crate::statevector::StateVectorParts;
+    use LoweredOperation::{SingleQubitGate, SingleQubitMatrix};
+
+    // X swaps the two equal outputs of H; in reverse, H acts on |1>.
+    let h = std::f64::consts::FRAC_1_SQRT_2;
+    for (circuit, expected) in [
+        (circuit!(1, h(0); x(0)), [h, h, 0.0, 0.0]),
+        (circuit!(1, x(0); h(0)), [h, -h, 0.0, 0.0]),
+    ] {
+        for (precision, backend, tolerance) in [
+            (Precision::F32, PlanBackendKind::CpuSequential, 1e-5),
+            (Precision::F64, PlanBackendKind::CpuSequentialF64, 1e-12),
+        ] {
+            let options = RunOptions {
+                precision,
+                initial_state: InitialState::Zero,
+            };
+            let plan = ExecutionPlan::new(&circuit, options, backend, &[]).unwrap();
+            let PlanBackend::CpuSequential(operations) = plan.backend() else {
+                panic!("expected a planned CPU run");
+            };
+            // Only f32 assembles a matrix. The f64 plan preserves both gates.
+            assert!(matches!(
+                (precision, operations.as_slice()),
+                (Precision::F32, [SingleQubitMatrix(_)])
+                    | (Precision::F64, [SingleQubitGate(_), SingleQubitGate(_)])
+            ));
+            for state in [
+                cpu::execute_plan(&plan).unwrap(),
+                cpu::run_unfused_with_options(&circuit, options).unwrap(),
+            ] {
+                assert_eq!(state.precision(), precision);
+                assert_eq!(state.len(), 2);
+                let actual = match state.parts() {
+                    StateVectorParts::F32 { re, im } => [re[0], re[1], im[0], im[1]].map(f64::from),
+                    StateVectorParts::F64 { re, im } => [re[0], re[1], im[0], im[1]],
+                };
+                for (value, oracle) in actual.into_iter().zip(expected) {
+                    assert!(
+                        (value - oracle).abs() <= tolerance,
+                        "{precision:?}: {actual:?} vs {expected:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn fusion_stops_at_cnot() {
+    use super::cpu;
+    use crate::statevector::StateVectorParts;
+    use LoweredOperation::{GenericBarrier, SingleQubitMatrix};
+
+    // Prepend X² to both X and H so each side actually composes matrices.
+    let circuit = circuit!(2, x(0); x(0); x(0); cnot(0, 1); x(0); x(0); h(0));
+    let options = RunOptions {
+        precision: Precision::F32,
+        initial_state: InitialState::Zero,
+    };
+    let plan = ExecutionPlan::new(&circuit, options, PlanBackendKind::CpuSequential, &[]).unwrap();
+    let PlanBackend::CpuSequential(ops) = plan.backend() else {
+        panic!("expected a planned CPU run");
+    };
+    assert!(matches!(
+        ops.as_slice(),
+        [
+            SingleQubitMatrix(_),
+            GenericBarrier(_),
+            SingleQubitMatrix(_)
+        ]
+    ));
+
+    let h = std::f32::consts::FRAC_1_SQRT_2;
+    for state in [
+        cpu::execute_plan(&plan).unwrap(),
+        cpu::run_unfused_with_options(&circuit, options).unwrap(),
+    ] {
+        let StateVectorParts::F32 { re, im } = state.parts() else {
+            panic!("expected f32 amplitudes");
+        };
+        assert_eq!(state.len(), 4);
+        for (i, expected) in [0.0, 0.0, h, -h].into_iter().enumerate() {
+            assert!(
+                (re[i] - expected).abs() <= 1e-5 && im[i].abs() <= 1e-5,
+                "{re:?} + i{im:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn diagonal_phases_stop_at_cnot() {
+    use super::cpu;
+    use crate::statevector::StateVectorParts;
+    use LoweredOperation::{DiagonalRun, GenericBarrier};
+
+    // Moving either phase across CNOT cancels both without changing Z probabilities.
+    let circuit = circuit!(2, h(0); h(1); s(1); cnot(0, 1); sdag(1));
+    let options = RunOptions {
+        precision: Precision::F32,
+        initial_state: InitialState::Zero,
+    };
+    let plan = ExecutionPlan::new(&circuit, options, PlanBackendKind::CpuSequential, &[]).unwrap();
+    let PlanBackend::CpuSequential(ops) = plan.backend() else {
+        panic!("expected a planned CPU run");
+    };
+    assert!(matches!(
+        ops.as_slice(),
+        [.., DiagonalRun(_), GenericBarrier(_), DiagonalRun(_)]
+    ));
+
+    for state in [
+        cpu::execute_plan(&plan).unwrap(),
+        cpu::run_unfused_with_options(&circuit, options).unwrap(),
+    ] {
+        let StateVectorParts::F32 { re, im } = state.parts() else {
+            panic!("expected f32 amplitudes");
+        };
+        assert_eq!(state.len(), 4);
+        for (i, (r, j)) in [(0.5, 0.0), (0.0, 0.5), (0.5, 0.0), (0.0, -0.5)]
+            .into_iter()
+            .enumerate()
+        {
+            assert!(
+                (re[i] - r).abs() <= 1e-5 && (im[i] - j).abs() <= 1e-5,
+                "{re:?} + i{im:?}"
+            );
+        }
+    }
+}
+
+fn mixed_optimizer_circuit() -> crate::circuit::Circuit {
+    circuit!(2, x(1); h(0); h(1); z(1); cz(0, 1); h(0); x(1); x(0))
+}
+
+fn assert_mixed_optimizer_amplitudes(state: &crate::statevector::StateVector, basis: usize) {
+    use crate::statevector::StateVectorParts;
+
+    // Sequential reference amplitudes in little-endian order.
+    let signs = [
+        [1.0, 0.0, 0.0, 1.0],
+        [0.0, 1.0, 1.0, 0.0],
+        [-1.0, 0.0, 0.0, 1.0],
+        [0.0, -1.0, 1.0, 0.0],
+    ];
+    let check = |i, re: f64, im: f64, sign: f64, tolerance| {
+        let expected = sign * std::f64::consts::FRAC_1_SQRT_2;
+        assert!(
+            (re - expected).abs() <= tolerance && im.abs() <= tolerance,
+            "input {basis}, output {i}: {re}+{im}i, expected {expected}"
+        );
+    };
+    assert_eq!(state.len(), 4);
+    for (i, sign) in signs[basis].into_iter().enumerate() {
+        match state.parts() {
+            StateVectorParts::F32 { re, im } => {
+                check(i, f64::from(re[i]), f64::from(im[i]), sign, 1e-5);
+            }
+            StateVectorParts::F64 { re, im } => check(i, re[i], im[i], sign, 1e-12),
+        }
+    }
+}
+
+#[test]
+fn mixed_optimizer_runs_match_independent_amplitudes() {
+    use super::cpu;
+    use crate::gate::Gate;
+    use LoweredOperation::{DiagonalRun, SingleQubitMatrix};
+
+    let circuit = mixed_optimizer_circuit();
+    for basis in 0..4 {
+        for (precision, backend) in [
+            (Precision::F32, PlanBackendKind::CpuSequential),
+            (Precision::F64, PlanBackendKind::CpuSequentialF64),
+        ] {
+            let options = RunOptions {
+                precision,
+                initial_state: InitialState::Basis(basis),
+            };
+            let plan = ExecutionPlan::new(&circuit, options, backend, &[]).unwrap();
+            for state in [
+                cpu::execute_plan(&plan).unwrap(),
+                cpu::run_unfused_with_options(&circuit, options).unwrap(),
+            ] {
+                assert_eq!(state.precision(), precision);
+                assert_mixed_optimizer_amplitudes(&state, basis);
+            }
+            if precision == Precision::F32 {
+                let PlanBackend::CpuSequential(ops) = plan.backend() else {
+                    panic!("expected a planned CPU run");
+                };
+                let [SingleQubitMatrix(a), SingleQubitMatrix(b), DiagonalRun(diag), SingleQubitMatrix(c), SingleQubitMatrix(d)] =
+                    ops.as_slice()
+                else {
+                    panic!("expected fusion, one diagonal run, then fusion");
+                };
+                assert_eq!([a.target, b.target, c.target, d.target], [1, 0, 0, 1]);
+                assert_eq!(
+                    diag.gates(),
+                    [
+                        Gate::Z { target: 1 },
+                        Gate::Cz {
+                            control: 0,
+                            target: 1
+                        }
+                    ]
+                );
+            }
+        }
+    }
+}
+
+#[cfg(feature = "metal")]
+#[test]
+#[ignore = "requires Apple Silicon Metal runtime"]
+fn metal_mixed_optimizer_runs_match_independent_amplitudes() {
+    use super::metal;
+
+    let circuit = mixed_optimizer_circuit();
+    for basis in 0..4 {
+        let options = RunOptions {
+            precision: Precision::F32,
+            initial_state: InitialState::Basis(basis),
+        };
+        let optimized = metal::run_with_options_and_metrics(&circuit, options).unwrap();
+        let direct = metal::run_unfused_with_options_and_metrics(&circuit, options).unwrap();
+        assert_eq!(optimized.kernel_dispatch_count, 3);
+        assert_eq!(direct.kernel_dispatch_count, 8);
+        for state in [optimized.state, direct.state] {
+            assert_eq!(state.precision(), Precision::F32);
+            assert_mixed_optimizer_amplitudes(&state, basis);
+        }
+    }
+}
+
+#[test]
 fn cpu_plan_empty_and_one_gate_keep_only_host_members() {
     let empty = circuit!(1);
     let one_gate = circuit!(1, h(0));
@@ -683,15 +1017,15 @@ fn metal_empty_one_and_two_target_plans_have_exact_scratch_members() {
 
 #[test]
 fn metal_unitary_resource_members_track_concrete_payloads_and_lifetimes() {
-    let mut re = vec![0.0f32; 64];
-    let im = vec![0.0f32; 64];
+    let mut re = vec![0.0f64; 64];
+    let im = vec![0.0f64; 64];
     for index in 0..8 {
         re[index * 8 + index] = 1.0;
     }
     let circuit = circuit!(
         3,
-        unitary_matrix(&[2, 0, 1], &re, &im);
-        unitary_matrix(&[2, 0, 1], &re, &im)
+        unitary_matrix_f64(&[2, 0, 1], &re, &im);
+        unitary_matrix_f64(&[2, 0, 1], &re, &im)
     );
     let plan = ExecutionPlan::new(
         &circuit,
@@ -755,6 +1089,79 @@ fn metal_unitary_resource_members_track_concrete_payloads_and_lifetimes() {
 }
 
 #[test]
+fn metal_density_unitary_peak_is_independent_of_stored_precision() {
+    for (arity, expected) in [(1, 152), (2, 560), (3, 2120)] {
+        let dim = 1usize << arity;
+        let len = dim * dim;
+        let targets = &[0, 1, 2][..arity];
+        let mut re = vec![0.0f32; len];
+        for row in 0..dim {
+            re[row * dim + row] = 1.0;
+        }
+        let narrow = circuit!(arity, unitary_matrix(targets, &re, &vec![0.0; len]));
+        let wide: Vec<_> = re.into_iter().map(f64::from).collect();
+        let wide = circuit!(arity, unitary_matrix_f64(targets, &wide, &vec![0.0; len]));
+        for circuit in [narrow, wide] {
+            let peak =
+                super::density::estimate_metal_density_peak_bytes(&circuit, &[], false, dim, 0);
+            assert_eq!(peak.unwrap(), expected);
+        }
+    }
+}
+
+#[test]
+fn generic_unitary_peak_charges_conversion_only_during_a_wide_upload() {
+    let re = std::array::from_fn::<_, 16, _>(|i| f64::from(i % 5 == 0));
+    let narrow = circuit!(
+        2,
+        unitary_matrix(&[1, 0], &re.map(|x| x as f32), &[0.0; 16])
+    );
+    let wide = circuit!(2, unitary_matrix_f64(&[1, 0], &re, &[0.0; 16]));
+    let options = RunOptions {
+        precision: Precision::F32,
+        initial_state: InitialState::Zero,
+    };
+    let fast = ExecutionPlan::new(&wide, options, PlanBackendKind::MetalDirect, &[]).unwrap();
+    assert_eq!(fast.device_allocations().len(), 2);
+    for backend in [
+        PlanBackendKind::MetalShots,
+        #[cfg(feature = "cuda")]
+        PlanBackendKind::CudaDirect,
+    ] {
+        let borrowed = ExecutionPlan::new(&narrow, options, backend, &[]).unwrap();
+        let converted = ExecutionPlan::new(&wide, options, backend, &[]).unwrap();
+        assert_eq!(
+            borrowed.device_allocations(),
+            converted.device_allocations()
+        );
+        assert!(converted
+            .device_allocations()
+            .contains(&DeviceAllocationMember::UnitaryMatrixReal(64)));
+        assert!(converted
+            .host_allocations()
+            .contains(&HostAllocationMember::UnitaryHostConversionReal(64)));
+        assert!(converted
+            .host_allocations()
+            .contains(&HostAllocationMember::UnitaryHostConversionImaginary(64)));
+        let descriptors = 2 * size_of::<HostAllocationMember>();
+        assert_eq!(
+            converted.resource_estimate().temporary_bytes(),
+            borrowed.resource_estimate().temporary_bytes() + descriptors + 128
+        );
+    }
+    let cuda = |circuit| {
+        super::density::estimate_cuda_density_peak_bytes(circuit, &[], false, 0, 0).unwrap()
+    };
+    // Four density planes, two device coefficients, one byte staging plane,
+    // two device and two host mask lanes, logical masks and shifted targets.
+    assert_eq!(
+        cuda(&narrow),
+        4 * 64 + 3 * 64 + 4 * 8 + 4 * size_of::<usize>()
+    );
+    assert_eq!(cuda(&wide), cuda(&narrow) + 128);
+}
+
+#[test]
 fn metal_unitary_descriptor_reservation_matches_exact_members() {
     let mut re = vec![0.0f32; 64];
     let im = vec![0.0f32; 64];
@@ -800,6 +1207,13 @@ fn metal_unitary_descriptor_reservation_matches_exact_members() {
                 | HostAllocationMember::ReturnedVec(_) => 0,
             })
             .sum::<usize>();
+        assert!(!plan.host_allocations().iter().any(|member| matches!(
+            member,
+            HostAllocationMember::UnitaryHostConversionReal(_)
+                | HostAllocationMember::UnitaryHostConversionImaginary(_)
+        )));
+        let staging =
+            3 * (2 * size_of::<u32>() + size_of::<crate::statevector::LogicalIndexLanes>());
         let plan_host = host_payload_storage + device_descriptor_storage + host_descriptor_storage;
         let (device_state, scratch, output, reduction_peak) =
             super::device_lifetime_groups(plan.device_allocations()).unwrap();
@@ -807,7 +1221,7 @@ fn metal_unitary_descriptor_reservation_matches_exact_members() {
         assert_eq!(reduction_peak, (0, 0));
         assert_eq!(
             plan.resource_estimate().temporary_bytes(),
-            plan_host + device_state + scratch
+            plan_host + device_state + scratch + staging
         );
         assert!(plan.resource_estimate().required_bytes() >= device_descriptor_storage);
     }

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from ._error_translation import raise_public_native_error
 from ._native import NativeStateVector
 
 
@@ -28,6 +29,13 @@ class StateVector:
         qubit 0. Mutating the array leaves this state and its views unchanged.
         """
         return self._native.to_numpy()
+
+    def _to_reusable_numpy(self, n_qubits: int) -> np.ndarray:
+        """Return an owned copy checked for same-precision QURI re-entry."""
+        try:
+            return self._native.to_reusable_numpy(n_qubits)
+        except (RuntimeError, MemoryError, ValueError) as exc:
+            raise_public_native_error(exc)
 
     def to_numpy_view(self) -> np.ndarray:
         """Return a readonly zero-copy view of host amplitude storage.

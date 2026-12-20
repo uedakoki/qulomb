@@ -130,8 +130,19 @@ def _read_and_validate_targets(
 def _read_and_validate_controls(
     gate: GateLike, *, name: str, spec: QuriGateSpec, circuit_gate_index: int
 ) -> tuple[int, ...]:
+    # Zero-control structural gates may omit the unused attribute. If it is
+    # present, validate it instead of silently dropping the declared controls.
+    if spec.control_arity == 0:
+        try:
+            payload = getattr(gate, "control_indices", ())
+        except Exception as exc:
+            raise CircuitConversionError(
+                f"invalid QURI gate payload for {name}: unable to read control_indices"
+            ) from exc
+    else:
+        payload = _require_attr(gate, "control_indices", gate_name=name)
     controls = _normalize_quri_qubit_indices(
-        _require_attr(gate, "control_indices", gate_name=name),
+        payload,
         gate_name=name,
         circuit_gate_index=circuit_gate_index,
         field="control",
@@ -193,6 +204,11 @@ def _convert_simple_gate(
             gate, name=name, spec=spec, circuit_gate_index=circuit_gate_index
         )
 
+    if not control_minimum:
+        controls = _read_and_validate_controls(
+            gate, name=name, spec=spec, circuit_gate_index=circuit_gate_index
+        )
+
     if spec.builder_method is None:
         raise AssertionError(f"direct gate lacks builder method: {name}")
     method = getattr(builder, spec.builder_method)
@@ -228,6 +244,9 @@ def _convert_direct_gate(
         return builder
     if name in {"Pauli", "PauliRotation"}:
         targets = _read_and_validate_targets(
+            gate, name=name, spec=spec, circuit_gate_index=circuit_gate_index
+        )
+        _read_and_validate_controls(
             gate, name=name, spec=spec, circuit_gate_index=circuit_gate_index
         )
         try:
@@ -266,9 +285,11 @@ def _convert_direct_gate(
             circuit_gate_index=circuit_gate_index,
             field="target",
         )
-        return builder.unitary_matrix(
-            targets, _require_attr(gate, "unitary_matrix", gate_name=name)
+        matrix = _require_attr(gate, "unitary_matrix", gate_name=name)
+        _read_and_validate_controls(
+            gate, name=name, spec=spec, circuit_gate_index=circuit_gate_index
         )
+        return builder.unitary_matrix(targets, matrix)
     control_minimum, control_maximum = _arity_bounds(spec.control_arity)
     if control_minimum == 1 and control_maximum is None:
         controls = _read_and_validate_controls(

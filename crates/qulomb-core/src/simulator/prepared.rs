@@ -168,11 +168,13 @@ impl PreparedState {
     fn commit_reduction_accounting(
         &mut self,
         update: PreparedReductionAccountingUpdate,
-        result: &PreparedReductionResult,
-    ) {
+        result: Result<PreparedReductionResult, CoreError>,
+    ) -> Result<PreparedReductionResult, CoreError> {
+        let result = result?;
         self.accounting.estimated_readback_bytes = update.estimated_readback_bytes;
         self.accounting.actual_readback_bytes = update.actual_readback_bytes;
         self.accounting.host_device_transfer_seconds += result.host_device_transfer_seconds;
+        Ok(result)
     }
 
     /// Evaluate one Z-only term; an empty term returns the retained state norm squared.
@@ -185,20 +187,17 @@ impl PreparedState {
         cpu::validate_z_qubits(circuit.n_qubits(), z_qubits, true)?;
         let accounting = self.preflight_reduction_accounting(1)?;
         let result = match backend {
-            PreparedBackend::Cpu(state) => {
-                cpu::prepared_single_term_z_expectation(state, z_qubits)?
-            }
+            PreparedBackend::Cpu(state) => cpu::prepared_single_term_z_expectation(state, z_qubits),
             #[cfg(feature = "cuda")]
             PreparedBackend::Cuda(state) => {
-                state.single_term_z_expectation(circuit.n_qubits(), z_qubits)?
+                state.single_term_z_expectation(circuit.n_qubits(), z_qubits)
             }
             #[cfg(feature = "metal")]
             PreparedBackend::Metal(state) => {
-                state.single_term_z_expectation(circuit.n_qubits(), z_qubits)?
+                state.single_term_z_expectation(circuit.n_qubits(), z_qubits)
             }
         };
-        self.commit_reduction_accounting(accounting, &result);
-        Ok(result)
+        self.commit_reduction_accounting(accounting, result)
     }
 
     /// Evaluate Z-only terms in input order against the retained backend state.
@@ -212,19 +211,18 @@ impl PreparedState {
         let accounting = self.preflight_reduction_accounting(z_qubit_terms.len())?;
         let result = match backend {
             PreparedBackend::Cpu(state) => {
-                cpu::prepared_multi_term_z_expectations(state, z_qubit_terms)?
+                cpu::prepared_multi_term_z_expectations(state, z_qubit_terms)
             }
             #[cfg(feature = "cuda")]
             PreparedBackend::Cuda(state) => {
-                state.multi_term_z_expectations(circuit.n_qubits(), z_qubit_terms)?
+                state.multi_term_z_expectations(circuit.n_qubits(), z_qubit_terms)
             }
             #[cfg(feature = "metal")]
             PreparedBackend::Metal(state) => {
-                state.multi_term_z_expectations(circuit.n_qubits(), z_qubit_terms)?
+                state.multi_term_z_expectations(circuit.n_qubits(), z_qubit_terms)
             }
         };
-        self.commit_reduction_accounting(accounting, &result);
-        Ok(result)
+        self.commit_reduction_accounting(accounting, result)
     }
 
     /// Evaluate General Pauli terms in input order against the retained backend state.
@@ -238,18 +236,17 @@ impl PreparedState {
         cpu::validate_general_pauli_terms(circuit.n_qubits(), terms, true)?;
         let accounting = self.preflight_reduction_accounting(terms.len())?;
         let result = match backend {
-            PreparedBackend::Cpu(state) => cpu::prepared_general_pauli_expectations(state, terms)?,
+            PreparedBackend::Cpu(state) => cpu::prepared_general_pauli_expectations(state, terms),
             #[cfg(feature = "cuda")]
             PreparedBackend::Cuda(state) => {
-                state.general_pauli_expectations(circuit.n_qubits(), terms)?
+                state.general_pauli_expectations(circuit.n_qubits(), terms)
             }
             #[cfg(feature = "metal")]
             PreparedBackend::Metal(state) => {
-                state.general_pauli_expectations(circuit.n_qubits(), terms)?
+                state.general_pauli_expectations(circuit.n_qubits(), terms)
             }
         };
-        self.commit_reduction_accounting(accounting, &result);
-        Ok(result)
+        self.commit_reduction_accounting(accounting, result)
     }
 
     /// Evaluate the selected-qubit marginal probability vector against the
@@ -269,18 +266,15 @@ impl PreparedState {
         )?;
         let accounting = self.preflight_reduction_accounting(output_count)?;
         let result = match backend {
-            PreparedBackend::Cpu(state) => cpu::prepared_marginal_probabilities(state, &subset)?,
+            PreparedBackend::Cpu(state) => cpu::prepared_marginal_probabilities(state, &subset),
             #[cfg(feature = "cuda")]
-            PreparedBackend::Cuda(_) => {
-                return Err(CoreError::UnsupportedCapability(
-                    "prepared CUDA marginal probabilities are not supported",
-                ));
-            }
+            PreparedBackend::Cuda(_) => Err(CoreError::UnsupportedCapability(
+                "prepared CUDA marginal probabilities are not supported",
+            )),
             #[cfg(feature = "metal")]
-            PreparedBackend::Metal(state) => state.marginal_probabilities(output_count, &subset)?,
+            PreparedBackend::Metal(state) => state.marginal_probabilities(output_count, &subset),
         };
-        self.commit_reduction_accounting(accounting, &result);
-        Ok(result)
+        self.commit_reduction_accounting(accounting, result)
     }
 
     /// Execute a supported operation without materializing a host result.
@@ -401,6 +395,38 @@ mod lifecycle_tests {
     };
 
     #[test]
+    fn readback_overflow_leaves_room_for_one_result() -> Result<(), CoreError> {
+        let circuit = CircuitBuilder::new(1)?.build()?;
+        let mut prepared = cpu::prepare_state(
+            &circuit,
+            super::super::RunOptions {
+                precision: Precision::F32,
+                initial_state: InitialState::Zero,
+            },
+            true,
+        )?;
+        prepared.accounting.actual_readback_bytes = usize::MAX - 4;
+        let before = prepared.accounting()?;
+        assert_eq!(
+            prepared.multi_term_z_expectations(&[vec![0], vec![]]),
+            Err(CoreError::ResourceSizeOverflow {
+                operation: "prepared reduction actual readback bytes",
+            })
+        );
+        assert_eq!(prepared.accounting()?, before);
+        assert_eq!(prepared.single_term_z_expectation(&[0])?.values, [1.0]);
+        assert_eq!(
+            prepared.accounting()?,
+            PreparedStateAccounting {
+                estimated_readback_bytes: 4,
+                actual_readback_bytes: usize::MAX,
+                ..before
+            }
+        );
+        Ok(())
+    }
+
+    #[test]
     fn dispose_releases_snapshot_after_cache_replacement() -> Result<(), CoreError> {
         let circuit = CircuitBuilder::new(1)?.build()?;
         let mut prepared = cpu::prepare_state(
@@ -476,6 +502,7 @@ mod lifecycle_tests {
         drop(circuit);
 
         let error = match prepared.dispose_with(|backend| {
+            assert!(snapshot.upgrade().is_none());
             drop(backend);
             Err(CoreError::BackendExecutionFailed(
                 "injected close synchronization failure".to_owned(),

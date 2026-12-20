@@ -27,6 +27,7 @@ use super::{
         sample_measurement_f32, sample_measurement_f64, select_measurement_outcome,
         write_measurement_outcome,
     },
+    sequence::try_gates,
     RunOptions,
 };
 
@@ -132,6 +133,42 @@ impl ShotResourceEstimate {
     }
 }
 
+fn shot_classical_limb_count(n_clbits: usize) -> Option<usize> {
+    n_clbits
+        .checked_add(u64::BITS as usize - 1)
+        .map(|rounded| rounded / u64::BITS as usize)
+}
+
+// Both precisions use the same execution order. The state operations stay
+// precision-specific and each failed operation aborts before the next one.
+macro_rules! execute_shot_gates {
+    (
+        $gates:expr, $measurement:path, $re:ident, $im:ident, $probabilities:expr, $rng:expr, $classical:expr;
+        $sample:ident, $collapse:ident, $apply:ident
+    ) => {
+        try_gates($gates, &mut |gate| {
+            if let $measurement { targets, cbits } = gate {
+                let outcome = $sample($re, $im, targets, $probabilities, $rng)?;
+                $collapse($re, $im, targets, outcome)?;
+                write_measurement_outcome($classical, cbits, outcome)?;
+            } else {
+                $apply($re, $im, gate)?;
+            }
+            Ok(())
+        })?;
+    };
+}
+
+// A failed shot (including a failed count update) stops the whole call.
+fn try_each_shot<E>(shots: usize, shot: &mut impl FnMut() -> Result<(), E>) -> Result<(), E> {
+    let mut completed = 0;
+    while completed < shots {
+        shot()?;
+        completed += 1;
+    }
+    Ok(())
+}
+
 /// Execute repeated CPU shots with mid-circuit measurement and sparse classical counts.
 ///
 /// # Errors
@@ -149,13 +186,10 @@ pub fn run_shots(
     }
 
     let state_length = state_len(circuit.n_qubits())?;
-    let limb_count = circuit
-        .n_clbits()
-        .checked_add(63)
-        .ok_or(CoreError::ResourceSizeOverflow {
+    let limb_count =
+        shot_classical_limb_count(circuit.n_clbits()).ok_or(CoreError::ResourceSizeOverflow {
             operation: "classical register width",
-        })?
-        / 64;
+        })?;
     let classical_scratch_bytes =
         limb_count
             .checked_mul(size_of::<u64>())
@@ -203,7 +237,7 @@ pub fn run_shots(
     let mut rng = initialize_rng(seed)?;
     let mut counts = ShotCounts::new();
 
-    for _ in 0..shots {
+    try_each_shot(shots, &mut || {
         let mut classical = try_reserve_vec::<u64>(limb_count)?;
         classical.resize(limb_count, 0);
         let mut state = StateVector::try_zero_with_validated_len(state_length, precision)?;
@@ -214,16 +248,10 @@ pub fn run_shots(
                         "f32 shot state materialized with the wrong precision".to_owned(),
                     ));
                 };
-                for gate in circuit.gates() {
-                    if let Gate::Measurement { targets, cbits } = gate {
-                        let outcome =
-                            sample_measurement_f32(re, im, targets, &mut probabilities, &mut rng)?;
-                        collapse_measurement_f32(re, im, targets, outcome)?;
-                        write_measurement_outcome(&mut classical, cbits, outcome)?;
-                    } else {
-                        apply_gate_f32(re, im, gate)?;
-                    }
-                }
+                execute_shot_gates!(
+                    circuit.gates(), Gate::Measurement, re, im, &mut probabilities, &mut rng, &mut classical;
+                    sample_measurement_f32, collapse_measurement_f32, apply_gate_f32
+                );
             }
             Precision::F64 => {
                 let StateVectorPartsMut::F64 { re, im } = state.parts_mut() else {
@@ -231,16 +259,10 @@ pub fn run_shots(
                         "f64 shot state materialized with the wrong precision".to_owned(),
                     ));
                 };
-                for gate in circuit.gates() {
-                    if let Gate::Measurement { targets, cbits } = gate {
-                        let outcome =
-                            sample_measurement_f64(re, im, targets, &mut probabilities, &mut rng)?;
-                        collapse_measurement_f64(re, im, targets, outcome)?;
-                        write_measurement_outcome(&mut classical, cbits, outcome)?;
-                    } else {
-                        apply_gate_f64(re, im, gate)?;
-                    }
-                }
+                execute_shot_gates!(
+                    circuit.gates(), Gate::Measurement, re, im, &mut probabilities, &mut rng, &mut classical;
+                    sample_measurement_f64, collapse_measurement_f64, apply_gate_f64
+                );
             }
         }
         resource_estimate = increment_sparse_count(
@@ -253,7 +275,8 @@ pub fn run_shots(
             classical_scratch_bytes,
             resource_estimate,
         )?;
-    }
+        Ok(())
+    })?;
     resource_estimate.validate()?;
     Ok(counts)
 }
@@ -331,23 +354,31 @@ pub fn sample_counts_with_options_and_metrics(
     }
 
     let mut rng = u64::from(seed);
-    for _ in 0..shots {
+    try_each_shot(shots, &mut || {
         let basis = select_measurement_outcome(&probabilities, &mut rng)?;
-        let count = counts.get_mut(basis).ok_or_else(|| {
-            CoreError::BackendExecutionFailed(
-                "native sampler selected a basis outside the counts payload".to_owned(),
-            )
-        })?;
-        *count = count.checked_add(1).ok_or_else(|| {
-            CoreError::BackendExecutionFailed("native sampler count overflowed u32".to_owned())
-        })?;
-    }
+        increment_terminal_basis_count(&mut counts, basis)
+    })?;
 
     Ok(CpuSampleCountsResult {
         counts,
         host_device_transfer_seconds: 0.0,
         host_device_transfer_bytes: 0,
     })
+}
+
+fn increment_terminal_basis_count(counts: &mut [u32], basis: usize) -> Result<(), CoreError> {
+    let Some(count) = counts.get_mut(basis) else {
+        return Err(CoreError::BackendExecutionFailed(
+            "native sampler selected a basis outside the counts payload".to_owned(),
+        ));
+    };
+    let Some(next) = count.checked_add(1) else {
+        return Err(CoreError::BackendExecutionFailed(
+            "native sampler count overflowed u32".to_owned(),
+        ));
+    };
+    *count = next;
+    Ok(())
 }
 
 /// Execute the CPU terminal sampler and encode its result as compact counts.
@@ -384,7 +415,7 @@ pub fn sample_compact_counts_with_options_and_metrics(
     let payload_entry_count = result.counts.iter().filter(|&&count| count != 0).count();
     let encode_started = Instant::now();
     let payload =
-        encode_dense_sample_counts(circuit.n_qubits(), Precision::F32, shots, &result.counts)?;
+        encode_dense_sample_counts(circuit.n_qubits(), options.precision, shots, &result.counts)?;
     Ok(CpuCompactSampleCountsResult {
         payload,
         payload_entry_count,
@@ -408,11 +439,34 @@ pub(crate) fn initialize_rng(seed: Option<u64>) -> Result<u64, CoreError> {
     Ok(folded_time ^ nonce.rotate_left(17) ^ u64::from(std::process::id()))
 }
 
+fn advance_rng(seed: u64) -> u64 {
+    seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1)
+}
+
 pub(crate) fn next_random(state: &mut u64) -> f64 {
-    *state = state
-        .wrapping_mul(6_364_136_223_846_793_005)
-        .wrapping_add(1);
+    *state = advance_rng(*state);
     ((*state >> 11) as f64) / ((1u64 << 53) as f64)
+}
+
+enum CountUpdate {
+    Missing,
+    Incremented,
+    Overflow,
+}
+
+fn update_existing_count<K: PartialEq>(counts: &mut [(K, usize)], key: &K) -> CountUpdate {
+    let mut row = 0;
+    while row < counts.len() {
+        if counts[row].0 == *key {
+            let Some(next) = counts[row].1.checked_add(1) else {
+                return CountUpdate::Overflow;
+            };
+            counts[row].1 = next;
+            return CountUpdate::Incremented;
+        }
+        row += 1;
+    }
+    CountUpdate::Missing
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -426,11 +480,14 @@ fn increment_sparse_count(
     classical_scratch_bytes: usize,
     current_estimate: ShotResourceEstimate,
 ) -> Result<ShotResourceEstimate, CoreError> {
-    if let Some((_, count)) = counts.iter_mut().find(|(key, _)| *key == classical) {
-        *count = count.checked_add(1).ok_or_else(|| {
-            CoreError::BackendExecutionFailed("shot count overflowed usize".to_owned())
-        })?;
-        return Ok(current_estimate);
+    match update_existing_count(counts, &classical) {
+        CountUpdate::Incremented => return Ok(current_estimate),
+        CountUpdate::Overflow => {
+            return Err(CoreError::BackendExecutionFailed(
+                "shot count overflowed usize".to_owned(),
+            ));
+        }
+        CountUpdate::Missing => {}
     }
 
     let requested_entries = counts
@@ -482,4 +539,11 @@ fn increment_sparse_count(
     )?;
     counts.push((classical, 1));
     Ok(next_estimate)
+}
+
+#[test]
+fn next_random_excludes_one_at_maximum_state() {
+    // The next state is u64::MAX, which rounds to 2^64 if cast before shifting.
+    let mut state = 0x7ed0_20f1_9ac3_aeb6;
+    assert_eq!(next_random(&mut state), 1.0 - f64::EPSILON / 2.0);
 }

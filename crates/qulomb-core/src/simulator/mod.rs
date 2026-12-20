@@ -28,6 +28,8 @@ pub mod trajectory;
 #[cfg(all(feature = "vulkan", target_os = "linux"))]
 #[allow(dead_code)]
 pub(crate) mod vulkan;
+#[cfg(any(feature = "metal", feature = "cuda"))]
+mod wide_measurement;
 
 #[cfg(feature = "cuda")]
 pub use dispatch::run_cuda_shots;
@@ -37,6 +39,9 @@ pub use plan::{
     RunOptions,
 };
 pub use prepared::{PreparedReductionResult, PreparedState, PreparedStateAccounting};
+#[cfg(feature = "cuda")]
+#[doc(hidden)]
+pub use runtime::cuda_f32_norm_accepted;
 
 pub(crate) use dispatch::{PlanBackend, PlanBackendKind};
 pub(crate) use plan::{ExecutionPlan, HostPlan, HostPlanKey};

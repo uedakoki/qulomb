@@ -6,9 +6,17 @@ import numpy as np
 import pytest
 import qulomb_quri
 import qulomb_quri.state as state_module
-from qulomb import DeviceUnavailableError, InvalidCircuitError, UnsupportedCapabilityError
+from qulomb import (
+    CircuitBuilder,
+    DeviceUnavailableError,
+    ExecutionError,
+    InvalidCircuitError,
+    Simulator,
+    UnsupportedCapabilityError,
+)
 from qulomb_quri import CircuitConversionError, UnsupportedStateError, evaluate_state_to_vector
 from quri_parts.circuit import QuantumCircuit
+from quri_parts.core.operator import PAULI_IDENTITY
 from quri_parts.core.state import (
     GeneralCircuitQuantumState,
     QuantumStateVector,
@@ -65,7 +73,8 @@ def test_evaluate_quantum_state_vector_uses_selected_native_dtype(
     initial_states: list[np.ndarray | None] = []
 
     class FakeState:
-        def to_numpy(self) -> np.ndarray:
+        def _to_reusable_numpy(self, n_qubits: int) -> np.ndarray:
+            assert n_qubits == 1
             return np.array([0, 1], dtype=np.complex64)
 
     class FakeSimulator:
@@ -109,7 +118,8 @@ def test_evaluate_converts_and_runs_once(monkeypatch: pytest.MonkeyPatch) -> Non
     run_calls: list[tuple[object, np.ndarray | None]] = []
 
     class FakeState:
-        def to_numpy(self) -> np.ndarray:
+        def _to_reusable_numpy(self, n_qubits: int) -> np.ndarray:
+            assert n_qubits == 1
             return np.array([0, 1], dtype=np.complex64)
 
     class FakeSimulator:
@@ -165,6 +175,66 @@ def test_evaluate_preserves_native_width_validation() -> None:
         evaluate_state_to_vector(state, device="cpu", precision="f64")
 
 
+def test_quri_casts_before_admission_while_python_validates_original_dtype() -> None:
+    circuit = QuantumCircuit(2)
+    circuit.add_X_gate(0)
+    native = CircuitBuilder(2).x(0).build()
+    backing = np.full(8, np.nan + 3j, dtype=np.complex128)
+    vector = backing[6::-2]
+    vector[:] = (1, 1j * 2**-10, 0, 1j * 2.0**-150)
+    vector.flags.writeable = False
+    qsv = QuantumStateVector(2, vector=vector, circuit=circuit)
+
+    # Revised mass is 1+2**-20 in f32, within 1e-5. The original f64 mass
+    # differs from 1 by more than 1e-12. Poison in backing is not logical data.
+    with pytest.raises(InvalidCircuitError, match="normalized") as native_error:
+        Simulator("cpu", "f32").run(native, initial_state=vector)
+    with pytest.raises(InvalidCircuitError, match="normalized") as quri_error:
+        evaluate_state_to_vector(qsv, device="cpu", precision="f64")
+    for error in (native_error.value, quri_error.value):
+        assert (error.error_code, error.category) == ("invalid_input", "invalid")
+
+    actual = evaluate_state_to_vector(qsv, device="cpu", precision="f32")
+    assert actual.vector.dtype == np.complex128
+    assert tuple(actual.circuit.gates) == ()
+    np.testing.assert_array_equal(actual.vector, (1j * 2**-10, 1, 0, 0))
+    np.testing.assert_array_equal(vector, (1, 1j * 2**-10, 0, 1j * 2.0**-150))
+    assert not vector.flags.writeable and backing.flags.writeable
+
+
+@pytest.mark.parametrize(
+    ("precision", "dtype", "tail"),
+    [
+        ("f32", np.complex64, 0.0),
+        ("f64", np.complex128, 2.0**-150),
+    ],
+)
+def test_quri_widening_keeps_selected_precision(precision, dtype, tail) -> None:
+    # 2**-150 is half the smallest positive binary32, ties-to-even gives 0.
+    vector = np.array([0, 1j, 2.0**-150, 0], dtype=np.complex128)
+    circuit = QuantumCircuit(2)
+    circuit.add_X_gate(0)
+    native = CircuitBuilder(2).x(0).build()
+    with pytest.raises(UnsupportedCapabilityError, match="dtype") as rejected:
+        Simulator("cpu", "f32").run(native, initial_state=vector)
+    assert (rejected.value.error_code, rejected.value.category) == (
+        "unsupported_capability",
+        "unsupported",
+    )
+
+    state = QuantumStateVector(2, vector=vector, circuit=circuit)
+    evaluated = evaluate_state_to_vector(state, device="cpu", precision=precision)
+    raw = (
+        Simulator("cpu", precision)
+        .run(native, initial_state=np.array([0, 1j, tail, 0], dtype=dtype))
+        .to_numpy()
+    )
+    assert raw.dtype == dtype
+    assert evaluated.vector.dtype == np.complex128
+    np.testing.assert_array_equal(raw, (1j, 0, 0, tail))
+    np.testing.assert_array_equal(evaluated.vector, (1j, 0, 0, tail))
+
+
 def test_evaluate_rejects_unsupported_state() -> None:
     with pytest.raises(UnsupportedStateError):
         evaluate_state_to_vector(object(), device="cpu")  # type: ignore[arg-type]
@@ -198,7 +268,8 @@ def test_evaluate_circuit_quantum_state_routes_cuda_f32_once(
     run_calls: list[tuple[object, np.ndarray | None]] = []
 
     class FakeState:
-        def to_numpy(self) -> np.ndarray:
+        def _to_reusable_numpy(self, n_qubits: int) -> np.ndarray:
+            assert n_qubits == 1
             return np.array([0, 1], dtype=np.complex64)
 
     class FakeSimulator:
@@ -238,7 +309,8 @@ def test_evaluate_quantum_state_vector_routes_cuda_with_owned_f32_copy(
     run_calls: list[tuple[object, np.ndarray | None]] = []
 
     class FakeState:
-        def to_numpy(self) -> np.ndarray:
+        def _to_reusable_numpy(self, n_qubits: int) -> np.ndarray:
+            assert n_qubits == 1
             return np.array([0, 1], dtype=np.complex64)
 
     class FakeSimulator:
@@ -424,3 +496,143 @@ def test_evaluate_quantum_state_vector_supports_metal_f32() -> None:
         atol=1e-5,
         rtol=1e-5,
     )
+
+
+@pytest.mark.parametrize(("precision", "k"), [("f32", 9), ("f64", 21)])
+def test_accepted_state_is_not_normalized(precision: str, k: int) -> None:
+    # Two qubits distinguish a falsely inserted identity-phase command on the
+    # empty builder: it leaves the probabilities unchanged but can erase -0.0.
+    values = np.array([complex(1.0, -0.0), complex(-0.0, 2.0**-k), 0, 0])
+    result = evaluate_state_to_vector(
+        QuantumStateVector(2, vector=values), device="cpu", precision=precision
+    )
+    np.testing.assert_array_equal(result.vector.view(np.uint64), values.view(np.uint64))
+    assert not np.shares_memory(result.vector, values)
+    repeated = evaluate_state_to_vector(result, device="cpu", precision=precision)
+    assert not result.circuit.gates and not repeated.circuit.gates
+    assert not repeated.vector.flags.writeable
+    np.testing.assert_array_equal(repeated.vector.view(np.uint64), result.vector.view(np.uint64))
+    assert not np.shares_memory(repeated.vector, result.vector)
+
+
+@pytest.mark.parametrize(
+    ("device", "precision", "k"),
+    [
+        ("cpu", "f32", 17),
+        ("cpu", "f64", 40),
+        pytest.param("metal", "f32", 17, marks=pytest.mark.requires_metal),
+    ],
+)
+def test_reuse_budget_applies_only_to_returned_state(device: str, precision: str, k: int) -> None:
+    # This near-unitary is admitted in both precisions. One application to |0>
+    # has radial excess 2^-k, below the change budget but over the mass tolerance.
+    scale = 1 + 2.0**-k
+    gate = [[1j * scale, 0], [0, 1]]
+    circuit = QuantumCircuit(1)
+    circuit.add_UnitaryMatrix_gate([0], gate)
+    source = GeneralCircuitQuantumState(1, circuit)
+    basis = QuantumStateVector(1, vector=[1, 0])
+    options = {"device": device, "precision": precision}
+    output = evaluate_state_to_vector(source, **options)
+    np.testing.assert_array_equal(output.vector, [1j, 0])
+    repeated = evaluate_state_to_vector(output, **options)
+    assert not output.circuit.gates and not repeated.circuit.gates
+    np.testing.assert_array_equal(repeated.vector.view(np.uint64), output.vector.view(np.uint64))
+    single = qulomb_quri.create_vector_overlap_estimator(**options)
+    weighted = qulomb_quri.create_vector_overlap_weighted_sum_estimator(**options)
+    assert single(source, basis).value == scale**2
+    assert weighted([source], [basis], [1j]).value == 1j * scale**2
+    if device == "cpu":
+        with qulomb_quri.create_vector_estimator(**options) as estimate:
+            assert estimate(PAULI_IDENTITY, source).value == scale**2
+    with pytest.raises(InvalidCircuitError, match="normalized"):
+        evaluate_state_to_vector(QuantumStateVector(1, vector=[1j * scale, 0]), **options)
+    # Twice is too far: preserving the phase is no excuse to hide this change.
+    circuit.add_UnitaryMatrix_gate([0], gate)
+    with pytest.raises(ExecutionError) as error:
+        evaluate_state_to_vector(GeneralCircuitQuantumState(1, circuit), **options)
+    assert (error.value.error_code, error.value.category) == ("backend_execution_failed", "runtime")
+
+
+@pytest.mark.parametrize(
+    ("precision", "imag", "angle"),
+    [("f32", 0.0031622, 0.03), ("f64", 0.99993e-6, 1.28)],
+)
+def test_near_boundary_rotation_allows_same_precision_reuse(precision, imag, angle):
+    circuit = QuantumCircuit(1)
+    circuit.add_RY_gate(0, angle)
+    state = QuantumStateVector(1, vector=[1, 1j * imag], circuit=circuit)
+    result = evaluate_state_to_vector(state, device="cpu", precision=precision)
+    repeated = evaluate_state_to_vector(result, device="cpu", precision=precision)
+    np.testing.assert_array_equal(repeated.vector, result.vector)
+    c, s = np.cos(angle / 2), np.sin(angle / 2)
+    expected = np.array([c - 1j * imag * s, s + 1j * imag * c]) / np.sqrt(1 + imag**2)
+    np.testing.assert_allclose(
+        result.vector, expected, atol=1e-5 if precision == "f32" else 1e-12, rtol=0
+    )
+
+
+@pytest.mark.skipif(
+    os.environ.get("QULOMB_CUDA_HOST_EVIDENCE") != "1",
+    reason="requires the CUDA host-evidence gate",
+)
+def test_cuda_named_rotation_repairs_only_the_returned_state() -> None:
+    # QURI's generic unitary matrix is an f64 payload. Exercise a named gate
+    # supported by CUDA f32 instead, with an accepted input near the norm limit.
+    angle, imag = 0.03, 0.0031622
+    initial = np.array([1, 1j * imag], dtype=np.complex64)
+    circuit = QuantumCircuit(1)
+    circuit.add_RY_gate(0, angle)
+    source = QuantumStateVector(1, vector=initial, circuit=circuit)
+    options = {"device": "cuda", "precision": "f32"}
+    accepted = evaluate_state_to_vector(QuantumStateVector(1, vector=initial), **options)
+    np.testing.assert_array_equal(accepted.vector, initial)
+
+    native = Simulator(**options).run(qulomb_quri.convert_circuit(circuit), initial_state=initial)
+    raw = native.to_numpy().astype(np.complex128)
+    with pytest.raises(InvalidCircuitError, match="normalized"):
+        evaluate_state_to_vector(QuantumStateVector(1, vector=raw), **options)
+    reusable = evaluate_state_to_vector(source, **options)
+    assert 0 < np.linalg.norm(reusable.vector - raw) <= 1e-5
+    c, s = np.cos(angle / 2), np.sin(angle / 2)
+    expected = np.array([c - 1j * imag * s, s + 1j * imag * c]) / np.sqrt(1 + imag**2)
+    np.testing.assert_allclose(reusable.vector, expected, atol=1e-7, rtol=0)
+    np.testing.assert_array_equal(
+        evaluate_state_to_vector(reusable, **options).vector, reusable.vector
+    )
+
+    basis = QuantumStateVector(1, vector=[1, 0])
+    raw_overlap = abs(complex(raw[0])) ** 2
+    single = qulomb_quri.create_vector_overlap_estimator(**options)
+    weighted = qulomb_quri.create_vector_overlap_weighted_sum_estimator(**options)
+    assert single(source, basis).value == pytest.approx(raw_overlap, abs=1e-14, rel=0)
+    assert weighted([source], [basis], [1 + 2j]).value == pytest.approx(
+        (1 + 2j) * raw_overlap, abs=1e-14, rel=0
+    )
+    native_copy = native._to_reusable_numpy(1)
+    np.testing.assert_array_equal(native_copy, reusable.vector)
+    np.testing.assert_array_equal(native.to_numpy_view(), raw)
+    assert not np.shares_memory(native_copy, native.to_numpy_view())
+
+
+@pytest.mark.skipif(
+    os.environ.get("QULOMB_CUDA_HOST_EVIDENCE") != "1",
+    reason="requires the CUDA host-evidence gate",
+)
+def test_cuda_repair_must_also_pass_its_f32_mass_check() -> None:
+    # Moving the peak to the first basis index changes what the CUDA f32
+    # sequential sum can resolve. Normalizing in f64 alone is insufficient.
+    n_qubits = 12
+    initial = np.full(1 << n_qubits, 8e-5, dtype=np.complex64)
+    initial[-1] = np.float32(0.9999918937683105)
+    circuit = QuantumCircuit(n_qubits)
+    for target in range(n_qubits):
+        circuit.add_X_gate(target)
+    circuit.add_RY_gate(0, 0.002)
+    options = {"device": "cuda", "precision": "f32"}
+    native = Simulator(**options).run(qulomb_quri.convert_circuit(circuit), initial_state=initial)
+    assert 1e-5 < native.norm() - 1 < 2e-5
+    source = QuantumStateVector(n_qubits, vector=initial, circuit=circuit)
+    with pytest.raises(ExecutionError) as error:
+        evaluate_state_to_vector(source, **options)
+    assert (error.value.error_code, error.value.category) == ("backend_execution_failed", "runtime")

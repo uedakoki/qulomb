@@ -3,10 +3,17 @@
 from __future__ import annotations
 
 import gc
+import weakref
 
 import numpy as np
 import pytest
-from qulomb import CircuitBuilder, Precision, StateVector
+from qulomb import CircuitBuilder, InvalidCircuitError, Precision, Simulator, StateVector
+from qulomb_quri import BackendContractError, create_vector_estimator
+from quri_parts.circuit import QuantumCircuit
+from quri_parts.core.operator import Operator, pauli_label
+from quri_parts.core.state import QuantumStateVector
+
+from tests.support.state_ownership import assert_retained_state_view
 
 
 def _tolerance(precision: Precision) -> float:
@@ -66,20 +73,98 @@ def test_supported_backend_view_is_readonly_and_copy_is_independent(
         view[0] = 0
 
 
-def test_supported_backend_view_keeps_host_owner_alive(backend_simulator) -> None:
-    state = backend_simulator.run(CircuitBuilder(2).x(0).build())
+def test_supported_backend_view_keeps_host_owner_alive(supported_backend, backend_simulator):
+    dtype = np.complex128 if supported_backend.precision is Precision.F64 else np.complex64
+    initial = np.array([0.5 + 0.5j, 0.5 - 0.5j], dtype=dtype)
+    state = backend_simulator.run(CircuitBuilder(1).z(0).build(), initial)
     view = state.to_numpy_view()
-
-    assert view.base is not None
-    del state
+    assert view.base is state._native
+    assert view.dtype == dtype and memoryview(view).readonly
+    with pytest.raises(ValueError):
+        view.setflags(write=True)
+    reverse = view[::-1]
+    copied = state.to_numpy()
+    assert not np.shares_memory(view, copied)
+    copied[:] = 0
+    initial[:] = 0
+    assert state.norm() == 1
+    np.testing.assert_array_equal(state.probabilities(), [0.5, 0.5])
+    wrapper = weakref.ref(state)
+    del view, state, backend_simulator
     gc.collect()
 
-    np.testing.assert_allclose(
-        view,
-        np.array([0, 1, 0, 0], dtype=np.complex64),
-        atol=1e-5,
-        rtol=1e-5,
+    assert wrapper() is None
+    # Z0 changes the sign of amplitude 1 only; the extra slice reverses that order.
+    np.testing.assert_array_equal(reverse, [-0.5 + 0.5j, 0.5 + 0.5j])
+
+
+@pytest.mark.parametrize("precision", ["f32", "f64"])
+def test_cpu_borrowed_buffer_survives_new_publication_and_quri_reentry(precision):
+    assert_retained_state_view(precision)
+
+
+def test_supported_backend_prepared_state_reuse_never_requests_full_readback(
+    supported_backend, backend_simulator, monkeypatch
+):
+    def forbid_full_readback(*args, **kwargs):
+        raise AssertionError("prepared-state operations must not use public host results")
+
+    monkeypatch.setattr(Simulator, "run", forbid_full_readback)
+    monkeypatch.setattr(Simulator, "_probabilities", forbid_full_readback)
+
+    prepared = backend_simulator._prepare_state(CircuitBuilder(1).x(0).build())
+    try:
+        initial_accounting = prepared._accounting()
+        assert initial_accounting["actual_readback_bytes"] == 0
+        assert initial_accounting["estimated_readback_bytes"] == 0
+        prepared._run_no_readback()
+        assert prepared._accounting() == initial_accounting
+        value, _, transfer_bytes, _, _ = prepared._single_term_z_expectation((0,))
+        assert value == -1
+        assert transfer_bytes == (0 if supported_backend.name.startswith("cpu") else 4)
+        after = prepared._accounting()
+        prepared._run_no_readback()
+        assert prepared._accounting() == after
+    finally:
+        prepared.close()
+    prepared.dispose()
+    for operation in (
+        prepared._run_no_readback,
+        prepared._accounting,
+        lambda: prepared._single_term_z_expectation((0,)),
+    ):
+        with pytest.raises(InvalidCircuitError) as error:
+            operation()
+        assert (error.value.error_code, error.value.category) == ("invalid_input", "invalid")
+
+    gates = QuantumCircuit(1)
+    gates.add_Z_gate(0)
+    vector = np.array([0.5 + 0.5j, 0.5 - 0.5j])
+    first = QuantumStateVector(1, vector=vector, circuit=gates)
+    different = QuantumStateVector(1, vector=vector.conj(), circuit=gates)
+    invalid = QuantumStateVector(1, vector=[0, 0], circuit=gates)
+    term = pauli_label("Y0")
+    owner = create_vector_estimator(
+        device=supported_backend.device.value, precision=supported_backend.precision
     )
+    with owner:
+        assert owner(term, first).value == 1
+        retained = owner._cached_prepared
+        assert owner(term, first).value == 1
+        assert owner._cached_prepared is retained
+        with pytest.raises(InvalidCircuitError):
+            owner(term, invalid)
+        assert owner._cached_prepared is None
+        with pytest.raises(InvalidCircuitError):
+            retained._accounting()
+        assert owner(term, different).value == -1
+        assert owner(term, first).value == 1
+        assert owner(Operator(), first).value == 0
+        assert owner._cached_prepared is None
+    with pytest.raises(BackendContractError) as error:
+        owner(term, first)
+    assert (error.value.error_code, error.value.category) == ("invalid_input", "invalid")
+    np.testing.assert_array_equal(first.vector, [0.5 + 0.5j, 0.5 - 0.5j])
 
 
 def test_supported_backend_statevector_has_no_public_resource_lifecycle_surface(

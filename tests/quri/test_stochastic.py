@@ -215,6 +215,24 @@ def test_stochastic_sampler_matches_independent_channel_distribution(
         )
 
 
+@pytest.mark.parametrize("precision", ["f32", "f64"])
+def test_stochastic_bell_reset(precision: str) -> None:
+    circuit = QuantumCircuit(2)
+    circuit.add_H_gate(0)
+    circuit.add_CNOT_gate(0, 1)
+    circuit.add_H_gate(1)
+    noise = ResetNoise(1.0, 0.0, qubit_indices=[0], target_gates=["CNOT"])
+    sampler = create_stochastic_vector_sampler(
+        NoiseModel([noise]), device="cpu", seed=812, precision=precision
+    )
+
+    # Coherently adding reset branches would erase key 2 after H1.
+    counts = sampler(circuit, 64)
+    assert sum(counts.values()) == 64
+    assert set(counts) == {0, 2}
+    assert counts[0] > 0 and counts[2] > 0
+
+
 def test_stochastic_sampler_accepts_quri_thermal_relaxation_helper() -> None:
     circuit = QuantumCircuit(1)
     circuit.add_RY_gate(0, math.acos(0.6))
@@ -289,6 +307,18 @@ def test_stochastic_sampler_preserves_direct_then_interval_noise_order() -> None
     assert counts.get(1, 0) / shots == pytest.approx(0.5, abs=0.03)
 
 
+def test_quri_measurement_noise_resolves_only_at_readout(measurement_noise_case) -> None:
+    circuit, model, expected_targets, _ = measurement_noise_case
+    resolver = model.noises_for_circuit()
+    for gate in circuit.gates:
+        qubits = tuple(gate.control_indices) + tuple(gate.target_indices)
+        assert not resolver.noises_for_depth(qubits, circuit)
+        assert not resolver.noises_for_gate(gate, circuit)
+
+    pairs = resolver.noises_for_depth((0, 1), circuit)
+    assert sorted(tuple(targets) for targets, _ in pairs) == [(q,) for q in expected_targets]
+
+
 @pytest.mark.parametrize(
     ("device", "precision"),
     [
@@ -299,29 +329,15 @@ def test_stochastic_sampler_preserves_direct_then_interval_noise_order() -> None
     ],
     ids=["cpu_f32", "cpu_f64", "cuda_f32", "metal_f32"],
 )
-@pytest.mark.parametrize(
-    ("qubit_indices", "expected_counts"),
-    [
-        pytest.param((0,), {1: 8}, id="qubit-0"),
-        pytest.param((1,), {2: 8}, id="qubit-1"),
-        pytest.param((), {3: 8}, id="all-qubits"),
-    ],
-)
 def test_stochastic_measurement_noise_honors_qubit_indices(
-    device: str,
-    precision: str,
-    qubit_indices: tuple[int, ...],
-    expected_counts: dict[int, int],
+    device: str, precision: str, measurement_noise_case
 ) -> None:
     if device == "cuda":
         _require_cuda_stochastic_runtime()
-    circuit = QuantumCircuit(2)
-    noise = MeasurementNoise([BitFlipNoise(1.0)], qubit_indices=qubit_indices)
-    sampler = create_stochastic_vector_sampler(
-        NoiseModel([noise]), device=device, precision=precision, seed=16
-    )
+    circuit, model, _, expected_basis = measurement_noise_case
+    sampler = create_stochastic_vector_sampler(model, device=device, precision=precision, seed=16)
 
-    assert sampler(circuit, 8) == expected_counts
+    assert sampler(circuit, 8) == {expected_basis: 8}
 
 
 @pytest.mark.parametrize("shots", [True, -1])
@@ -421,6 +437,47 @@ def test_stochastic_state_sampler_copies_vector_and_applies_circuit_once(
     assert converted == [circuit]
     np.testing.assert_array_equal(state.vector, original_vector)
     assert tuple(state.circuit.gates) == original_gates
+
+
+@pytest.mark.parametrize(
+    "device",
+    ["cpu", "cuda", pytest.param("metal", marks=pytest.mark.requires_metal)],
+    ids=["cpu_f32", "cuda_f32", "metal_f32"],
+)
+def test_stochastic_trajectory_keeps_coherence_through_placed_channels_and_terminal_counts(
+    device: str,
+) -> None:
+    if device == "cuda":
+        _require_cuda_stochastic_runtime()
+
+    circuit = QuantumCircuit(3)
+    circuit.add_Identity_gate(1)
+    circuit.add_CNOT_gate(1, 2)
+    circuit.add_Identity_gate(0)
+    circuit.add_S_gate(0)
+    circuit.add_H_gate(0)
+    model = NoiseModel(
+        [
+            BitFlipNoise(0.5, qubit_indices=[1], target_gates=["Identity"]),
+            PhaseFlipNoise(1.0, qubit_indices=[0], target_gates=["Identity"]),
+            MeasurementNoise([BitFlipNoise(1.0)], qubit_indices=[2]),
+        ]
+    )
+    vector = np.array([(1 + 1j) / 2, (-1 + 1j) / 2, 0, 0, 0, 0, 0, 0])
+    original = vector.copy()
+    state = QuantumStateVector(3, vector=vector, circuit=circuit)
+    sample = create_stochastic_vector_state_sampler(model, device=device, seed=17)
+
+    # The first branch chooses q1, and CNOT copies it to q2. On either
+    # branch, Z noise followed by S rotates |+Y> to |+>, so H makes q0 zero.
+    # Terminal X2 leaves only |010> and |100>. No frequency or cross-device
+    # same-seed equality is required: a finite run can return either subset.
+    counts = sample(state, 16)
+    assert sum(counts.values()) == 16
+    assert counts.keys() <= {2, 4}
+    assert all(count > 0 for count in counts.values())
+    np.testing.assert_array_equal(state.vector, original)
+    np.testing.assert_array_equal(vector, original)
 
 
 @pytest.mark.parametrize("device", ["cpu", "cuda"], ids=["cpu", "cuda_f32"])

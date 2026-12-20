@@ -19,6 +19,7 @@ mod resource;
 mod trajectory;
 
 pub(super) use device::{cuda_target_os_supported, CudaContext};
+pub use execution::cuda_f32_norm_accepted;
 pub(crate) use execution::{validate_f32_gates, PreparedCudaState};
 
 const H_AMPLITUDE: f32 = core::f32::consts::FRAC_1_SQRT_2;
@@ -386,20 +387,40 @@ mod tests {
     }
 
     #[test]
-    fn cuda_request_preflight_rejects_f64_unitary_before_allocation() {
-        let one_qubit =
-            Gate::unitary_matrix_f64(vec![0], vec![1.0, 0.0, 0.0, 1.0], vec![0.0; 4]).unwrap();
-        let two_qubit = Gate::unitary_matrix_f64(
-            vec![0, 1],
-            (0..16).map(|index| f64::from((index % 5) == 0)).collect(),
-            vec![0.0; 16],
-        )
-        .unwrap();
-        for gates in [&[one_qubit][..], &[two_qubit][..]] {
+    fn cuda_request_preflight_accepts_wide_storage_without_readmitting_rounded_planes() {
+        // The original Gram residual is below 2e-5, the f32 square is above it.
+        let scale = (1.0_f64 + 1.999e-5).sqrt();
+        let real = [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0];
+        for targets in [vec![2], vec![2, 0], vec![2, 0, 1]] {
+            let dim = 1 << targets.len();
+            let mut im = vec![0.0; dim * dim];
+            for index in 0..dim {
+                im[index * dim + index] = scale;
+            }
             assert!(matches!(
-                preflight_f32_request(&request(2, &[1.0, 0.0, 0.0, 0.0], &[0.0; 4], gates)),
-                Err(CoreError::UnsupportedPrecision(_))
+                Gate::unitary_matrix(
+                    targets.clone(),
+                    vec![0.0; im.len()],
+                    im.iter().map(|&v| v as f32).collect()
+                ),
+                Err(CoreError::InvalidUnitaryMatrix(_))
             ));
+            let gate = Gate::unitary_matrix_f64(targets, vec![0.0; im.len()], im).unwrap();
+            let gates = std::slice::from_ref(&gate);
+            assert_eq!(
+                preflight_f32_request(&request(3, &real, &[0.0; 8], gates)),
+                Ok(8)
+            );
+            assert_eq!(
+                preflight_f32_request(&request(2, &real[..4], &[0.0; 4], gates)),
+                Err(CoreError::QubitOutOfRange(2))
+            );
+            assert_eq!(
+                preflight_f32_request(&request(2, &real, &[0.0; 4], gates)),
+                Err(CoreError::InvalidInput(
+                    "cuda f32 statevector components must each have length 2**n_qubits"
+                ))
+            );
         }
     }
 

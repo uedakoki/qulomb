@@ -20,6 +20,10 @@ from qulomb_quri._generated_gate_compatibility import (
 from quri_parts.circuit import QuantumCircuit, QuantumGate
 
 _INVALID_QURI_PARAM_OBJECT = object()
+_CUDA_HOST = pytest.mark.skipif(
+    os.environ.get("QULOMB_CUDA_HOST_EVIDENCE") != "1",
+    reason="requires the actual CUDA host-evidence gate",
+)
 
 
 class _ExplodingReprValue:
@@ -273,6 +277,83 @@ def test_convert_minimal_duck_typed_gate_without_unused_payload_fields() -> None
     state = Simulator(device="cpu").run(convert_circuit(source)).to_numpy()
 
     np.testing.assert_allclose(state, np.array([0, 1], dtype=np.complex64))
+
+
+@pytest.mark.parametrize(
+    ("precision", "dtype", "atol"),
+    [
+        ("f32", np.complex64, 1e-5),
+        ("f64", np.complex128, 1e-12),
+    ],
+)
+def test_scalar_angle_pipeline_preserves_snapshot_and_complex_amplitudes(
+    precision: str, dtype: type, atol: float
+) -> None:
+    from quri_parts.circuit import gates
+
+    builder = CircuitBuilder(2)
+    source = QuantumCircuit(2)
+    for name, target, angles in [
+        ("RX", 1, (np.pi / 2,)),
+        ("RY", 0, (np.pi / 2,)),
+        ("RX", 1, (np.pi / 2,)),
+        ("U1", 0, (np.pi / 2,)),
+        ("U2", 1, (0.0, 0.0)),
+        ("RZ", 0, (np.pi,)),
+        ("U3", 1, (np.pi, 0.0, np.pi)),
+    ]:
+        getattr(builder, name.lower())(target, *angles)
+        source.add_gate(getattr(gates, name)(target, *angles))
+
+    base = builder.build()
+    from_quri = convert_circuit(source)
+    source.add_gate(gates.X(0))
+    phased = builder.global_phase(np.pi / 2).build()
+    # The repeated RX on q1 gives -i X and commutes with RY on q0.
+    # The q1 result is -i[1,-1]/sqrt(2), and q0 gives [i,-1]/sqrt(2).
+    expected = np.array([1, 1j, -1, -1j], dtype=dtype) / 2
+    backing = np.zeros(8, dtype=dtype)
+    backing[2] = 1
+    initial = backing[::2]
+    initial.flags.writeable = False
+    simulator = Simulator("cpu", precision)
+    for run in (simulator.run, simulator._run_unfused):
+        for circuit, amplitude in [
+            (base, expected),
+            (from_quri, expected),
+            (phased, 1j * expected),
+        ]:
+            state = run(circuit, initial)
+            own, view = state.to_numpy(), state.to_numpy_view()
+            np.testing.assert_allclose(own, amplitude, atol=atol, rtol=0)
+            own.fill(0)
+            del state
+            assert view.dtype == dtype and not view.flags.writeable
+            np.testing.assert_allclose(view, amplitude, atol=atol, rtol=0)
+    np.testing.assert_array_equal(initial, [0, 1, 0, 0])
+
+
+@pytest.mark.parametrize(
+    ("name", "params"),
+    [
+        ("RX", (0.1,)),
+        ("RY", (0.1,)),
+        ("RZ", (0.1,)),
+        ("U1", (0.1,)),
+        ("U2", (0.1, 0.2)),
+        ("U3", (0.1, 0.2, 0.3)),
+    ],
+)
+def test_convert_angle_gate_rejects_unexpected_controls(
+    name: str, params: tuple[float, ...]
+) -> None:
+    source = QuantumCircuit(2)
+    source.add_gate(QuantumGate(name, (1,), (0,), params=params))
+
+    with pytest.raises(CircuitConversionError, match="expected 0 controls") as raised:
+        convert_circuit(source)
+    assert raised.value.error_code == "invalid_input"
+    assert raised.value.category == "invalid"
 
 
 @pytest.mark.parametrize(
@@ -815,6 +896,127 @@ def test_convert_direct_parametric_rotation_matches_bound_and_quri_reference(
     np.testing.assert_allclose(actual, expected_quri, atol=1e-5, rtol=1e-5)
 
 
+@pytest.mark.parametrize(("precision", "atol"), [("f32", 1e-6), ("f64", 1e-12)])
+def test_convert_shared_ry_parameters(precision: str, atol: float) -> None:
+    from quri_parts.circuit import LinearMappedParametricQuantumCircuit
+
+    source = LinearMappedParametricQuantumCircuit(2)
+    theta = source.add_parameter("theta")
+    phi = source.add_parameter("phi")
+    source.add_ParametricRY_gate(0, {theta: 1.0, phi: -2.0})
+    source.add_ParametricRY_gate(1, {theta: 1.0, phi: 2.0})
+
+    circuit = convert_parametric_circuit(source, (np.pi / 2, np.pi / 4))
+    state = Simulator(device="cpu", precision=precision).run(circuit).to_numpy()
+    # Angles (0, π) give |10⟩ with positive amplitude.
+    np.testing.assert_allclose(state, [0, 0, 1, 0], atol=atol, rtol=0)
+
+
+@pytest.mark.parametrize(
+    ("device", "precision", "atol"),
+    [
+        pytest.param("cpu", "f32", 1e-6, id="cpu-f32"),
+        pytest.param("cpu", "f64", 1e-12, id="cpu-f64"),
+        pytest.param("metal", "f32", 1e-6, id="metal-f32", marks=pytest.mark.requires_metal),
+        pytest.param(
+            "cuda",
+            "f32",
+            1e-6,
+            id="cuda-f32",
+            marks=_CUDA_HOST,
+        ),
+    ],
+)
+def test_affine_parametric_rebinding_preserves_amplitudes(
+    device: str, precision: str, atol: float
+) -> None:
+    from quri_parts.circuit import CONST, LinearMappedParametricQuantumCircuit
+
+    source = LinearMappedParametricQuantumCircuit(3)
+    # Equal display names must not collapse these distinct parameter identities.
+    theta, phi, chi = source.add_parameters("angle", "angle", "chi")
+    source.add_ParametricRY_gate(0, {theta: 1.0, phi: 1.0, CONST: np.pi / 2})
+    source.add_ParametricPauliRotation_gate((2, 0), (1, 3), {theta: 1.0, phi: -1.0})
+    source.add_ParametricRX_gate(1, chi)
+    source.add_ParametricRZ_gate(0, phi)
+
+    a = (np.pi / 4, -np.pi / 4, np.pi)
+    b = (np.pi / 4, 3 * np.pi / 4, 0.0)
+
+    def expected(values: tuple[float, float, float]) -> np.ndarray:
+        theta, phi, chi = values
+        u, v, w = (theta + phi + np.pi / 2) / 2, (theta - phi) / 2, chi / 2
+        result = []
+        # Independent ordered Pauli action for q2/q0, then RZ on q0.
+        for z in (0, 1):
+            for y in (0, 1):
+                for x in (0, 1):
+                    pauli = [np.cos(v), -1j * (-1) ** x * np.sin(v)][z]
+                    result.append(
+                        [np.cos(u), np.sin(u)][x]
+                        * [np.cos(w), -1j * np.sin(w)][y]
+                        * pauli
+                        * np.exp(-0.5j * (-1) ** x * phi)
+                    )
+        return np.asarray(result)
+
+    sim = Simulator(device=device, precision=precision)
+    first = convert_parametric_circuit(source, a)
+    second = convert_parametric_circuit(source, b)
+    np.testing.assert_allclose(sim.run(first).to_numpy(), expected(a), atol=atol, rtol=0)
+    third = convert_parametric_circuit(source, a)
+    source.add_X_gate(2)  # Retained snapshots must not read the mutable source.
+    for circuit, values in ((first, a), (second, b), (third, a)):
+        for run in (sim.run, sim._run_unfused):
+            np.testing.assert_allclose(run(circuit).to_numpy(), expected(values), atol=atol, rtol=0)
+
+
+def test_plain_parametric_circuit_uses_native_gate_order() -> None:
+    from quri_parts.circuit import ParametricQuantumCircuit
+
+    source = ParametricQuantumCircuit(1)
+    source.add_ParametricRX_gate(0)
+    source.add_ParametricRZ_gate(0)
+    converted = convert_parametric_circuit(source, (np.pi, np.pi / 2))
+    state = Simulator(device="cpu", precision="f64").run(converted).to_numpy()
+    np.testing.assert_allclose(state, [0, -1j * np.exp(1j * np.pi / 4)], atol=1e-12, rtol=0)
+
+
+def test_affine_finite_binding_values_can_produce_nonfinite_gate_angle() -> None:
+    from quri_parts.circuit import LinearMappedParametricQuantumCircuit
+
+    source = LinearMappedParametricQuantumCircuit(1)
+    parameter = source.add_parameter("p")
+    source.add_ParametricRX_gate(0, {parameter: 2.0})
+    # The positional float is finite; rejection comes from its concrete RX.
+    with pytest.raises(
+        CircuitConversionError, match="RX at circuit gate index 0: parameter index 0"
+    ):
+        convert_parametric_circuit(source, (np.finfo(np.float64).max,))
+
+
+@pytest.mark.parametrize(("precision", "atol"), [("f32", 1e-6), ("f64", 1e-12)])
+@pytest.mark.parametrize(
+    ("angles", "index", "amplitude"), [((np.pi, 0), 5, 1), ((0, np.pi), 2, -1j)]
+)
+def test_convert_independent_pauli_parameters(
+    precision: str, atol: float, angles: tuple[float, float], index: int, amplitude: complex
+) -> None:
+    from quri_parts.circuit import LinearMappedParametricQuantumCircuit
+
+    source = LinearMappedParametricQuantumCircuit(3)
+    first = source.add_parameter("first")
+    second = source.add_parameter("second")
+    source.add_ParametricPauliRotation_gate((2, 0), (1, 2), first)
+    source.add_ParametricPauliRotation_gate((1,), (1,), second)
+
+    circuit = convert_parametric_circuit(source, angles)
+    state = Simulator(device="cpu", precision=precision).run(circuit).to_numpy()
+    expected = np.zeros(8, dtype=complex)
+    expected[index] = amplitude
+    np.testing.assert_allclose(state, expected, atol=atol, rtol=0)
+
+
 @pytest.mark.parametrize(
     "family",
     ["RX", "RY", "RZ", "PauliRotation"],
@@ -1045,8 +1247,11 @@ def test_reject_invalid_direct_parametric_binding_when_float_conversion_raises()
         convert_parametric_circuit(source, [HostileVirtualReal()])
 
 
+@pytest.mark.parametrize(
+    "values", [{"theta": 0.2}, (float("nan"),), (float("inf"),), (float("-inf"),)]
+)
 def test_rejected_parametric_values_do_not_invoke_binding(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, values: object
 ) -> None:
     calls: list[tuple[float, ...]] = []
     gate = type("ParametricRXGate", (), {"name": "ParametricRX"})()
@@ -1065,7 +1270,7 @@ def test_rejected_parametric_values_do_not_invoke_binding(
     conversion_calls: list[object] = []
     monkeypatch.setattr(quri_convert, "convert_circuit", conversion_calls.append)
     with pytest.raises(CircuitConversionError):
-        convert_parametric_circuit(source, {"theta": 0.2})
+        convert_parametric_circuit(source, values)
     assert calls == []
     assert conversion_calls == []
 
@@ -1154,6 +1359,31 @@ def test_convert_quri_unitary_matrix_preserves_target_order() -> None:
     np.testing.assert_allclose(state, np.array([0, 0, 0, 1], dtype=np.complex64))
 
 
+def test_quri_unitary_does_not_drop_declared_controls() -> None:
+    source = QuantumCircuit(5)
+    source.add_UnitaryMatrix_gate((4, 1, 3, 0), _complex_rotation_unitary(4))
+    valid = source.gates[0]
+    state = Simulator(device="cpu").run(convert_circuit(source)).to_numpy()
+    expected = np.zeros(32, dtype=np.complex64)
+    expected[[0, 16]] = np.float32(1 / np.sqrt(2)) * np.array([1, 1j], dtype=np.complex64)
+    np.testing.assert_array_equal(state, expected)
+
+    # QURI's factory does not accept a control for UnitaryMatrix, but the
+    # public structural conversion must not silently discard one either.
+    gate = type(
+        "DeclaredControlUnitary",
+        (),
+        {
+            "name": valid.name,
+            "target_indices": valid.target_indices,
+            "control_indices": (2,),
+            "unitary_matrix": valid.unitary_matrix,
+        },
+    )()
+    with pytest.raises(CircuitConversionError, match="UnitaryMatrix: expected 0 controls"):
+        convert_circuit(_duck_quri_circuit(gate, qubit_count=5))
+
+
 def test_convert_quri_arbitrary_arity_unitary_matrix() -> None:
     # A non-trivial 3-target matrix exercises the arbitrary-arity route and
     # deliberately uses a non-canonical target ordering.
@@ -1231,31 +1461,7 @@ def test_convert_quri_arbitrary_arity_unitary_cuda_parity() -> None:
         source.add_CNOT_gate(targets[0], 0)
         initial_state = _nonzero_initial_state(qubit_count)
 
-        # QURI Parts' public UnitaryMatrix constructor materializes matrix
-        # rows as complex128, which the CUDA f32 contract intentionally
-        # rejects. Keep the public QuantumCircuit gates for the surrounding
-        # circuit and QURI reference, while supplying the adapter's
-        # documented GateLike payload with the explicit complex64 matrix that
-        # the CUDA f32 bridge accepts.
-        f32_unitary = type(
-            "F32UnitaryMatrixGate",
-            (),
-            {
-                "name": "UnitaryMatrix",
-                "target_indices": targets,
-                "control_indices": (),
-                "params": (),
-                "unitary_matrix": matrix,
-            },
-        )()
-        conversion_source = _duck_quri_circuit(
-            source.gates[0],
-            source.gates[1],
-            f32_unitary,
-            source.gates[3],
-            qubit_count=qubit_count,
-        )
-        converted = convert_circuit(conversion_source)
+        converted = convert_circuit(source)
         expected_cpu = (
             Simulator(device="cpu", precision="f32")
             .run(converted, initial_state=initial_state)
@@ -1682,13 +1888,16 @@ def test_convert_identity_rejects_malformed_catalog_payload(attributes: dict[str
         convert_circuit(_duck_quri_circuit(gate))
 
 
-def test_convert_pauli_and_rotation_use_quri_ids_order_and_sign() -> None:
+@pytest.mark.parametrize("device", ["cpu", pytest.param("cuda", marks=_CUDA_HOST)])
+def test_convert_pauli_and_rotation_use_quri_ids_order_and_sign(device: str) -> None:
     pauli = QuantumCircuit(3)
-    pauli.add_gate(QuantumGate(name="Pauli", target_indices=(2, 0), pauli_ids=(1, 2)))
-    pauli_state = Simulator(device="cpu").run(convert_circuit(pauli)).to_numpy()
+    pauli.add_X_gate(1)
+    pauli.add_gate(QuantumGate(name="Pauli", target_indices=(2, 0, 1), pauli_ids=(2, 1, 3)))
+    simulator = Simulator(device=device, precision="f32")
     expected_pauli = np.zeros(8, dtype=np.complex64)
-    expected_pauli[5] = 1j
-    np.testing.assert_allclose(pauli_state, expected_pauli, atol=1e-5)
+    expected_pauli[7] = -1j
+    for run in (simulator.run, simulator._run_unfused):
+        np.testing.assert_array_equal(run(convert_circuit(pauli)).to_numpy(), expected_pauli)
 
     rotation = QuantumCircuit(3)
     rotation.add_gate(
@@ -1699,10 +1908,87 @@ def test_convert_pauli_and_rotation_use_quri_ids_order_and_sign() -> None:
             params=(np.pi,),
         )
     )
-    rotation_state = Simulator(device="cpu").run(convert_circuit(rotation)).to_numpy()
+    rotation_state = simulator.run(convert_circuit(rotation)).to_numpy()
     expected_rotation = np.zeros(8, dtype=np.complex64)
     expected_rotation[5] = 1
     np.testing.assert_allclose(rotation_state, expected_rotation, atol=1e-5)
+
+
+@pytest.mark.parametrize("device", ["cpu", pytest.param("cuda", marks=_CUDA_HOST)])
+@pytest.mark.parametrize(
+    ("basis", "pauli_ids", "sign", "expected_xx"),
+    [(0, (1, 2), 1, 1), (0, (1, 2), -1, -1), (1, (1, 2), 1, -1), (1, (2, 1), 1, 1)],
+)
+def test_pauli_rotation_relative_phase(
+    device: str, basis: int, pauli_ids: tuple[int, int], sign: int, expected_xx: int
+) -> None:
+    circuit = QuantumCircuit(3)
+    if basis == 1:
+        circuit.add_X_gate(0)
+    circuit.add_PauliRotation_gate((2, 0), pauli_ids, sign * np.pi / 2)
+    state = Simulator(device=device, precision="f32").run(convert_circuit(circuit)).to_numpy()
+    expected = np.zeros(8, dtype=np.complex64)
+    expected[[basis, basis ^ 0b101]] = np.array([1, expected_xx]) / np.sqrt(2)
+    np.testing.assert_allclose(state, expected, atol=1e-6, rtol=0)
+
+    # Z misses the relative sign; X₀X₂ swaps the two occupied states.
+    probabilities = np.zeros(8)
+    probabilities[[basis, basis ^ 0b101]] = 0.5
+    np.testing.assert_allclose(np.abs(state) ** 2, probabilities, atol=1e-6)
+    xx = np.vdot(state, state[np.arange(8) ^ 0b101])
+    np.testing.assert_allclose(xx, expected_xx, atol=1e-6)
+
+
+@pytest.mark.parametrize(("name", "params"), [("Pauli", ()), ("PauliRotation", (np.pi,))])
+def test_convert_pauli_family_rejects_declared_controls(
+    name: str, params: tuple[float, ...]
+) -> None:
+    payload = {"name": name, "target_indices": (0,), "pauli_ids": (1,), "params": params}
+    for controls in ({}, {"control_indices": ()}):
+        gate = type("UncontrolledPauli", (), {**payload, **controls})()
+        convert_circuit(_duck_quri_circuit(gate, qubit_count=2))
+
+    gate = type("ControlledPauli", (), {**payload, "control_indices": (1,)})()
+    with pytest.raises(CircuitConversionError, match=f"{name}: expected 0 controls"):
+        convert_circuit(_duck_quri_circuit(gate, qubit_count=2))
+
+
+@pytest.mark.parametrize(
+    ("device", "precision", "dtype", "tolerance"),
+    [
+        ("cpu", "f32", np.complex64, 1e-6),
+        ("cpu", "f64", np.complex128, 1e-13),
+        pytest.param("metal", "f32", np.complex64, 1e-6, marks=pytest.mark.requires_metal),
+        pytest.param("cuda", "f32", np.complex64, 1e-6, marks=_CUDA_HOST),
+    ],
+)
+def test_quri_pauli_rotation_mixed_pair_and_diagonal_phase(
+    device: str, precision: str, dtype: type[np.complex64] | type[np.complex128], tolerance: float
+) -> None:
+    simulator = Simulator(device=device, precision=precision)
+    initial = np.zeros(8, dtype=dtype)
+    initial[[3, 6]] = (0.6j, 0.8)
+    angle = np.pi / 3
+    c, s = np.sqrt(3) / 2, 0.5
+
+    mixed = QuantumCircuit(3)
+    mixed.add_PauliRotation_gate((2, 0, 1), (1, 2, 3), angle)
+    expected = np.zeros_like(initial)
+    # With q1=1, P=X₂Y₀Z₁ maps |3> to +i|6> and |6> to -i|3>.
+    expected[[3, 6]] = (-0.8 * s + 0.6j * c, 0.8 * c + 0.6j * s)
+    circuit = convert_circuit(mixed)
+    for run in (simulator.run, simulator._run_unfused):
+        np.testing.assert_allclose(
+            run(circuit, initial).to_numpy(), expected, atol=tolerance, rtol=0
+        )
+
+    diagonal = QuantumCircuit(3)
+    diagonal.add_PauliRotation_gate((2, 1), (3, 3), angle)
+    circuit = convert_circuit(diagonal)
+    # Z₂Z₁ has eigenvalues -1 on |3> and +1 on |6>, with no flip pair.
+    expected[[3, 6]] = initial[[3, 6]] * np.exp(np.array([1j, -1j]) * angle / 2)
+    for result in (simulator.run(circuit, initial), simulator._run_unfused(circuit, initial)):
+        np.testing.assert_allclose(result.to_numpy(), expected, atol=tolerance, rtol=0)
 
 
 @pytest.mark.parametrize("invalid_id", [0, 4, True, []])

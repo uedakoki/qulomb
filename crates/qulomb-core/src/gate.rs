@@ -1,6 +1,10 @@
+#[cfg(any(feature = "metal", feature = "cuda", test))]
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use crate::error::CoreError;
+#[cfg(any(feature = "metal", feature = "cuda", test))]
+use crate::statevector::try_reserve_vec;
 
 /// Dense 2x2 complex matrix payload for a one-qubit gate.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -9,6 +13,20 @@ pub struct SingleQubitMatrix {
     pub re: [f32; 4],
     /// Imaginary parts in row-major order.
     pub im: [f32; 4],
+}
+
+#[cfg(any(
+    feature = "metal",
+    feature = "cuda",
+    all(feature = "vulkan", target_os = "linux")
+))]
+impl SingleQubitMatrix {
+    /// Row-major complex coefficients in the `CubeCL` scalar argument order.
+    pub(crate) const fn kernel_entries(self) -> [f32; 8] {
+        let [r00, r01, r10, r11] = self.re;
+        let [i00, i01, i10, i11] = self.im;
+        [r00, i00, r01, i01, r10, i10, r11, i11]
+    }
 }
 
 /// Dense 4x4 complex matrix payload for a two-qubit gate.
@@ -261,6 +279,29 @@ enum ValidatedUnitaryMatrix {
     F64 { re: Vec<f64>, im: Vec<f64> },
 }
 
+#[cfg(any(feature = "metal", feature = "cuda", test))]
+type F32UnitaryParts<'a> = (Cow<'a, [f32]>, Cow<'a, [f32]>);
+
+#[cfg(any(feature = "metal", feature = "cuda", test))]
+fn checked_unitary_coefficient(value: f64) -> Result<f32, CoreError> {
+    let narrowed = value as f32;
+    if !narrowed.is_finite() {
+        return Err(CoreError::InvalidInput(
+            "unitary_matrix f64 payload is outside f32 range",
+        ));
+    }
+    Ok(narrowed)
+}
+
+#[cfg(any(feature = "metal", feature = "cuda", test))]
+fn narrow_unitary_plane(values: &[f64]) -> Result<Vec<f32>, CoreError> {
+    let mut narrowed = try_reserve_vec(values.len())?;
+    for &value in values {
+        narrowed.push(checked_unitary_coefficient(value)?);
+    }
+    Ok(narrowed)
+}
+
 impl ValidatedUnitary {
     /// Validate and retain a row-major arbitrary-arity unitary matrix.
     ///
@@ -326,6 +367,29 @@ impl ValidatedUnitary {
         match &self.payload.matrix {
             ValidatedUnitaryMatrix::F32 { .. } => None,
             ValidatedUnitaryMatrix::F64 { re, im } => Some((re, im)),
+        }
+    }
+
+    /// Validate execution coefficients without allocating or changing the stored IR.
+    #[cfg(any(feature = "metal", feature = "cuda", test))]
+    pub(crate) fn validate_f32_execution_coefficients(&self) -> Result<(), CoreError> {
+        if let Some((re, im)) = self.f64_parts() {
+            for &value in re.iter().chain(im) {
+                checked_unitary_coefficient(value)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Select the original planes or a checked, ordered f32 execution copy.
+    #[cfg(any(feature = "metal", feature = "cuda", test))]
+    pub(crate) fn f32_execution_parts(&self) -> Result<F32UnitaryParts<'_>, CoreError> {
+        match &self.payload.matrix {
+            ValidatedUnitaryMatrix::F32 { re, im } => Ok((Cow::Borrowed(re), Cow::Borrowed(im))),
+            ValidatedUnitaryMatrix::F64 { re, im } => Ok((
+                Cow::Owned(narrow_unitary_plane(re)?),
+                Cow::Owned(narrow_unitary_plane(im)?),
+            )),
         }
     }
 
@@ -526,194 +590,15 @@ fn validate_unitary_f64(re: &[f64], im: &[f64], dim: usize) -> Result<(), CoreEr
     Ok(())
 }
 
-macro_rules! single_qubit_matrix {
-    ($gate:expr, $matrix:ident, $ty:ty, $convert:expr, $h:expr) => {{
-        let convert = $convert;
-        let h: $ty = $h;
-        match $gate {
-            Self::X { target } => Some((
-                *target,
-                $matrix {
-                    re: [0.0, 1.0, 1.0, 0.0],
-                    im: [0.0; 4],
-                },
-            )),
-            Self::Y { target } => Some((
-                *target,
-                $matrix {
-                    re: [0.0; 4],
-                    im: [0.0, -1.0, 1.0, 0.0],
-                },
-            )),
-            Self::Z { target } => Some((
-                *target,
-                $matrix {
-                    re: [1.0, 0.0, 0.0, -1.0],
-                    im: [0.0; 4],
-                },
-            )),
-            Self::H { target } => Some((
-                *target,
-                $matrix {
-                    re: [h, h, h, -h],
-                    im: [0.0; 4],
-                },
-            )),
-            Self::S { target } => Some((
-                *target,
-                $matrix {
-                    re: [1.0, 0.0, 0.0, 0.0],
-                    im: [0.0, 0.0, 0.0, 1.0],
-                },
-            )),
-            Self::Sdag { target } => Some((
-                *target,
-                $matrix {
-                    re: [1.0, 0.0, 0.0, 0.0],
-                    im: [0.0, 0.0, 0.0, -1.0],
-                },
-            )),
-            Self::T { target } => Some((
-                *target,
-                $matrix {
-                    re: [1.0, 0.0, 0.0, h],
-                    im: [0.0, 0.0, 0.0, h],
-                },
-            )),
-            Self::Tdag { target } => Some((
-                *target,
-                $matrix {
-                    re: [1.0, 0.0, 0.0, h],
-                    im: [0.0, 0.0, 0.0, -h],
-                },
-            )),
-            Self::Rx { target, angle } => {
-                let angle: $ty = convert(*angle);
-                let (s, c) = (angle * 0.5).sin_cos();
-                Some((
-                    *target,
-                    $matrix {
-                        re: [c, 0.0, 0.0, c],
-                        im: [0.0, -s, -s, 0.0],
-                    },
-                ))
-            }
-            Self::Ry { target, angle } => {
-                let angle: $ty = convert(*angle);
-                let (s, c) = (angle * 0.5).sin_cos();
-                Some((
-                    *target,
-                    $matrix {
-                        re: [c, -s, s, c],
-                        im: [0.0; 4],
-                    },
-                ))
-            }
-            Self::Rz { target, angle } => {
-                let angle: $ty = convert(*angle);
-                let half = angle * 0.5;
-                let (s0, c0) = (-half).sin_cos();
-                let (s1, c1) = half.sin_cos();
-                Some((
-                    *target,
-                    $matrix {
-                        re: [c0, 0.0, 0.0, c1],
-                        im: [s0, 0.0, 0.0, s1],
-                    },
-                ))
-            }
-            Self::SqrtX { target } => Some((
-                *target,
-                $matrix {
-                    re: [0.5, 0.5, 0.5, 0.5],
-                    im: [0.5, -0.5, -0.5, 0.5],
-                },
-            )),
-            Self::SqrtXdag { target } => Some((
-                *target,
-                $matrix {
-                    re: [0.5, 0.5, 0.5, 0.5],
-                    im: [-0.5, 0.5, 0.5, -0.5],
-                },
-            )),
-            Self::SqrtY { target } => Some((
-                *target,
-                $matrix {
-                    re: [0.5, -0.5, 0.5, 0.5],
-                    im: [0.5, -0.5, 0.5, 0.5],
-                },
-            )),
-            Self::SqrtYdag { target } => Some((
-                *target,
-                $matrix {
-                    re: [0.5, 0.5, -0.5, 0.5],
-                    im: [-0.5, -0.5, 0.5, -0.5],
-                },
-            )),
-            Self::U1 { target, lambda } => {
-                let lambda: $ty = convert(*lambda);
-                let (s, c) = lambda.sin_cos();
-                Some((
-                    *target,
-                    $matrix {
-                        re: [1.0, 0.0, 0.0, c],
-                        im: [0.0, 0.0, 0.0, s],
-                    },
-                ))
-            }
-            Self::U2 {
-                target,
-                phi,
-                lambda,
-            } => {
-                let phi: $ty = convert(*phi);
-                let lambda: $ty = convert(*lambda);
-                let (lambda_s, lambda_c) = lambda.sin_cos();
-                let (phi_s, phi_c) = phi.sin_cos();
-                let (sum_s, sum_c) = (phi + lambda).sin_cos();
-                Some((
-                    *target,
-                    $matrix {
-                        re: [h, -h * lambda_c, h * phi_c, h * sum_c],
-                        im: [0.0, -h * lambda_s, h * phi_s, h * sum_s],
-                    },
-                ))
-            }
-            Self::U3 {
-                target,
-                theta,
-                phi,
-                lambda,
-            } => {
-                let theta: $ty = convert(*theta);
-                let phi: $ty = convert(*phi);
-                let lambda: $ty = convert(*lambda);
-                let (theta_s, theta_c) = (theta * 0.5).sin_cos();
-                let (lambda_s, lambda_c) = lambda.sin_cos();
-                let (phi_s, phi_c) = phi.sin_cos();
-                let (sum_s, sum_c) = (phi + lambda).sin_cos();
-                Some((
-                    *target,
-                    $matrix {
-                        re: [
-                            theta_c,
-                            -lambda_c * theta_s,
-                            phi_c * theta_s,
-                            sum_c * theta_c,
-                        ],
-                        im: [0.0, -lambda_s * theta_s, phi_s * theta_s, sum_s * theta_c],
-                    },
-                ))
-            }
-            Self::UnitaryMatrix(_)
-            | Self::GlobalPhase { .. }
-            | Self::Pauli { .. }
-            | Self::PauliRotation { .. }
-            | Self::MultiControlled { .. }
-            | Self::Measurement { .. } => None,
-            Self::Cnot { .. } | Self::Cz { .. } | Self::Swap { .. } | Self::Toffoli { .. } => None,
-        }
-    }};
+// A finite binary64 radian parameter may be larger than f32 or lose its
+// phase when rounded to f32. Narrow the trigonometric results, not the angle.
+pub(crate) fn sin_cos_to_f32(angle: f64) -> (f32, f32) {
+    let (sine, cosine) = angle.sin_cos();
+    (sine as f32, cosine as f32)
+}
+
+fn phase_product((sin_a, cos_a): (f64, f64), (sin_b, cos_b): (f64, f64)) -> (f64, f64) {
+    (sin_a * cos_b + cos_a * sin_b, cos_a * cos_b - sin_a * sin_b)
 }
 
 impl Gate {
@@ -828,7 +713,9 @@ impl Gate {
         )?))
     }
 
-    /// Return the target qubit and standard matrix for one-qubit gates.
+    /// Return the target and f32 standard matrix for one-qubit gates.
+    ///
+    /// Named gate angles are evaluated in f64 before narrowing the matrix.
     #[must_use]
     pub fn single_qubit_matrix(&self) -> Option<(usize, SingleQubitMatrix)> {
         if let Self::UnitaryMatrix(unitary) = self {
@@ -836,13 +723,15 @@ impl Gate {
                 .one_qubit_matrix()
                 .map(|matrix| (unitary.targets()[0], matrix));
         }
-        single_qubit_matrix!(
-            self,
-            SingleQubitMatrix,
-            f32,
-            |value: f64| value as f32,
-            std::f32::consts::FRAC_1_SQRT_2
-        )
+        self.single_qubit_matrix_f64().map(|(target, matrix)| {
+            (
+                target,
+                SingleQubitMatrix {
+                    re: matrix.re.map(|value| value as f32),
+                    im: matrix.im.map(|value| value as f32),
+                },
+            )
+        })
     }
 
     /// Return the target qubit and double-precision standard matrix for one-qubit gates.
@@ -853,13 +742,181 @@ impl Gate {
                 .one_qubit_matrix_f64()
                 .map(|matrix| (unitary.targets()[0], matrix));
         }
-        single_qubit_matrix!(
-            self,
-            SingleQubitMatrixF64,
-            f64,
-            |value: f64| value,
-            std::f64::consts::FRAC_1_SQRT_2
-        )
+        let h = std::f64::consts::FRAC_1_SQRT_2;
+        match self {
+            Self::X { target } => Some((
+                *target,
+                SingleQubitMatrixF64 {
+                    re: [0.0, 1.0, 1.0, 0.0],
+                    im: [0.0; 4],
+                },
+            )),
+            Self::Y { target } => Some((
+                *target,
+                SingleQubitMatrixF64 {
+                    re: [0.0; 4],
+                    im: [0.0, -1.0, 1.0, 0.0],
+                },
+            )),
+            Self::Z { target } => Some((
+                *target,
+                SingleQubitMatrixF64 {
+                    re: [1.0, 0.0, 0.0, -1.0],
+                    im: [0.0; 4],
+                },
+            )),
+            Self::H { target } => Some((
+                *target,
+                SingleQubitMatrixF64 {
+                    re: [h, h, h, -h],
+                    im: [0.0; 4],
+                },
+            )),
+            Self::S { target } => Some((
+                *target,
+                SingleQubitMatrixF64 {
+                    re: [1.0, 0.0, 0.0, 0.0],
+                    im: [0.0, 0.0, 0.0, 1.0],
+                },
+            )),
+            Self::Sdag { target } => Some((
+                *target,
+                SingleQubitMatrixF64 {
+                    re: [1.0, 0.0, 0.0, 0.0],
+                    im: [0.0, 0.0, 0.0, -1.0],
+                },
+            )),
+            Self::T { target } => Some((
+                *target,
+                SingleQubitMatrixF64 {
+                    re: [1.0, 0.0, 0.0, h],
+                    im: [0.0, 0.0, 0.0, h],
+                },
+            )),
+            Self::Tdag { target } => Some((
+                *target,
+                SingleQubitMatrixF64 {
+                    re: [1.0, 0.0, 0.0, h],
+                    im: [0.0, 0.0, 0.0, -h],
+                },
+            )),
+            Self::Rx { target, angle } => {
+                let (s, c) = (*angle * 0.5).sin_cos();
+                Some((
+                    *target,
+                    SingleQubitMatrixF64 {
+                        re: [c, 0.0, 0.0, c],
+                        im: [0.0, -s, -s, 0.0],
+                    },
+                ))
+            }
+            Self::Ry { target, angle } => {
+                let (s, c) = (*angle * 0.5).sin_cos();
+                Some((
+                    *target,
+                    SingleQubitMatrixF64 {
+                        re: [c, -s, s, c],
+                        im: [0.0; 4],
+                    },
+                ))
+            }
+            Self::Rz { target, angle } => {
+                let half = *angle * 0.5;
+                let (s0, c0) = (-half).sin_cos();
+                let (s1, c1) = half.sin_cos();
+                Some((
+                    *target,
+                    SingleQubitMatrixF64 {
+                        re: [c0, 0.0, 0.0, c1],
+                        im: [s0, 0.0, 0.0, s1],
+                    },
+                ))
+            }
+            Self::SqrtX { target } => Some((
+                *target,
+                SingleQubitMatrixF64 {
+                    re: [0.5, 0.5, 0.5, 0.5],
+                    im: [0.5, -0.5, -0.5, 0.5],
+                },
+            )),
+            Self::SqrtXdag { target } => Some((
+                *target,
+                SingleQubitMatrixF64 {
+                    re: [0.5, 0.5, 0.5, 0.5],
+                    im: [-0.5, 0.5, 0.5, -0.5],
+                },
+            )),
+            Self::SqrtY { target } => Some((
+                *target,
+                SingleQubitMatrixF64 {
+                    re: [0.5, -0.5, 0.5, 0.5],
+                    im: [0.5, -0.5, 0.5, 0.5],
+                },
+            )),
+            Self::SqrtYdag { target } => Some((
+                *target,
+                SingleQubitMatrixF64 {
+                    re: [0.5, 0.5, -0.5, 0.5],
+                    im: [-0.5, -0.5, 0.5, -0.5],
+                },
+            )),
+            Self::U1 { target, lambda } => {
+                let (s, c) = lambda.sin_cos();
+                Some((
+                    *target,
+                    SingleQubitMatrixF64 {
+                        re: [1.0, 0.0, 0.0, c],
+                        im: [0.0, 0.0, 0.0, s],
+                    },
+                ))
+            }
+            Self::U2 {
+                target,
+                phi,
+                lambda,
+            } => {
+                let (lambda_s, lambda_c) = lambda.sin_cos();
+                let (phi_s, phi_c) = phi.sin_cos();
+                let (sum_s, sum_c) = phase_product((phi_s, phi_c), (lambda_s, lambda_c));
+                Some((
+                    *target,
+                    SingleQubitMatrixF64 {
+                        re: [h, -h * lambda_c, h * phi_c, h * sum_c],
+                        im: [0.0, -h * lambda_s, h * phi_s, h * sum_s],
+                    },
+                ))
+            }
+            Self::U3 {
+                target,
+                theta,
+                phi,
+                lambda,
+            } => {
+                let (theta_s, theta_c) = (*theta * 0.5).sin_cos();
+                let (lambda_s, lambda_c) = lambda.sin_cos();
+                let (phi_s, phi_c) = phi.sin_cos();
+                let (sum_s, sum_c) = phase_product((phi_s, phi_c), (lambda_s, lambda_c));
+                Some((
+                    *target,
+                    SingleQubitMatrixF64 {
+                        re: [
+                            theta_c,
+                            -lambda_c * theta_s,
+                            phi_c * theta_s,
+                            sum_c * theta_c,
+                        ],
+                        im: [0.0, -lambda_s * theta_s, phi_s * theta_s, sum_s * theta_c],
+                    },
+                ))
+            }
+            Self::UnitaryMatrix(_)
+            | Self::GlobalPhase { .. }
+            | Self::Pauli { .. }
+            | Self::PauliRotation { .. }
+            | Self::MultiControlled { .. }
+            | Self::Measurement { .. } => None,
+            Self::Cnot { .. } | Self::Cz { .. } | Self::Swap { .. } | Self::Toffoli { .. } => None,
+        }
     }
 
     /// Return the target qubits and matrix for two-qubit unitary gates.
@@ -927,6 +984,56 @@ mod tests {
     use super::{Gate, MatrixPrecision, Pauli, SingleQubitMatrixF64, ValidatedUnitary};
     use crate::circuit::CircuitBuilder;
     use crate::error::{CoreError, CoreErrorCode};
+
+    #[test]
+    fn f32_unitary_execution_preserves_owned_planes_without_changing_storage(
+    ) -> Result<(), CoreError> {
+        use std::borrow::Cow;
+
+        let re = vec![0.6, 0.0, 0.0, 0.6];
+        let im = vec![0.0, 0.8, 0.8, 0.0];
+        let wide = ValidatedUnitary::new_f64(vec![2], re.clone(), im.clone())?;
+        let narrow = ValidatedUnitary::new(
+            vec![2],
+            vec![0.6_f32, 0.0, 0.0, 0.6],
+            vec![0.0_f32, 0.8, 0.8, 0.0],
+        )?;
+
+        wide.validate_f32_execution_coefficients()?;
+        narrow.validate_f32_execution_coefficients()?;
+        let selected = wide.f32_execution_parts()?;
+        assert!(matches!(&selected, (Cow::Owned(_), Cow::Owned(_))));
+        let borrowed = narrow.f32_execution_parts()?;
+        assert!(matches!(&borrowed, (Cow::Borrowed(_), Cow::Borrowed(_))));
+        let Some((original_re, original_im)) = narrow.f32_parts() else {
+            panic!("expected the original f32 planes");
+        };
+        assert!(std::ptr::eq(borrowed.0.as_ref(), original_re));
+        assert!(std::ptr::eq(borrowed.1.as_ref(), original_im));
+        assert_eq!(selected, borrowed);
+        assert_eq!(wide.f64_parts(), Some((re.as_slice(), im.as_slice())));
+        assert_eq!(wide.precision(), MatrixPrecision::F64);
+        assert_eq!(wide.targets(), &[2]);
+        Ok(())
+    }
+
+    #[test]
+    fn f32_unitary_coefficient_checks_the_rounded_value_not_the_source_magnitude(
+    ) -> Result<(), CoreError> {
+        use super::checked_unitary_coefficient;
+
+        let max = f64::from(f32::MAX);
+        let above_max = f64::from_bits(max.to_bits() + 1);
+        assert_eq!(checked_unitary_coefficient(above_max)?, f32::MAX);
+        assert_eq!(checked_unitary_coefficient(-above_max)?, -f32::MAX);
+        for value in [f64::MAX, -f64::MAX, f64::INFINITY, f64::NAN] {
+            let Err(error) = checked_unitary_coefficient(value) else {
+                panic!("expected an invalid coefficient for {value}");
+            };
+            assert_eq!(error.code(), CoreErrorCode::InvalidInput);
+        }
+        Ok(())
+    }
 
     #[test]
     fn validated_unitary_rejects_invalid_payloads_before_gate_construction() {
@@ -1055,7 +1162,7 @@ mod tests {
 
     #[test]
     fn f64_scalar_parameters_are_retained_until_explicit_f32_lowering() {
-        let angle = 1.0 + f64::EPSILON;
+        let angle = 2.1;
         let gate = Gate::Rx { target: 0, angle };
         let Some((_, matrix_f64)) = gate.single_qubit_matrix_f64() else {
             panic!("rotation matrix");
@@ -1065,7 +1172,8 @@ mod tests {
         };
 
         assert_eq!(matrix_f64.re[0], (angle * 0.5).cos());
-        assert_eq!(matrix_f32.re[0], ((angle as f32) * 0.5).cos());
+        assert_eq!(matrix_f32.re[0], matrix_f64.re[0] as f32);
+        assert_eq!(matrix_f32.im[1], matrix_f64.im[1] as f32);
     }
 
     #[test]

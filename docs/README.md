@@ -9,5 +9,5 @@ contracts; maturity is separate from build/runtime availability.
 | [Contributing](../CONTRIBUTING.md) | Rust/uv or optional Nix setup, checks and generated files |
 | [API reference](api_reference.md) | Generate and view local Python API HTML |
 | [Distribution](distribution.md) | Supported platforms and local wheel installation |
-| [Small Apple Silicon workflows](apple_silicon_workflows.md) | Bounded VQE/noise examples and an isolated QURI Parts chemistry notebook |
+| [Small Apple Silicon workflows](apple_silicon_workflows.md) | Bounded VQE/noise examples |
 | [QURI gate catalog](quri_gate_compatibility.md) | Supported gate conversions |

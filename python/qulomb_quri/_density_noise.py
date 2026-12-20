@@ -337,15 +337,16 @@ def _append_noise_pairs(
 ) -> None:
     for targets, noise in _noise_pairs(pairs):
         channel_targets = _target_indices(targets)
-        if noise.name == "PauliNoise" and noise.qubit_indices:
-            # QURI's reference converter preserves configured Pauli target order.
+        arity = _qubit_count(noise)
+        # A single-qubit selector is a filter, not an ordered joint target.
+        if noise.name == "PauliNoise" and arity > 1 and noise.qubit_indices:
             try:
                 channel_targets = _target_indices(noise.qubit_indices)
             except Exception as exc:
                 raise CircuitConversionError("invalid QURI Pauli target indices") from exc
         if (
             not channel_targets
-            or len(channel_targets) != _qubit_count(noise)
+            or len(channel_targets) != arity
             or len(set(channel_targets)) != len(channel_targets)
             or any(target < 0 or target >= qubit_count for target in channel_targets)
         ):

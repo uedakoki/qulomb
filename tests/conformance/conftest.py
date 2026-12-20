@@ -21,7 +21,7 @@ class BackendCapability:
     support: Literal["supported", "unsupported"]
 
 
-# Keep this list aligned with the rows in docs/compatibility.md.
+# Keep this list aligned with the published backend compatibility matrix.
 # Runtime availability is deliberately checked only by the success fixture below;
 # it never changes the support classification in this table.
 BACKEND_CAPABILITIES = (

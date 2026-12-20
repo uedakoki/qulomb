@@ -84,7 +84,7 @@ pub fn measurement_probabilities_kernel(
 }
 
 #[cube]
-fn measurement_mix(value: u32) -> u32 {
+pub(super) fn measurement_mix(value: u32) -> u32 {
     let mut mixed = value;
     mixed = (mixed ^ (mixed >> 16u32)) * 0x7feb_352du32;
     mixed = (mixed ^ (mixed >> 15u32)) * 0x846c_a68bu32;
@@ -92,7 +92,7 @@ fn measurement_mix(value: u32) -> u32 {
 }
 
 #[cube]
-fn measurement_hash(seed_low: u32, seed_high: u32, shot: u32, ordinal: u32) -> u32 {
+pub(super) fn measurement_hash(seed_low: u32, seed_high: u32, shot: u32, ordinal: u32) -> u32 {
     // Mix every tuple lane in a separate domain-separated round. In
     // particular, do not shift either seed lane before mixing: doing so would
     // discard seed bits and make distinct supplied u64 seeds deterministically
@@ -119,6 +119,7 @@ pub fn measurement_sample_write_kernel(
     seed_high: u32,
     global_shot_offset: u32,
     measurement_ordinal: u32,
+    #[comptime] wide_outcome: bool,
 ) {
     let shot = ABSOLUTE_POS;
     if shot >= shots {
@@ -180,7 +181,13 @@ pub fn measurement_sample_write_kernel(
     if (!(selected_norm > 0.0) || selected_norm - selected_norm != 0.0) && status[shot] == 0u32 {
         status[shot] = 7u32;
     }
-    outcomes[shot] = u32::cast_from(selected);
+    if wide_outcome {
+        let wide = u64::cast_from(selected);
+        outcomes[shot * 2usize] = u32::cast_from(wide);
+        outcomes[shot * 2usize + 1usize] = u32::cast_from(wide >> 32u64);
+    } else {
+        outcomes[shot] = u32::cast_from(selected);
+    }
     let class_base = shot * classical_words;
     let mut t = 0usize;
     while t < target_count {
@@ -208,6 +215,7 @@ pub fn measurement_collapse_kernel(
     row_stride: usize,
     state_len: usize,
     target_count: usize,
+    #[comptime] wide_outcome: bool,
 ) {
     let index = ABSOLUTE_POS as usize;
     let total = shots * state_len;
@@ -217,7 +225,13 @@ pub fn measurement_collapse_kernel(
     let shot = index / state_len;
     let basis = index % state_len;
     let row = shot * row_stride;
-    let selected = outcomes[shot] as usize;
+    let selected = if wide_outcome {
+        let low = u64::cast_from(outcomes[shot * 2usize]);
+        let high = u64::cast_from(outcomes[shot * 2usize + 1usize]);
+        usize::cast_from(low | (high << 32u64))
+    } else {
+        outcomes[shot] as usize
+    };
     let mut projected = 0usize;
     let mut target_index = 0usize;
     while target_index < target_count {
@@ -243,6 +257,115 @@ pub fn measurement_collapse_kernel(
 
 #[cfg(test)]
 mod tests {
+    // These opt-in tests use tiny buffers, deliberately exercise the wide
+    // specialization, and do not claim a public 33-target execution.
+    #[cfg(all(
+        target_pointer_width = "64",
+        any(
+            all(feature = "metal", target_os = "macos"),
+            all(feature = "cuda", target_os = "linux"),
+        ),
+    ))]
+    #[allow(clippy::expect_used)]
+    fn wide_outcome_wire(client: &super::Client) {
+        use super::*;
+
+        assert!(client.properties().supports_address(AddressType::U64));
+        let grid = CubeCount::new_single();
+        let dim = CubeDim::new_1d(32);
+
+        let real = client.create_from_slice(f32::as_bytes(&[0.0, 1.0, 0.0, -1.0]));
+        let imag = client.create_from_slice(f32::as_bytes(&[0.0; 4]));
+        let outcomes = client.create_from_slice(u32::as_bytes(&[1, 1, 1, 0]));
+        let probabilities = client.create_from_slice(f32::as_bytes(&[0.0, 1.0, 0.0, 1.0]));
+        let targets = client.create_from_slice(u32::as_bytes(&[0]));
+        // SAFETY: Four live threads cover the two two-element rows. The
+        // injected 2^32+1 cannot match a one-bit projection; the kernel
+        // never reads its norm. Only the second row's outcome 1 matches.
+        unsafe {
+            measurement_collapse_kernel::launch_unchecked(
+                client,
+                grid.clone(),
+                dim,
+                AddressType::U64,
+                BufferArg::from_raw_parts(real.clone(), 4),
+                BufferArg::from_raw_parts(imag.clone(), 4),
+                BufferArg::from_raw_parts(outcomes.clone(), 4),
+                BufferArg::from_raw_parts(probabilities.clone(), 4),
+                BufferArg::from_raw_parts(targets.clone(), 1),
+                2,
+                2,
+                2,
+                1,
+                true,
+            );
+        }
+        assert_eq!(
+            &client.read_one(real).expect("wide real projection")[..],
+            f32::as_bytes(&[0.0, 0.0, 0.0, -1.0]),
+        );
+        assert_eq!(
+            &client.read_one(imag).expect("wide imaginary projection")[..],
+            f32::as_bytes(&[0.0; 4]),
+        );
+
+        let classical = client.create_from_slice(u32::as_bytes(&[0; 2]));
+        let status = client.create_from_slice(u32::as_bytes(&[0; 2]));
+        // SAFETY: Two valid rows, a one-element descriptor, and four
+        // result words. Wide result 1 must overwrite the stale high word.
+        unsafe {
+            measurement_sample_write_kernel::launch_unchecked(
+                client,
+                grid,
+                dim,
+                AddressType::U64,
+                BufferArg::from_raw_parts(probabilities, 4),
+                BufferArg::from_raw_parts(outcomes.clone(), 4),
+                BufferArg::from_raw_parts(classical.clone(), 2),
+                BufferArg::from_raw_parts(status.clone(), 2),
+                BufferArg::from_raw_parts(targets.clone(), 1),
+                BufferArg::from_raw_parts(targets, 1),
+                2,
+                1,
+                2,
+                1,
+                7,
+                0,
+                0,
+                0,
+                true,
+            );
+        }
+        assert_eq!(
+            &client.read_one(outcomes).expect("wide outcome words")[..],
+            u32::as_bytes(&[1, 0, 1, 0]),
+        );
+        assert_eq!(
+            &client
+                .read_one(classical)
+                .expect("wide outcome classical words")[..],
+            u32::as_bytes(&[1, 1]),
+        );
+        assert_eq!(
+            &client.read_one(status).expect("wide outcome status")[..],
+            u32::as_bytes(&[0, 0]),
+        );
+    }
+
+    #[cfg(all(feature = "metal", target_os = "macos", target_pointer_width = "64"))]
+    #[test]
+    #[ignore = "requires native Metal; runs two tiny device rows"]
+    fn metal_wide_outcome_wire() {
+        wide_outcome_wire(&cubecl::Device::Metal(Default::default()).client());
+    }
+
+    #[cfg(all(feature = "cuda", target_os = "linux", target_pointer_width = "64"))]
+    #[test]
+    #[ignore = "requires native CUDA; runs two tiny device rows"]
+    fn cuda_wide_outcome_wire() {
+        wide_outcome_wire(&cubecl::Device::Cuda(cubecl::cuda::CudaDevice::new(0)).client());
+    }
+
     fn measurement_mix_host(value: u32) -> u32 {
         let mut mixed = value;
         mixed = (mixed ^ (mixed >> 16)).wrapping_mul(0x7feb_352d);

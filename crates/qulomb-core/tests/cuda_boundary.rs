@@ -5,7 +5,7 @@ use std::{fs, path::Path};
 use qulomb_core::{
     circuit::CircuitBuilder,
     error::CoreError,
-    gate::Pauli,
+    gate::{Gate, Pauli},
     simulator::{
         cpu, cuda_probabilities_f32, cuda_target_os_supported,
         density::{
@@ -13,7 +13,7 @@ use qulomb_core::{
             run_cuda as run_cuda_density, DensityChannelApplication, DensityOutputRequest,
             DensityRequest, DensityResult, KrausChannel, KrausOperator,
         },
-        run_cuda_f32, run_cuda_shots,
+        prepare_cuda_f32, run_cuda_f32, run_cuda_shots,
         trajectory::{run_cuda as run_cuda_trajectory, StochasticApplication, StochasticRequest},
         InitialState, RunOptions,
     },
@@ -252,6 +252,44 @@ fn public_cuda_trajectory_applies_ordered_amplitude_damping_and_replays_seed() {
 }
 
 #[test]
+#[ignore = "requires CUDA ordinal 0; relative phase after stochastic Kraus selection"]
+fn public_cuda_trajectory_preserves_branch_phase() -> Result<(), CoreError> {
+    let mut builder = CircuitBuilder::new(2)?;
+    builder.h(0)?;
+    builder.h(1)?;
+    builder.sdag(1)?;
+    builder.h(1)?;
+
+    // Diagonals (1, 0, i, 0) and (0, 1, 0, -i) in local order [0, 1].
+    let mut operators = Vec::new();
+    for (q0, phase) in [(0, 1.0), (1, -1.0)] {
+        let mut re = vec![0.0; 16];
+        let mut im = vec![0.0; 16];
+        re[5 * q0] = 1.0;
+        im[5 * (q0 + 2)] = phase;
+        operators.push(KrausOperator::new(re, im)?);
+    }
+    let channel = KrausChannel::new(vec![0, 1], operators)?;
+    let shots = 32;
+    let result = run_cuda_trajectory(StochasticRequest {
+        circuit: &builder.build()?,
+        options: RunOptions {
+            precision: Precision::F32,
+            initial_state: InitialState::Zero,
+        },
+        applications: &[StochasticApplication::new(2, &channel)],
+        shots,
+        seed: Some(7),
+    })?;
+    assert!(
+        matches!(result.counts(), [(0, a), (3, b)] if *a > 0 && *b > 0 && a + b == shots),
+        "expected keys 0 and 3, got {:?}",
+        result.counts()
+    );
+    Ok(())
+}
+
+#[test]
 #[ignore = "requires CUDA ordinal 0; repeated Kraus branch normalization"]
 fn public_cuda_trajectory_normalizes_each_selected_branch() {
     let circuit = CircuitBuilder::new(1)
@@ -352,6 +390,66 @@ fn public_cuda_shots_preserve_partial_state_and_last_measurement_write() {
 }
 
 #[test]
+#[ignore = "requires CUDA ordinal 0; relative phase after partial measurement"]
+fn public_cuda_shots_preserve_relative_phase() -> Result<(), CoreError> {
+    // M-006: conjugate only the preparation, keeping the Y readout fixed.
+    for (phase, expected) in [
+        (Gate::S { target: 1 }, [0, 9]),
+        (Gate::Sdag { target: 1 }, [1, 8]),
+    ] {
+        let mut builder = CircuitBuilder::new_with_clbits(2, 4)?;
+        builder.h(0)?;
+        builder.h(1)?;
+        builder.cz(0, 1)?;
+        builder.push(phase)?;
+        builder.measure(vec![0], vec![3])?;
+        builder.sdag(1)?;
+        builder.h(1)?;
+        builder.measure(vec![1], vec![0])?;
+
+        let counts = run_cuda_shots(&builder.build()?, 32, Precision::F32, Some(7))?;
+        assert_eq!(counts.iter().map(|(_, count)| count).sum::<usize>(), 32);
+        assert!(
+            counts.len() == 2
+                && expected.into_iter().all(|key| counts
+                    .iter()
+                    .any(|(bits, count)| bits == &[key] && *count > 0)),
+            "expected {expected:?}, got {counts:?}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires CUDA ordinal 0; relative phase after ordered two-target measurement"]
+fn public_cuda_shots_preserve_target_order_on_collapse() -> Result<(), CoreError> {
+    // M-007: amplitudes (-i, -1, 1, i) / 2 at basis indices 1, 3, 4, 6.
+    let mut builder = CircuitBuilder::new_with_clbits(3, 3)?;
+    builder.h(0)?;
+    builder.h(1)?;
+    builder.sdag(0)?;
+    builder.s(1)?;
+    builder.cz(0, 1)?;
+    builder.x(2)?;
+    builder.cnot(0, 2)?;
+    builder.measure(vec![2, 0], vec![0, 1])?;
+    builder.sdag(1)?;
+    builder.h(1)?;
+    builder.measure(vec![1], vec![2])?;
+
+    let counts = run_cuda_shots(&builder.build()?, 32, Precision::F32, Some(7))?;
+    assert_eq!(counts.iter().map(|(_, count)| count).sum::<usize>(), 32);
+    assert!(
+        counts.len() == 2
+            && [1, 6].into_iter().all(|key| counts
+                .iter()
+                .any(|(bits, count)| bits == &[key] && *count > 0)),
+        "expected keys 1 and 6, got {counts:?}"
+    );
+    Ok(())
+}
+
+#[test]
 #[ignore = "requires CUDA ordinal 0; ordered multi-target classical mapping"]
 fn public_cuda_shots_pair_measurement_targets_with_classical_indices_in_order() {
     let mut builder =
@@ -367,6 +465,81 @@ fn public_cuda_shots_pair_measurement_targets_with_classical_indices_in_order() 
             .expect("CUDA ordered measurement must succeed"),
         vec![(vec![1], 4)]
     );
+}
+
+#[test]
+#[ignore = "requires CUDA ordinal 0; shared Pauli dispatch and density cancellation"]
+fn cuda_pauli_phases_survive_shared_execution_paths() -> Result<(), CoreError> {
+    let mut builder = CircuitBuilder::new_with_clbits(3, 3)?;
+    builder.x(0)?;
+    builder.pauli_rotation(
+        vec![2, 0],
+        vec![Pauli::X, Pauli::Y],
+        std::f64::consts::FRAC_PI_2,
+    )?;
+    // (|1> - |4>)/sqrt(2) becomes i(|1> + |4>)/sqrt(2).
+    builder.pauli(vec![2, 0, 1], vec![Pauli::Y, Pauli::X, Pauli::Z])?;
+    let options = RunOptions {
+        precision: Precision::F32,
+        initial_state: InitialState::Zero,
+    };
+    let terms = [vec![(Pauli::X, 2), (Pauli::X, 0)]];
+    let density = |circuit| {
+        run_cuda_density(DensityRequest {
+            circuit,
+            options,
+            channel_applications: &[],
+            output: DensityOutputRequest::ProbabilitiesAndPauliExpectations(&terms),
+            max_memory_bytes: None,
+        })
+    };
+    let before = builder.build()?;
+    builder.global_phase(std::f64::consts::FRAC_PI_2)?;
+    let circuit = builder.build()?;
+    let rho = density(&circuit)?;
+    assert_eq!(rho, density(&before)?);
+    let diagonal = rho
+        .diagonal_probabilities()
+        .expect("requested probabilities");
+    for (i, &probability) in diagonal.iter().enumerate() {
+        let want = if i == 1 || i == 4 { 0.5 } else { 0.0 };
+        assert!((probability - want).abs() < 1e-6);
+    }
+    assert!((rho.pauli_expectations()[0] - 1.0).abs() < 1e-6);
+    for fused in [false, true] {
+        let state = run_cuda_f32(&circuit, options, fused)?;
+        let StateVectorParts::F32 { re, im } = state.parts() else {
+            panic!("expected CUDA f32 state");
+        };
+        for i in 0..8 {
+            let want = if i == 1 || i == 4 {
+                -std::f32::consts::FRAC_1_SQRT_2
+            } else {
+                0.0
+            };
+            assert!((re[i] - want).abs() < 1e-6 && im[i].abs() < 1e-6);
+        }
+        let mut prepared = prepare_cuda_f32(&circuit, options, fused)?;
+        let xx = prepared.general_pauli_expectations(&terms)?;
+        assert!((xx.values[0] - 1.0).abs() < 1e-6);
+    }
+    // Interfere the two branches so the relative sign is observable as a bit.
+    builder.cnot(2, 0)?;
+    builder.h(2)?;
+    let trajectory = run_cuda_trajectory(StochasticRequest {
+        circuit: &builder.build()?,
+        options,
+        applications: &[],
+        shots: 4,
+        seed: Some(7),
+    })?;
+    assert_eq!(trajectory.counts(), &[(1, 4)]);
+    builder.measure(vec![0, 1, 2], vec![0, 1, 2])?;
+    assert_eq!(
+        run_cuda_shots(&builder.build()?, 4, Precision::F32, Some(7))?,
+        vec![(vec![1], 4)]
+    );
+    Ok(())
 }
 
 #[test]
@@ -413,6 +586,48 @@ fn public_cuda_path_executes_four_qubit_unitary_against_cpu() {
     {
         assert!((expected_re - actual_re).abs() <= 1e-5);
         assert!((expected_im - actual_im).abs() <= 1e-5);
+    }
+}
+
+#[test]
+#[ignore = "requires CUDA ordinal 0; native readback evidence for complex unitary"]
+fn cuda_near_unitary_raw_readback_reports_norm_failure() {
+    let scale = 1.0 + 2_f32.powi(-17);
+    let mut builder = CircuitBuilder::new(1).expect("a one-qubit circuit");
+    let real = [0.0, 0.0, 0.0, 1.0];
+    let imag = [scale, 0.0, 0.0, 0.0];
+    builder
+        .unitary_matrix(&[0], &real, &imag)
+        .expect("payload passes Gram admission");
+    let once = builder.build().expect("single gate circuit");
+    builder
+        .unitary_matrix(&[0], &real, &imag)
+        .expect("same payload still passes Gram admission");
+    let twice = builder.build().expect("two gate circuit");
+    let options = RunOptions {
+        precision: Precision::F32,
+        initial_state: InitialState::Zero,
+    };
+
+    for fusion in [true, false] {
+        let state = run_cuda_f32(&once, options, fusion).expect("single gate readback");
+        let StateVectorParts::F32 { re, im } = state.parts() else {
+            panic!("CUDA must return f32 amplitudes");
+        };
+        assert_eq!(re, &[0.0, 0.0]);
+        assert_eq!(im, &[scale, 0.0]);
+
+        let error = run_cuda_f32(&twice, options, fusion).expect_err("two gates exceed norm bound");
+        assert_eq!(
+            error,
+            CoreError::BackendExecutionFailed(
+                concat!(
+                    "cuda readback stage failed: ",
+                    "invalid input: cuda readback statevector must have norm one",
+                )
+                .into()
+            )
+        );
     }
 }
 
@@ -612,6 +827,34 @@ fn bit_flip(probability: f64) -> KrausChannel {
         ],
     )
     .expect("bit-flip channel must be valid")
+}
+
+#[test]
+#[ignore = "requires CUDA ordinal 0; native complex Kraus execution"]
+fn cuda_kraus_transpose_changes_y_not_probabilities() {
+    let mut builder = CircuitBuilder::new(1).expect("valid builder");
+    builder.h(0).expect("valid H");
+    let circuit = builder.build().expect("valid circuit");
+    let k = KrausOperator::new(vec![0.0, 1.0, 0.0, 0.0], vec![0.0, 0.0, 1.0, 0.0])
+        .expect("valid complex operator");
+    let channel = KrausChannel::new(vec![0], vec![k]).expect("valid unitary channel");
+    let result = run_cuda_density(DensityRequest {
+        circuit: &circuit,
+        options: RunOptions {
+            precision: Precision::F32,
+            initial_state: InitialState::Zero,
+        },
+        channel_applications: &[DensityChannelApplication::new(1, &channel)],
+        output: DensityOutputRequest::ProbabilitiesAndPauliExpectations(&[vec![(Pauli::Y, 0)]]),
+        max_memory_bytes: None,
+    })
+    .expect("CUDA density must run");
+    let probabilities = result.diagonal_probabilities().expect("requested diagonal");
+    assert!((result.trace() - 1.0).abs() <= 2.0e-6);
+    assert!((probabilities[0] - 0.5).abs() <= 2.0e-6);
+    assert!((probabilities[1] - 0.5).abs() <= 2.0e-6);
+    let y = result.pauli_expectations()[0];
+    assert!((y - 1.0).abs() <= 2.0e-6, "expected Y = +1, got {y}");
 }
 
 #[test]

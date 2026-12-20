@@ -1,11 +1,14 @@
 //! Private CUDA execution orchestration and result/readback handling.
 
+use crate::simulator::wide_measurement::{WideShot, WideTree};
 use crate::{
     error::CoreError,
-    gate::{Gate, MatrixPrecision},
+    gate::Gate,
     simulator::{fusion::LoweredOperation, Pauli, PreparedReductionResult},
     statevector::{logical_qubit_mask, try_reserve_vec},
 };
+
+use crate::simulator::resource::measurement_outcome_words;
 
 use std::{
     sync::atomic::{AtomicU64, Ordering},
@@ -39,6 +42,7 @@ struct CudaShotLayout {
     state_len: usize,
     state_bytes: usize,
     probability_bytes: usize,
+    outcome_bytes: usize,
     classical_words: usize,
     classical_bytes: usize,
     classical_limbs: usize,
@@ -288,6 +292,22 @@ fn run_cuda_shots(
     let context = dispatch.initialize_client()?;
     preflight_shot_device_allocations(&context, &layout, circuit.gates())?;
 
+    let max_outcomes = layout.probability_bytes / size_of::<f32>();
+    let largest_wide = WideTree::checked(1, max_outcomes)?;
+    if let Some(tree) = &largest_wide {
+        resource::preflight_allocation(tree.bytes(), resource::max_allocation_bytes(&context)?)?;
+        tree.check_launch_sizes(|work, operands| {
+            kernels::wide_geometry(&context, work, operands.max(max_outcomes)).map(|_| ())
+        })?;
+    }
+    let wide_storage = largest_wide
+        .as_ref()
+        .map(|tree| {
+            resource::catch_resource_stage(tree.bytes(), || {
+                resource::allocate_empty(&context, tree.bytes())
+            })
+        })
+        .transpose()?;
     let mut buffers = resource::catch_resource_stage(layout.state_bytes, || {
         resource::CudaStateBuffers::allocate_empty(&context, layout.state_len)
     })?;
@@ -301,8 +321,8 @@ fn run_cuda_shots(
     let probabilities = resource::catch_resource_stage(layout.probability_bytes, || {
         resource::allocate_empty(&context, layout.probability_bytes)
     })?;
-    let outcomes = resource::catch_resource_stage(std::mem::size_of::<u32>(), || {
-        resource::allocate_empty(&context, std::mem::size_of::<u32>())
+    let outcomes = resource::catch_resource_stage(layout.outcome_bytes, || {
+        resource::allocate_empty(&context, layout.outcome_bytes)
     })?;
     let classical = resource::catch_resource_stage(layout.classical_bytes, || {
         resource::allocate_empty(&context, layout.classical_bytes)
@@ -337,30 +357,64 @@ fn run_cuda_shots(
                         )
                     })?;
                 catch_stage("cuda", LifecycleStage::Launch, || {
-                    kernels::launch_measurement_probabilities(
-                        &context,
-                        &buffers,
-                        &probabilities,
-                        &measurement.targets,
-                        layout.state_len,
-                        measurement.target_count,
-                        measurement.outcome_count,
-                    )?;
-                    kernels::launch_measurement_sample_write(
-                        &context,
-                        &probabilities,
-                        &outcomes,
-                        &classical,
-                        &status,
-                        &measurement.targets,
-                        &measurement.cbits,
-                        measurement.target_count,
-                        measurement.outcome_count,
-                        layout.classical_words,
-                        actual_seed,
-                        shot,
-                        measurement_ordinal,
-                    )?;
+                    if let Some(tree) = WideTree::checked(1, measurement.outcome_count)
+                        .map_err(|e| e.to_string())?
+                    {
+                        let tree_handle = wide_storage
+                            .as_ref()
+                            .ok_or("CUDA wide shot storage missing")?;
+                        let shot_offset = u32::try_from(shot).map_err(|e| e.to_string())?;
+                        let ordinal =
+                            u32::try_from(measurement_ordinal).map_err(|e| e.to_string())?;
+                        WideShot {
+                            real: &buffers.real,
+                            imaginary: &buffers.imag,
+                            bins: &probabilities,
+                            tree_handle,
+                            selected: &outcomes,
+                            classical: &classical,
+                            status: &status,
+                            targets: &measurement.targets,
+                            cbits: &measurement.cbits,
+                            row_stride: layout.state_len,
+                            state_len: layout.state_len,
+                            target_count: measurement.target_count,
+                            outcomes: measurement.outcome_count,
+                            classical_words: layout.classical_words,
+                            seed: actual_seed,
+                            shot_offset,
+                            ordinal,
+                        }
+                        .enqueue(context.client(), &tree, |work, operands| {
+                            kernels::wide_geometry(&context, work, operands)
+                        })
+                        .map_err(|e| e.to_string())?;
+                    } else {
+                        kernels::launch_measurement_probabilities(
+                            &context,
+                            &buffers,
+                            &probabilities,
+                            &measurement.targets,
+                            layout.state_len,
+                            measurement.target_count,
+                            measurement.outcome_count,
+                        )?;
+                        kernels::launch_measurement_sample_write(
+                            &context,
+                            &probabilities,
+                            &outcomes,
+                            &classical,
+                            &status,
+                            &measurement.targets,
+                            &measurement.cbits,
+                            measurement.target_count,
+                            measurement.outcome_count,
+                            layout.classical_words,
+                            actual_seed,
+                            shot,
+                            measurement_ordinal,
+                        )?;
+                    }
                     kernels::launch_measurement_collapse(
                         &context,
                         &buffers,
@@ -463,6 +517,15 @@ impl CudaShotLayout {
     }
 }
 
+// Both measurement kernels encode the zero-based RNG ordinal as u32.
+fn validate_measurement_count(count: usize) -> Result<(), CoreError> {
+    u32::try_from(count.saturating_sub(1))
+        .map(|_| ())
+        .map_err(|_| CoreError::ResourceSizeOverflow {
+            operation: "CUDA measurement RNG ordinal range",
+        })
+}
+
 fn preflight_cuda_shots(
     n_qubits: usize,
     n_clbits: usize,
@@ -470,7 +533,7 @@ fn preflight_cuda_shots(
     shots: usize,
     precision: crate::statevector::Precision,
 ) -> Result<CudaShotLayout, CoreError> {
-    let mut measurements = Vec::new();
+    // Validate the entire immutable request before reserving descriptor storage.
     let mut measurement_count = 0usize;
     let mut max_outcome_count = 0usize;
     let mut needs_unitary_scratch = false;
@@ -492,49 +555,15 @@ fn preflight_cuda_shots(
                     },
                 )?;
                 max_outcome_count = max_outcome_count.max(outcome_count);
-                let descriptor_bytes = targets
-                    .len()
-                    .checked_mul(std::mem::size_of::<u32>())
-                    .ok_or(CoreError::ResourceSizeOverflow {
-                        operation: "CUDA measurement descriptor bytes",
-                    })?;
-                let mut target_values = try_reserve_vec::<u8>(descriptor_bytes)?;
-                let mut cbit_values = try_reserve_vec::<u8>(descriptor_bytes)?;
-                for &target in targets {
-                    let value = u32::try_from(target).map_err(|_| {
-                        CoreError::UnsupportedCapability(
-                            "CUDA measurement target indices must fit in u32",
-                        )
-                    })?;
-                    target_values.extend_from_slice(&value.to_le_bytes());
+                if targets.iter().any(|&t| u32::try_from(t).is_err()) {
+                    unsupported.get_or_insert(CoreError::UnsupportedCapability(
+                        "CUDA measurement target indices must fit in u32",
+                    ));
+                } else if cbits.iter().any(|&c| u32::try_from(c).is_err()) {
+                    unsupported.get_or_insert(CoreError::UnsupportedCapability(
+                        "CUDA measurement classical indices must fit in u32",
+                    ));
                 }
-                for &cbit in cbits {
-                    let value = u32::try_from(cbit).map_err(|_| {
-                        CoreError::UnsupportedCapability(
-                            "CUDA measurement classical indices must fit in u32",
-                        )
-                    })?;
-                    cbit_values.extend_from_slice(&value.to_le_bytes());
-                }
-                measurements.try_reserve_exact(1).map_err(|error| {
-                    CoreError::ResourceAllocationFailed {
-                        requested_bytes: measurements
-                            .len()
-                            .checked_add(1)
-                            .and_then(|entries| {
-                                entries.checked_mul(std::mem::size_of::<CudaShotMeasurementInput>())
-                            })
-                            .unwrap_or(usize::MAX),
-                        message: error.to_string(),
-                    }
-                })?;
-                measurements.push(CudaShotMeasurementInput {
-                    targets: target_values,
-                    cbits: cbit_values,
-                    target_count: targets.len(),
-                    outcome_count,
-                    descriptor_bytes,
-                });
             }
             _ => match preflight_gate(n_qubits, gate) {
                 Ok(()) => {
@@ -554,20 +583,13 @@ fn preflight_cuda_shots(
             },
         }
     }
-    if let Some(error) = unsupported {
-        return Err(error);
-    }
-    if precision != crate::statevector::Precision::F32 {
-        return Err(CoreError::UnsupportedCapability(
-            "cuda shot execution supports only f32",
-        ));
-    }
     if shots > 0 {
         u32::try_from(shots - 1).map_err(|_| CoreError::ResourceSizeOverflow {
             operation: "CUDA shot RNG index range",
         })?;
     }
 
+    validate_measurement_count(measurement_count)?;
     let state_len = crate::statevector::state_len(n_qubits)?;
     let state_bytes = resource::state_buffers_bytes(state_len)?;
     let classical_words = if measurement_count == 0 {
@@ -597,8 +619,64 @@ fn preflight_cuda_shots(
         })?;
     let probability_count = max_outcome_count.max(1);
     let probability_bytes = resource::state_component_bytes(probability_count)?;
-    let device_measurements = Vec::new();
-    let mut device_measurements = device_measurements;
+    let outcome_bytes = measurement_outcome_words(probability_count) * std::mem::size_of::<u32>();
+    if measurement_count != 0 && needs_unitary_scratch {
+        crate::simulator::resource::cuda_unitary_upload_peak(gates, 0)?;
+    }
+    if let Some(error) = unsupported {
+        return Err(error);
+    }
+    if precision != crate::statevector::Precision::F32 {
+        return Err(CoreError::UnsupportedCapability(
+            "cuda shot execution supports only f32",
+        ));
+    }
+
+    let mut measurements = Vec::new();
+    for gate in gates {
+        let Gate::Measurement { targets, cbits } = gate else {
+            continue;
+        };
+        // The first pass bounded the width below usize::BITS and checked both index lists.
+        let outcome_count = 1usize << targets.len();
+        let descriptor_bytes = targets.len() * std::mem::size_of::<u32>();
+        let mut target_values = try_reserve_vec::<u8>(descriptor_bytes)?;
+        let mut cbit_values = try_reserve_vec::<u8>(descriptor_bytes)?;
+        for &target in targets {
+            let value = u32::try_from(target).map_err(|_| {
+                CoreError::UnsupportedCapability("CUDA measurement target indices must fit in u32")
+            })?;
+            target_values.extend_from_slice(&value.to_le_bytes());
+        }
+        for &cbit in cbits {
+            let value = u32::try_from(cbit).map_err(|_| {
+                CoreError::UnsupportedCapability(
+                    "CUDA measurement classical indices must fit in u32",
+                )
+            })?;
+            cbit_values.extend_from_slice(&value.to_le_bytes());
+        }
+        measurements
+            .try_reserve_exact(1)
+            .map_err(|error| CoreError::ResourceAllocationFailed {
+                requested_bytes: measurements
+                    .len()
+                    .checked_add(1)
+                    .and_then(|entries| {
+                        entries.checked_mul(std::mem::size_of::<CudaShotMeasurementInput>())
+                    })
+                    .unwrap_or(usize::MAX),
+                message: error.to_string(),
+            })?;
+        measurements.push(CudaShotMeasurementInput {
+            targets: target_values,
+            cbits: cbit_values,
+            target_count: targets.len(),
+            outcome_count,
+            descriptor_bytes,
+        });
+    }
+    let mut device_measurements = Vec::new();
     device_measurements
         .try_reserve_exact(measurement_count)
         .map_err(|error| CoreError::ResourceAllocationFailed {
@@ -610,6 +688,7 @@ fn preflight_cuda_shots(
         state_len,
         state_bytes,
         probability_bytes,
+        outcome_bytes,
         classical_words,
         classical_bytes,
         classical_limbs,
@@ -660,6 +739,7 @@ fn preflight_shot_device_allocations(
     for bytes in [
         resource::state_component_bytes(layout.state_len)?,
         layout.probability_bytes,
+        layout.outcome_bytes,
         layout.classical_bytes,
         std::mem::size_of::<u32>(),
     ] {
@@ -677,6 +757,15 @@ fn preflight_shot_device_allocations(
                 resource::preflight_allocation(bytes, limit_bytes)?;
             }
         }
+    }
+    // CubeCL's unchecked elemwise helper narrows the number of workgroups.
+    // Check the same launch extents before allocation; vendor limits and
+    // allocation diagnostics retain their existing, separate meanings.
+    kernels::preflight_shot_grid(context, layout.state_len.max(layout.classical_words).max(1))?;
+    kernels::preflight_shot_grid(context, layout.state_len)?;
+    kernels::preflight_shot_grid(context, 1)?;
+    for measurement in &layout.measurements {
+        kernels::preflight_shot_grid(context, measurement.outcome_count)?;
     }
     Ok(())
 }
@@ -1159,12 +1248,7 @@ fn preflight_gate(n_qubits: usize, gate: &Gate) -> Result<(), CoreError> {
             ));
         }
         validate_distinct_targets(n_qubits, targets)?;
-        if unitary.precision() != MatrixPrecision::F32 {
-            return Err(CoreError::UnsupportedPrecision(
-                "cuda does not support f64 unitary_matrix payloads".to_owned(),
-            ));
-        }
-        return Ok(());
+        return unitary.validate_f32_execution_coefficients();
     }
     if let Some((target, _)) = gate.single_qubit_matrix() {
         validate_target(n_qubits, target)?;
@@ -1175,6 +1259,13 @@ fn preflight_gate(n_qubits: usize, gate: &Gate) -> Result<(), CoreError> {
         return Ok(());
     }
     match gate {
+        Gate::GlobalPhase { .. } => Ok(()),
+        Gate::Pauli { targets, .. } | Gate::PauliRotation { targets, .. } => {
+            // Circuit construction already checks nonempty, equally sized, distinct factors.
+            targets
+                .iter()
+                .try_for_each(|&target| validate_target(n_qubits, target))
+        }
         Gate::Cnot { control, target } => validate_distinct_targets(n_qubits, &[*control, *target]),
         Gate::Cz { control, target } => validate_distinct_targets(n_qubits, &[*control, *target]),
         Gate::Swap { target1, target2 } => {
@@ -1185,11 +1276,77 @@ fn preflight_gate(n_qubits: usize, gate: &Gate) -> Result<(), CoreError> {
             control2,
             target,
         } => validate_distinct_targets(n_qubits, &[*control1, *control2, *target]),
+        Gate::MultiControlled {
+            controls, target, ..
+        } => {
+            // Circuit construction already checks uniqueness, disjointness and
+            // the unitary matrix. Preserve CUDA's pre-context qubit validation.
+            for &control in controls {
+                validate_target(n_qubits, control)?;
+            }
+            validate_target(n_qubits, *target)
+        }
         Gate::UnitaryMatrix(_) => unreachable!("unitary matrices return above"),
         _ => Err(CoreError::UnsupportedCapability(
             "cuda gate is outside the f32 core parity contract",
         )),
     }
+}
+
+#[cfg(test)]
+#[test]
+fn cuda_pauli_preflight_preserves_target_and_angle_errors() -> Result<(), CoreError> {
+    let pauli = Gate::pauli(vec![2, 0, 1], vec![Pauli::Y, Pauli::X, Pauli::Z])?;
+    let rotation = Gate::pauli_rotation(vec![0, 2], vec![Pauli::Y, Pauli::X], f64::MAX)?;
+    for gate in [pauli, rotation] {
+        preflight_gate(3, &gate)?;
+        assert_eq!(preflight_gate(2, &gate), Err(CoreError::QubitOutOfRange(2)));
+    }
+    preflight_gate(1, &Gate::global_phase(f64::MAX)?)?;
+    for angle in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        let rotation = Gate::PauliRotation {
+            targets: vec![0],
+            paulis: vec![Pauli::Y],
+            angle,
+        };
+        assert_eq!(
+            preflight_gate(1, &rotation),
+            Err(CoreError::InvalidGateParameter("pauli_rotation angle"))
+        );
+        let phase = Gate::GlobalPhase { phi: angle };
+        assert_eq!(
+            preflight_gate(1, &phase),
+            Err(CoreError::InvalidGateParameter("global_phase phi"))
+        );
+        assert_eq!(
+            validate_f32_density_gates(1, &[phase]),
+            Err(CoreError::InvalidGateParameter("global phase"))
+        );
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+#[test]
+fn cuda_multi_controlled_preflight_checks_control_and_target_before_context() {
+    use crate::gate::SingleQubitMatrixF64;
+
+    let matrix = SingleQubitMatrixF64 {
+        re: [0.0, 1.0, 1.0, 0.0],
+        im: [0.0; 4],
+    };
+    let valid = Gate::multi_controlled(vec![3, 0, 2], 1, matrix);
+    assert_eq!(valid.and_then(|gate| preflight_gate(4, &gate)), Ok(()));
+    let invalid_control = Gate::multi_controlled(vec![4, 0, 2], 1, matrix);
+    assert_eq!(
+        invalid_control.and_then(|gate| preflight_gate(4, &gate)),
+        Err(CoreError::QubitOutOfRange(4))
+    );
+    let invalid_target = Gate::multi_controlled(vec![3, 0, 2], 5, matrix);
+    assert_eq!(
+        invalid_target.and_then(|gate| preflight_gate(4, &gate)),
+        Err(CoreError::QubitOutOfRange(5))
+    );
 }
 
 fn validate_gate_parameters(gate: &Gate) -> Result<(), CoreError> {
@@ -1201,6 +1358,8 @@ fn validate_gate_parameters(gate: &Gate) -> Result<(), CoreError> {
         }
     };
     match gate {
+        Gate::GlobalPhase { phi } => finite(*phi, "global_phase phi"),
+        Gate::PauliRotation { angle, .. } => finite(*angle, "pauli_rotation angle"),
         Gate::Rx { angle, .. } => finite(*angle, "rx angle"),
         Gate::Ry { angle, .. } => finite(*angle, "ry angle"),
         Gate::Rz { angle, .. } => finite(*angle, "rz angle"),
@@ -1483,18 +1642,21 @@ fn validate_components(real: &[f32], imag: &[f32], context: &'static str) -> Res
             "cuda statevector amplitudes must be finite",
         ));
     }
-    let norm = real
-        .iter()
-        .chain(imag)
-        .map(|value| value * value)
-        .sum::<f32>();
-    if !within_amplitude_tolerance(norm, 1.0) {
+    if !cuda_f32_norm_accepted(real.iter().chain(imag).copied()) {
         return Err(CoreError::InvalidInput(match context {
             "cuda f32 input statevector" => "cuda f32 input statevector must have norm one",
             _ => "cuda readback statevector must have norm one",
         }));
     }
     Ok(())
+}
+
+/// The CUDA preflight/readback mass predicate, in `SoA` order: all real
+/// components, then all imaginary components. No cardinality check is made.
+#[must_use]
+pub fn cuda_f32_norm_accepted(values: impl Iterator<Item = f32>) -> bool {
+    let norm = values.map(|value| value * value).sum::<f32>();
+    within_amplitude_tolerance(norm, 1.0)
 }
 
 pub(crate) fn within_amplitude_tolerance(actual: f32, expected: f32) -> bool {
@@ -1508,4 +1670,55 @@ pub(crate) fn statevector_ledger(state: &CudaStatevector) -> String {
         .map(|(real, imag)| format!("{real}+{imag}i"))
         .collect::<Vec<_>>()
         .join(", ")
+}
+
+#[cfg(all(test, target_pointer_width = "64"))]
+mod shot_width_tests {
+    #![allow(clippy::expect_used)]
+    use super::*;
+    use crate::{error::CoreErrorCode, statevector::Precision};
+
+    fn measure(arity: usize) -> Gate {
+        Gate::Measurement {
+            targets: (0..arity).collect(),
+            cbits: (64..64 + arity).collect(),
+        }
+    }
+
+    #[test]
+    fn cuda_shot_outcome_layout_uses_four_or_eight_bytes() {
+        for (arities, expected) in [([1, 32], 4), ([32, 33], 8), ([33, 1], 8), ([60, 1], 8)] {
+            let gates = arities.map(measure);
+            let layout = preflight_cuda_shots(
+                *arities.iter().max().expect("two arities"),
+                128,
+                &gates,
+                1,
+                Precision::F32,
+            )
+            .expect("checked host metadata only");
+            assert_eq!(layout.outcome_bytes, expected);
+            assert_eq!(layout.classical_words, 4);
+            assert_eq!(layout.classical_limbs, 2);
+            for (descriptor, arity) in layout.measurements.iter().zip(arities) {
+                assert_eq!(descriptor.outcome_count, 1 << arity);
+                assert_eq!(
+                    measurement_outcome_words(descriptor.outcome_count),
+                    if arity <= 32 { 1 } else { 2 }
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn cuda_wide_shot_layout_preserves_input_errors() {
+        let malformed = Gate::Measurement {
+            targets: vec![0, 0],
+            cbits: vec![0, 1],
+        };
+        assert!(matches!(
+            preflight_cuda_shots(33, 128, &[measure(33), malformed], 1, Precision::F32),
+            Err(error) if error.code() == CoreErrorCode::InvalidInput,
+        ));
+    }
 }

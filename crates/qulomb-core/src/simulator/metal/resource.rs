@@ -11,7 +11,7 @@ use cubecl::prelude::*;
 use crate::{
     compact_counts::MAX_COMPACT_NATIVE_COUNT_ENTRIES,
     error::CoreError,
-    simulator::ExecutionPlan,
+    simulator::{resource::measurement_outcome_words, ExecutionPlan},
     statevector::{state_len, LogicalIndexLanes},
 };
 
@@ -41,6 +41,7 @@ pub(super) struct MetalShotDeviceLayout {
     pub(super) row_words: usize,
     pub(super) row_bytes: usize,
     pub(super) shot_u32_bytes: usize,
+    pub(super) outcome_bytes: usize,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -136,6 +137,11 @@ pub(super) fn checked_shot_device_layout(
             .ok_or(CoreError::ResourceSizeOverflow {
                 operation: "shot u32 buffer bytes",
             })?;
+    let outcome_bytes = checked_allocation_bytes(
+        shots,
+        measurement_outcome_words(max_outcomes) * std::mem::size_of::<u32>(),
+        "shot selected outcome bytes",
+    )?;
     Ok(MetalShotDeviceLayout {
         state_len,
         classical_limbs,
@@ -149,6 +155,7 @@ pub(super) fn checked_shot_device_layout(
         row_words,
         row_bytes,
         shot_u32_bytes,
+        outcome_bytes,
     })
 }
 
@@ -548,6 +555,33 @@ mod tests {
         assert_eq!(layout.row_words, 6);
         assert_eq!(layout.row_bytes, 72);
         assert_eq!(layout.shot_u32_bytes, 12);
+        assert_eq!(layout.outcome_bytes, 12);
+    }
+
+    #[cfg(target_pointer_width = "64")]
+    #[test]
+    fn shot_device_layout_wide_results_use_two_words_without_allocating_state() {
+        let narrow = checked_shot_device_layout(33, 66, 2, 32, 256).unwrap();
+        let wide = checked_shot_device_layout(33, 66, 2, 33, 256).unwrap();
+        assert_eq!((narrow.shot_u32_bytes, narrow.outcome_bytes), (8, 8));
+        assert_eq!((wide.shot_u32_bytes, wide.outcome_bytes), (8, 16));
+        assert_eq!(
+            (wide.state_bytes, wide.probability_bytes),
+            (1 << 36, 1 << 36)
+        );
+        assert_eq!(
+            preflight_allocation(
+                wide.state_bytes,
+                MetalResourceLimits {
+                    max_allocation_bytes: 1 << 30,
+                    alignment_bytes: 256,
+                },
+            ),
+            Err(CoreError::ResourceLimitExceeded {
+                requested_bytes: 1 << 36,
+                limit_bytes: 1 << 30,
+            })
+        );
     }
 
     #[test]

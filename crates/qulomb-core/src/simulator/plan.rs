@@ -14,7 +14,7 @@ use std::cell::Cell;
 use crate::{
     circuit::Circuit,
     error::CoreError,
-    gate::Gate,
+    gate::{Gate, MatrixPrecision},
     statevector::{state_len, try_reserve_vec, Precision, ResourceEstimate, StateVector},
 };
 
@@ -199,18 +199,36 @@ where
         ));
     }
     let mut norm = CompensatedSum::default();
+    let mut exceeds_norm_bound = false;
     for (re, im) in values {
         if !re.is_finite() || !im.is_finite() {
             return Err(CoreError::InvalidInput(
                 "initial_state values must be finite",
             ));
         }
-        norm.add(re * re + im * im);
+        if !exceeds_norm_bound {
+            // A component above 2 alone excludes normalization. Do not square it,
+            // but keep checking values so a later non-finite component wins.
+            if let Some(contribution) = bounded_norm_contribution_f64(re, im) {
+                norm.add(contribution);
+            } else {
+                exceeds_norm_bound = true;
+            }
+        }
     }
-    if (norm.finish() - 1.0).abs() > 1e-12 {
+    if exceeds_norm_bound || (norm.finish() - 1.0).abs() > 1e-12 {
         return Err(CoreError::InvalidInput("initial_state must be normalized"));
     }
     Ok(())
+}
+
+// The caller checks that both components are finite first.
+fn bounded_norm_contribution_f64(re: f64, im: f64) -> Option<f64> {
+    if re.abs() <= 2.0 && im.abs() <= 2.0 {
+        Some(re * re + im * im)
+    } else {
+        None
+    }
 }
 
 /// Validate an interleaved single-precision statevector before ownership
@@ -365,11 +383,53 @@ pub(crate) struct HostPlan {
     diagonal_descriptor_bytes: usize,
     diagonal_phase_bytes: usize,
     fused_scratch_bytes: usize,
-    unitary_arity: usize,
+    unitary_conversion_bytes: usize,
+    unitary_staging_bytes: usize,
     unitary_matrix_bytes: usize,
     unitary_target_bytes: usize,
     #[cfg(feature = "cuda")]
     cuda_fused_operations: Option<Vec<LoweredOperation>>,
+}
+
+fn largest_unitary(circuit: &Circuit, generic_arity: usize) -> Option<(usize, bool)> {
+    circuit
+        .gates()
+        .iter()
+        .filter_map(|gate| match gate {
+            Gate::UnitaryMatrix(unitary) if unitary.targets().len() >= generic_arity => Some((
+                unitary.targets().len(),
+                unitary.precision() == MatrixPrecision::F64,
+            )),
+            _ => None,
+        })
+        .max()
+}
+
+// Only the requested capacities are known before building the snapshot.
+// A successful reservation can still increase the actual lifetime sum.
+fn validate_metal_shot_peak(circuit: &Circuit) -> Result<(), CoreError> {
+    let len = state_len(circuit.n_qubits())? as u128;
+    let pair = len * 2 * size_of::<f32>() as u128;
+    let mut peak = circuit.snapshot_required_bytes()? as u128 + 2 * pair;
+    let mut device = 4;
+    let mut host = 2;
+    if let Some((arity, convert)) = largest_unitary(circuit, 1) {
+        let plane = super::resource::unitary_plane_bytes(arity)? as u128;
+        device += 6;
+        host += 2 * u128::from(convert);
+        peak += pair
+            + (2 + 2 * u128::from(convert)) * plane
+            + arity as u128
+                * (4 * size_of::<u32>() + size_of::<crate::statevector::LogicalIndexLanes>())
+                    as u128;
+    }
+    peak += device * size_of::<DeviceAllocationMember>() as u128
+        + host * size_of::<HostAllocationMember>() as u128;
+    usize::try_from(peak)
+        .map(|_| ())
+        .map_err(|_| CoreError::ResourceSizeOverflow {
+            operation: "Metal shot minimum execution peak",
+        })
 }
 
 impl HostPlan {
@@ -504,39 +564,45 @@ impl HostPlan {
         } else {
             0
         };
-        let mut unitary_arity = 0usize;
-        let mut unitary_matrix_bytes = 0usize;
-        let mut unitary_target_bytes = 0usize;
-        for gate in circuit.gates() {
-            if let Gate::UnitaryMatrix(unitary) = gate {
-                let arity = unitary.targets().len();
-                if arity >= 3 {
-                    unitary_arity = unitary_arity.max(arity);
-                    let dim = 1usize.checked_shl(arity as u32).ok_or(
-                        CoreError::ResourceSizeOverflow {
-                            operation: "unitary dimension",
-                        },
-                    )?;
-                    let elements = dim
-                        .checked_mul(dim)
-                        .ok_or(CoreError::ResourceSizeOverflow {
-                            operation: "unitary matrix elements",
-                        })?;
-                    let bytes = elements.checked_mul(std::mem::size_of::<f32>()).ok_or(
-                        CoreError::ResourceSizeOverflow {
-                            operation: "unitary matrix bytes",
-                        },
-                    )?;
-                    unitary_matrix_bytes = unitary_matrix_bytes.max(bytes);
-                    unitary_target_bytes = unitary_target_bytes.max(
-                        arity.checked_mul(std::mem::size_of::<u32>()).ok_or(
-                            CoreError::ResourceSizeOverflow {
-                                operation: "unitary target mask bytes",
-                            },
-                        )?,
-                    );
-                }
+        let generic_arity = match backend {
+            PlanBackend::MetalShots => 1,
+            #[cfg(feature = "cuda")]
+            PlanBackend::CudaDirect => 2,
+            PlanBackend::MetalDirect | PlanBackend::MetalFused(_) => 3,
+            _ => usize::MAX,
+        };
+        // Each additional target quadruples each device plane, exceeding
+        // even a smaller gate's two extra conversion planes. Break ties by
+        // storage precision so sequential gates never stack their uploads.
+        let largest = largest_unitary(&circuit, generic_arity);
+        let mut unitary_matrix_bytes = 0;
+        let mut unitary_target_bytes = 0;
+        let mut unitary_conversion_bytes = 0;
+        let mut unitary_staging_bytes = 0;
+        if let Some((arity, convert)) = largest {
+            unitary_matrix_bytes = super::resource::unitary_plane_bytes(arity)?;
+            unitary_target_bytes =
+                arity
+                    .checked_mul(size_of::<u32>())
+                    .ok_or(CoreError::ResourceSizeOverflow {
+                        operation: "unitary target mask bytes",
+                    })?;
+            if convert {
+                unitary_conversion_bytes = unitary_matrix_bytes;
             }
+            unitary_staging_bytes = match backend {
+                #[cfg(feature = "cuda")]
+                PlanBackend::CudaDirect => {
+                    super::resource::cuda_unitary_staging_bytes(arity, unitary_matrix_bytes)?
+                }
+                _ => arity
+                    .checked_mul(
+                        2 * size_of::<u32>() + size_of::<crate::statevector::LogicalIndexLanes>(),
+                    )
+                    .ok_or(CoreError::ResourceSizeOverflow {
+                        operation: "Metal unitary host masks and lanes",
+                    })?,
+            };
         }
         let snapshot_bytes = circuit.snapshot_storage_bytes()?;
         #[cfg(test)]
@@ -553,7 +619,8 @@ impl HostPlan {
             diagonal_descriptor_bytes,
             diagonal_phase_bytes,
             fused_scratch_bytes,
-            unitary_arity,
+            unitary_conversion_bytes,
+            unitary_staging_bytes,
             unitary_matrix_bytes,
             unitary_target_bytes,
             #[cfg(feature = "cuda")]
@@ -631,8 +698,40 @@ impl<'a> ExecutionPlan<'a> {
             })
             .max()
             .unwrap_or(0);
-        let _ =
+        let layout =
             MetalShotLayout::checked(circuit.n_qubits(), circuit.n_clbits(), shots, max_targets)?;
+        validate_metal_shot_peak(circuit)?;
+        if shots != 0 {
+            u32::try_from(
+                circuit
+                    .gates()
+                    .iter()
+                    .filter(|gate| matches!(gate, Gate::Measurement { .. }))
+                    .count()
+                    .saturating_sub(1),
+            )
+            .map_err(|_| CoreError::ResourceSizeOverflow {
+                operation: "measurement ordinal conversion",
+            })?;
+        }
+        PlanBackendKind::MetalShots.validate_precision(precision)?;
+        // The generated measurement kernel consumes u32 destination descriptors.
+        // Reject an unrepresentable destination before any device allocation.
+        // Zero shots do not create measurement descriptors.
+        if shots != 0 {
+            let measurements = circuit.gates().iter().filter_map(|gate| match gate {
+                Gate::Measurement { cbits, .. } => Some(cbits),
+                _ => None,
+            });
+            for cbits in measurements {
+                for &cbit in cbits {
+                    MetalShotLayout::classical_descriptor(cbit)?;
+                }
+            }
+            if max_targets != 0 {
+                layout.validate_measurement_indices()?;
+            }
+        }
         Self::new_with_readback(
             circuit,
             RunOptions {
@@ -777,11 +876,11 @@ impl<'a> ExecutionPlan<'a> {
         let diagonal_descriptor_bytes = host.diagonal_descriptor_bytes;
         let diagonal_phase_bytes = host.diagonal_phase_bytes;
         let fused_scratch_bytes = host.fused_scratch_bytes;
-        let unitary_arity = host.unitary_arity;
+        let unitary_conversion_bytes = host.unitary_conversion_bytes;
         let unitary_matrix_bytes = host.unitary_matrix_bytes;
         let unitary_target_bytes = host.unitary_target_bytes;
         let snapshot_bytes = host.snapshot_bytes;
-        let unitary_device_allocations = if unitary_arity >= 3 {
+        let unitary_device_allocations = if unitary_matrix_bytes != 0 {
             let state_bytes =
                 ResourceEstimate::for_statevector(circuit.n_qubits(), options.precision)?
                     .single_allocation_bytes();
@@ -857,11 +956,7 @@ impl<'a> ExecutionPlan<'a> {
         };
         let host_allocation_count = cpu_output_count
             .checked_add(readback_allocation_count)
-            .and_then(|count| {
-                count.checked_add(
-                    usize::from(backend.uses_device_allocations() && unitary_matrix_bytes != 0) * 2,
-                )
-            })
+            .and_then(|count| count.checked_add(usize::from(unitary_conversion_bytes != 0) * 2))
             .and_then(|count| count.checked_add(2))
             .and_then(|count| count.checked_add(usize::from(diagonal_gate_count != 0) * 3))
             .ok_or(CoreError::ResourceSizeOverflow {
@@ -895,12 +990,12 @@ impl<'a> ExecutionPlan<'a> {
                 }
             }
         }
-        if backend.uses_device_allocations() && unitary_matrix_bytes != 0 {
+        if unitary_conversion_bytes != 0 {
             host_allocations.push(HostAllocationMember::UnitaryHostConversionReal(
-                unitary_matrix_bytes,
+                unitary_conversion_bytes,
             ));
             host_allocations.push(HostAllocationMember::UnitaryHostConversionImaginary(
-                unitary_matrix_bytes,
+                unitary_conversion_bytes,
             ));
         }
         if let PlanReadback::Buffer {
@@ -986,6 +1081,7 @@ impl<'a> ExecutionPlan<'a> {
         let gate_phase = plan_host
             .checked_add(device_state)
             .and_then(|sum| sum.checked_add(scratch))
+            .and_then(|sum| sum.checked_add(host.unitary_staging_bytes))
             .and_then(|sum| sum.checked_add(if pre_dispatch_outputs { output } else { 0 }))
             .ok_or(CoreError::ResourceSizeOverflow {
                 operation: "device gate lifetime sum",
@@ -1130,6 +1226,17 @@ fn validate_gate_capabilities(
         return Err(CoreError::UnsupportedCapability(
             "measurement requires run_shots",
         ));
+    }
+    #[cfg(feature = "metal")]
+    if matches!(
+        backend,
+        PlanBackendKind::MetalDirect | PlanBackendKind::MetalFused | PlanBackendKind::MetalShots
+    ) {
+        for gate in circuit.gates() {
+            if let Gate::UnitaryMatrix(unitary) = gate {
+                unitary.validate_f32_execution_coefficients()?;
+            }
+        }
     }
     Ok(())
 }

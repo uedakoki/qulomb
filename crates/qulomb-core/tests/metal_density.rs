@@ -309,6 +309,42 @@ fn metal_density_complex_controlled_and_reversed_target_unitary_match_cpu() {
     }
 }
 
+fn metal_density_after_h(channel: &KrausChannel) -> DensityResult {
+    let mut builder = CircuitBuilder::new(1).unwrap();
+    builder.h(0).unwrap();
+    let terms = [Pauli::X, Pauli::Y, Pauli::Z].map(|p| vec![(p, 0)]);
+    metal::run_density(DensityRequest {
+        circuit: &builder.build().unwrap(),
+        options: RunOptions {
+            precision: Precision::F32,
+            initial_state: InitialState::Zero,
+        },
+        channel_applications: &[DensityChannelApplication::new(1, channel)],
+        output: DensityOutputRequest::ProbabilitiesAndPauliExpectations(&terms),
+        max_memory_bytes: None,
+    })
+    .unwrap()
+}
+
+#[test]
+#[ignore = "requires Apple Silicon Metal runtime"]
+fn metal_density_kraus_adjoint() {
+    // Apply diag(1, (3+4i)/5) once after H. The trace detects a missing conjugate.
+    let k = KrausOperator::new(vec![1.0, 0.0, 0.0, 0.6], vec![0.0, 0.0, 0.0, 0.8]).unwrap();
+    let channel = KrausChannel::new(vec![0], vec![k]).unwrap();
+    let result = metal_density_after_h(&channel);
+    assert_close(result.trace(), 1.0, 1.0e-5);
+    let diagonal = result.diagonal_probabilities().unwrap();
+    assert_eq!(diagonal.len(), 2);
+    for &p in diagonal {
+        assert_close(p, 0.5, 1.0e-5);
+    }
+    assert_eq!(result.pauli_expectations().len(), 3);
+    for (&value, expected) in result.pauli_expectations().iter().zip([0.6, 0.8, 0.0]) {
+        assert_close(value, expected, 1.0e-5);
+    }
+}
+
 fn amplitude_damping(gamma: f64) -> KrausChannel {
     let survival = (1.0 - gamma).sqrt();
     let decay = gamma.sqrt();
@@ -320,6 +356,33 @@ fn amplitude_damping(gamma: f64) -> KrausChannel {
         ],
     )
     .unwrap()
+}
+
+#[test]
+#[ignore = "requires Apple Silicon Metal runtime"]
+fn metal_density_kraus_representation() {
+    // Mix the two damping operators with [[3,4i],[4i,3]] / 5.
+    let mixed = KrausChannel::new(
+        vec![0],
+        vec![
+            KrausOperator::new(vec![0.6, 0.0, 0.0, 0.36], vec![0.0, 0.64, 0.0, 0.0]).unwrap(),
+            KrausOperator::new(vec![0.0, 0.48, 0.0, 0.0], vec![0.8, 0.0, 0.0, 0.48]).unwrap(),
+        ],
+    )
+    .unwrap();
+    for channel in [amplitude_damping(0.64), mixed] {
+        let result = metal_density_after_h(&channel);
+        assert_close(result.trace(), 1.0, 1.0e-5);
+        let diagonal = result.diagonal_probabilities().unwrap();
+        assert_eq!(diagonal.len(), 2);
+        assert_close(diagonal[0], 41.0 / 50.0, 1.0e-5);
+        assert_close(diagonal[1], 9.0 / 50.0, 1.0e-5);
+        let xyz = result.pauli_expectations();
+        assert_eq!(xyz.len(), 3);
+        assert_close(xyz[0], 3.0 / 5.0, 1.0e-5);
+        assert_close(xyz[2], 16.0 / 25.0, 1.0e-5);
+        assert_close(xyz[1], 0.0, 1.0e-5);
+    }
 }
 
 fn bit_flip(probability: f64) -> KrausChannel {

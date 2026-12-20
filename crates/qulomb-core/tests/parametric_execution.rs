@@ -99,6 +99,35 @@ fn run_cpu(circuit: &Circuit, precision: Precision) -> StateVector {
 }
 
 #[test]
+fn shared_slots_preserve_signed_zero_after_rebinding() {
+    let mut builder = ParametricCircuitBuilder::new(3, 0, 2).unwrap();
+    builder.push_rx(0, 0).unwrap();
+    builder.push_ry(1, 1).unwrap();
+    builder.push_rz(2, 0).unwrap();
+    let plan = builder.build();
+    let first = plan.bind(&[0.0, -0.0]).unwrap();
+    let second = plan.bind(&[-0.0, 0.0]).unwrap();
+    for (circuit, a, b) in [(first, 0.0_f64, -0.0_f64), (second, -0.0, 0.0)] {
+        let [Gate::Rx {
+            target: 0,
+            angle: x,
+        }, Gate::Ry {
+            target: 1,
+            angle: y,
+        }, Gate::Rz {
+            target: 2,
+            angle: z,
+        }] = circuit.gates()
+        else {
+            panic!("unexpected bound gate sequence");
+        };
+        assert_eq!(x.to_bits(), a.to_bits());
+        assert_eq!(y.to_bits(), b.to_bits());
+        assert_eq!(z.to_bits(), a.to_bits());
+    }
+}
+
+#[test]
 fn reusable_plan_matches_concrete_cpu_execution_and_keeps_vectors_isolated() {
     let plan = plan_with_all_supported_families();
     let first_values = [0.19, -0.38, 0.71];

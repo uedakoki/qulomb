@@ -81,6 +81,29 @@ def test_global_phase_changes_amplitudes_but_not_probabilities_or_expectations()
     np.testing.assert_allclose(first_expectations, second_expectations, atol=1e-5, rtol=1e-5)
 
 
+def test_prepared_pauli_signs(supported_backend, backend_simulator) -> None:
+    """The two mixed terms have opposite signs despite the same Z distribution."""
+    f32 = supported_backend.precision is Precision.F32
+    state = np.array([0, 1, 1j, 0], dtype=np.complex64 if f32 else np.complex128)
+    state /= math.sqrt(2)
+    # Z0, Z1 and Z0 Z1 uniquely determine the two-qubit Z distribution.
+    terms = (
+        (("X", 0), ("Y", 1)),
+        (("Y", 0), ("X", 1)),
+        (("Z", 0),),
+        (("Z", 1),),
+        (("Z", 0), ("Z", 1)),
+    )
+    with backend_simulator._prepare_state(
+        CircuitBuilder(2).build(), initial_state=state
+    ) as prepared:
+        values, _, transferred, dispatches, _ = prepared._general_pauli_expectations(terms)
+    if supported_backend.device is not Device.CPU:
+        assert dispatches > 0
+        assert transferred == 4 * len(terms)
+    np.testing.assert_allclose(values, [1, -1, 0, 0, -1], atol=1e-6 if f32 else 1e-12, rtol=0)
+
+
 def test_only_explicitly_commuting_gate_orderings_are_swappable() -> None:
     first = CircuitBuilder(3).h(0).h(2).rz(1, 0.31).build()
     second = CircuitBuilder(3).rz(1, 0.31).h(2).h(0).build()
@@ -140,6 +163,70 @@ def test_fusion_runs_match_reference_across_continuous_and_barrier_boundaries(
 
     np.testing.assert_allclose(fused, unfused, atol=1e-5, rtol=1e-5)
     np.testing.assert_allclose(fused, expected, atol=1e-5, rtol=1e-5)
+
+
+@pytest.mark.parametrize("precision", ["f32", "f64"])
+def test_cpu_gate_prefixes_use_current_input(precision: str) -> None:
+    """Observe each prefix so inverse gates cannot hide a wrong local operation."""
+    sim = Simulator(Device.CPU, Precision(precision))
+    oracle = ReferenceSimulator(precision)
+    builder = CircuitBuilder(4)
+    reference = ReferenceCircuit(4)
+    dtype = np.complex64 if precision == "f32" else np.complex128
+    x = np.arange(1, 17, dtype=dtype) + 1j * np.arange(16, 0, -1, dtype=dtype)
+    x /= np.linalg.norm(x)
+    y = np.roll(x.conj(), 3)
+    matrix = [[0, 1j], [1, 0]]
+    gates = [
+        ("h", 2),
+        ("x", 0),
+        ("y", 2),
+        ("sqrtx", 0),
+        ("sqrtydag", 2),
+        ("rx", 2, 0.37),
+        ("ry", 0, -0.52),
+        ("sqrtxdag", 2),
+        ("sqrty", 0),
+        ("u2", 0, 0.3, -0.4),
+        ("u3", 2, -0.7, 0.1, 0.6),
+        ("unitary_matrix", [2], matrix),
+        ("cnot", 2, 0),
+        ("swap", 3, 1),
+        ("toffoli", 0, 3, 2),
+        ("z", 2),
+        ("s", 1),
+        ("tdag", 3),
+        ("t", 0),
+        ("sdag", 3),
+        ("rz", 1, 0.29),
+        ("u1", 2, 0.14),
+        ("cz", 1, 3),
+        ("global_phase", -0.41),
+        ("pauli", [2, 0], ["Z", "Z"]),
+        ("pauli_rotation", [1, 3], ["Z", "Z"], 0.47),
+        ("multi_controlled", [0, 2], 1, [[1j, 0], [0, 1]]),
+        ("unitary_matrix", [3, 0], np.diag([1, 1j, -1j, -1])),
+        ("pauli", [3, 0, 1], ["Z", "Y", "X"]),
+        ("pauli_rotation", [2, 0, 3], ["Y", "X", "Z"], -0.32),
+        ("multi_controlled", [3, 1], 0, matrix),
+        ("unitary_matrix", [2, 0], np.eye(4)[[2, 0, 3, 1]]),
+        ("unitary_matrix", [3, 0, 2], np.eye(8)[[3, 5, 7, 1, 4, 6, 0, 2]]),
+    ]
+    tol = _tolerance(precision)
+    for name, *args in gates:
+        getattr(builder, "_multi_controlled" if name == "multi_controlled" else name)(*args)
+        reference = getattr(reference, name)(*args)
+        circuit = builder.build()
+        assert sim._run_no_readback(circuit, x) is None
+        expected = oracle.run(reference, y)
+        for run in (sim.run, sim._run_unfused):
+            np.testing.assert_allclose(
+                run(circuit, y).to_numpy(),
+                expected,
+                atol=tol,
+                rtol=tol,
+                err_msg=name,
+            )
 
 
 def _sampling_case(index: int) -> tuple[object, ReferenceCircuit]:

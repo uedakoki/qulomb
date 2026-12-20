@@ -21,7 +21,7 @@ from ._types import CircuitLike, CircuitStateLike
 from .convert import convert_circuit
 from .errors import BackendContractError, UnsupportedOperatorError, UnsupportedStateError
 from .operator import _validate_term_indices_within_state, convert_operator
-from .state import _convert_state, evaluate_state_to_vector
+from .state import _convert_state, _evaluate
 
 type _EstimatorState = CircuitQuantumState | QuantumStateVector
 
@@ -218,8 +218,8 @@ def create_vector_overlap_estimator(
         bra: _EstimatorState,
     ) -> Estimate[float]:
         ket_state, bra_state = _require_overlap_pair(ket, bra)
-        ket_vector = evaluate_state_to_vector(ket_state, device=device, precision=precision).vector
-        bra_vector = evaluate_state_to_vector(bra_state, device=device, precision=precision).vector
+        ket_vector = _evaluate(ket_state, device=device, precision=precision).vector
+        bra_vector = _evaluate(bra_state, device=device, precision=precision).vector
         value = float(abs(np.vdot(bra_vector, ket_vector)) ** 2)
         return cast(Estimate[float], ExactEstimate(value=value))
 
@@ -256,8 +256,8 @@ def create_vector_overlap_weighted_sum_estimator(
 
         total = 0j
         for ket, bra, weight in zip(kets, bras, weights, strict=True):
-            ket_vector = evaluate_state_to_vector(ket, device=device, precision=precision).vector
-            bra_vector = evaluate_state_to_vector(bra, device=device, precision=precision).vector
+            ket_vector = _evaluate(ket, device=device, precision=precision).vector
+            bra_vector = _evaluate(bra, device=device, precision=precision).vector
             overlap_squared = float(abs(np.vdot(bra_vector, ket_vector)) ** 2)
             total += weight * overlap_squared
 

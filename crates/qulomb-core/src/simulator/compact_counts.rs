@@ -128,26 +128,30 @@ pub fn decode_dense_sample_counts(
     let mut counts = try_reserve_vec::<u32>(expected_len)?;
     counts.resize(expected_len, 0);
     for entry in decoded.entries {
-        let state_index = usize::try_from(entry.state_index).map_err(|_| {
-            CoreError::BackendExecutionFailed(
-                "compact native counts state index cannot be represented on this host".to_owned(),
-            )
-        })?;
-        let count = u32::try_from(entry.count).map_err(|_| {
-            CoreError::BackendExecutionFailed(
-                "compact native counts value cannot be represented by the legacy dense bridge"
-                    .to_owned(),
-            )
-        })?;
-        let destination = counts.get_mut(state_index).ok_or_else(|| {
-            CoreError::BackendExecutionFailed(
-                "validated compact native counts state index is outside the dense bridge"
-                    .to_owned(),
-            )
-        })?;
-        *destination = count;
+        write_dense_entry(&mut counts, entry)?;
     }
     Ok(counts)
+}
+
+fn write_dense_entry(counts: &mut [u32], entry: CompactNativeCount) -> Result<(), CoreError> {
+    let state_index = usize::try_from(entry.state_index).map_err(|_| {
+        CoreError::BackendExecutionFailed(
+            "compact native counts state index cannot be represented on this host".to_owned(),
+        )
+    })?;
+    let count = u32::try_from(entry.count).map_err(|_| {
+        CoreError::BackendExecutionFailed(
+            "compact native counts value cannot be represented by the legacy dense bridge"
+                .to_owned(),
+        )
+    })?;
+    let destination = counts.get_mut(state_index).ok_or_else(|| {
+        CoreError::BackendExecutionFailed(
+            "validated compact native counts state index is outside the dense bridge".to_owned(),
+        )
+    })?;
+    *destination = count;
+    Ok(())
 }
 
 #[cfg(test)]

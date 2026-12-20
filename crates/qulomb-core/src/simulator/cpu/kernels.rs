@@ -5,14 +5,23 @@
 //! simulator facade and plan consumer do not classify gates or implement
 //! numerical details here.
 
+mod pair;
+mod pauli;
+
 use crate::{
     circuit::Circuit,
     error::CoreError,
-    gate::{Gate, SingleQubitMatrix, SingleQubitMatrixF64, TwoQubitMatrix, TwoQubitMatrixF64},
+    gate::{
+        sin_cos_to_f32, Gate, SingleQubitMatrix, SingleQubitMatrixF64, TwoQubitMatrix,
+        TwoQubitMatrixF64,
+    },
     statevector::{qubit_mask, state_len, try_reserve_vec, StateVector, StateVectorPartsMut},
 };
 
-use super::super::{fusion::LoweredOperation, Pauli};
+use super::{
+    super::{fusion::LoweredOperation, Pauli},
+    sequence::try_gates,
+};
 
 pub(super) fn run_f32(
     circuit: &Circuit,
@@ -25,7 +34,7 @@ pub(super) fn run_f32(
         ));
     };
     if let Some(operations) = lowered_operations {
-        for operation in operations {
+        try_gates(operations, &mut |operation| {
             match operation {
                 LoweredOperation::DiagonalRun(run) => apply_diagonal_run_f32(re, im, run.gates()),
                 LoweredOperation::SingleQubitMatrix(target_matrix) => {
@@ -41,13 +50,11 @@ pub(super) fn run_f32(
                     unreachable!("CPU lowering expands fused runs into single-qubit operations")
                 }
             }
-        }
-        return Ok(());
+            Ok(())
+        })
+    } else {
+        try_gates(circuit.gates(), &mut |gate| apply_gate_f32(re, im, gate))
     }
-    for gate in circuit.gates() {
-        apply_gate_f32(re, im, gate)?;
-    }
-    Ok(())
 }
 
 /// Apply one validated gate to an f32 statevector.
@@ -120,7 +127,7 @@ pub(super) fn run_f64(
         ));
     };
     if let Some(operations) = lowered_operations {
-        for operation in operations {
+        try_gates(operations, &mut |operation| {
             match operation {
                 LoweredOperation::DiagonalRun(run) => apply_diagonal_run_f64(re, im, run.gates()),
                 LoweredOperation::SingleQubitGate(gate) => apply_gate_f64(re, im, gate)?,
@@ -132,13 +139,11 @@ pub(super) fn run_f64(
                     unreachable!("f64 CPU lowering retains source single-qubit gates")
                 }
             }
-        }
-        return Ok(());
+            Ok(())
+        })
+    } else {
+        try_gates(circuit.gates(), &mut |gate| apply_gate_f64(re, im, gate))
     }
-    for gate in circuit.gates() {
-        apply_gate_f64(re, im, gate)?;
-    }
-    Ok(())
 }
 
 /// Apply one validated gate to an f64 statevector.
@@ -233,7 +238,7 @@ fn diagonal_factor_f32(gate: &Gate, index: usize) -> (f32, f32) {
     }
     match gate {
         Gate::GlobalPhase { phi } => {
-            let (im, re) = (*phi as f32).sin_cos();
+            let (im, re) = sin_cos_to_f32(*phi);
             (re, im)
         }
         Gate::Cz { control, target } => {
@@ -246,7 +251,7 @@ fn diagonal_factor_f32(gate: &Gate, index: usize) -> (f32, f32) {
         Gate::Pauli { targets, .. } => (z_parity_sign(index, targets) as f32, 0.0),
         Gate::PauliRotation { targets, angle, .. } => {
             let eigenvalue = z_parity_sign(index, targets) as f32;
-            let (sine, cosine) = (*angle as f32 / 2.0).sin_cos();
+            let (sine, cosine) = sin_cos_to_f32(*angle / 2.0);
             (cosine, -sine * eigenvalue)
         }
         Gate::MultiControlled {
@@ -344,11 +349,11 @@ fn diagonal_unitary_factor_f64(
     }
 }
 
-fn complex_mul_f32(lhs: (f32, f32), rhs: (f32, f32)) -> (f32, f32) {
+pub(in crate::simulator) fn complex_mul_f32(lhs: (f32, f32), rhs: (f32, f32)) -> (f32, f32) {
     (lhs.0 * rhs.0 - lhs.1 * rhs.1, lhs.0 * rhs.1 + lhs.1 * rhs.0)
 }
 
-fn complex_mul_f64(lhs: (f64, f64), rhs: (f64, f64)) -> (f64, f64) {
+pub(in crate::simulator) fn complex_mul_f64(lhs: (f64, f64), rhs: (f64, f64)) -> (f64, f64) {
     (lhs.0 * rhs.0 - lhs.1 * rhs.1, lhs.0 * rhs.1 + lhs.1 * rhs.0)
 }
 
@@ -366,28 +371,21 @@ fn apply_single_qubit_f32(
     matrix: SingleQubitMatrix,
 ) {
     let stride = validated_qubit_mask(target);
-    for base in (0..re.len()).step_by(stride << 1) {
-        for offset in 0..stride {
-            let i0 = base + offset;
-            let i1 = i0 + stride;
-            let a0_re = re[i0];
-            let a0_im = im[i0];
-            let a1_re = re[i1];
-            let a1_im = im[i1];
-            re[i0] = matrix.re[0] * a0_re - matrix.im[0] * a0_im + matrix.re[1] * a1_re
-                - matrix.im[1] * a1_im;
-            im[i0] = matrix.re[0] * a0_im
-                + matrix.im[0] * a0_re
-                + matrix.re[1] * a1_im
-                + matrix.im[1] * a1_re;
-            re[i1] = matrix.re[2] * a0_re - matrix.im[2] * a0_im + matrix.re[3] * a1_re
-                - matrix.im[3] * a1_im;
-            im[i1] = matrix.re[2] * a0_im
-                + matrix.im[2] * a0_re
-                + matrix.re[3] * a1_im
-                + matrix.im[3] * a1_re;
-        }
-    }
+    pair::apply(re, im, stride, |[(a0_re, a0_im), (a1_re, a1_im)]| {
+        let low_re = matrix.re[0] * a0_re - matrix.im[0] * a0_im + matrix.re[1] * a1_re
+            - matrix.im[1] * a1_im;
+        let low_im = matrix.re[0] * a0_im
+            + matrix.im[0] * a0_re
+            + matrix.re[1] * a1_im
+            + matrix.im[1] * a1_re;
+        let high_re = matrix.re[2] * a0_re - matrix.im[2] * a0_im + matrix.re[3] * a1_re
+            - matrix.im[3] * a1_im;
+        let high_im = matrix.re[2] * a0_im
+            + matrix.im[2] * a0_re
+            + matrix.re[3] * a1_im
+            + matrix.im[3] * a1_re;
+        [(low_re, low_im), (high_re, high_im)]
+    });
 }
 
 fn apply_single_qubit_f64(
@@ -397,29 +395,21 @@ fn apply_single_qubit_f64(
     matrix: SingleQubitMatrixF64,
 ) {
     let stride = validated_qubit_mask(target);
-    let re_len = re.len();
-    for base in (0..re_len).step_by(stride << 1) {
-        for offset in 0..stride {
-            let i0 = base + offset;
-            let i1 = i0 + stride;
-            let a0_re = re[i0];
-            let a0_im = im[i0];
-            let a1_re = re[i1];
-            let a1_im = im[i1];
-            re[i0] = matrix.re[0] * a0_re - matrix.im[0] * a0_im + matrix.re[1] * a1_re
-                - matrix.im[1] * a1_im;
-            im[i0] = matrix.re[0] * a0_im
-                + matrix.im[0] * a0_re
-                + matrix.re[1] * a1_im
-                + matrix.im[1] * a1_re;
-            re[i1] = matrix.re[2] * a0_re - matrix.im[2] * a0_im + matrix.re[3] * a1_re
-                - matrix.im[3] * a1_im;
-            im[i1] = matrix.re[2] * a0_im
-                + matrix.im[2] * a0_re
-                + matrix.re[3] * a1_im
-                + matrix.im[3] * a1_re;
-        }
-    }
+    pair::apply(re, im, stride, |[(a0_re, a0_im), (a1_re, a1_im)]| {
+        let low_re = matrix.re[0] * a0_re - matrix.im[0] * a0_im + matrix.re[1] * a1_re
+            - matrix.im[1] * a1_im;
+        let low_im = matrix.re[0] * a0_im
+            + matrix.im[0] * a0_re
+            + matrix.re[1] * a1_im
+            + matrix.im[1] * a1_re;
+        let high_re = matrix.re[2] * a0_re - matrix.im[2] * a0_im + matrix.re[3] * a1_re
+            - matrix.im[3] * a1_im;
+        let high_im = matrix.re[2] * a0_im
+            + matrix.im[2] * a0_re
+            + matrix.re[3] * a1_im
+            + matrix.im[3] * a1_re;
+        [(low_re, low_im), (high_re, high_im)]
+    });
 }
 
 fn apply_cnot_f32(re: &mut [f32], im: &mut [f32], control: usize, target: usize) {
@@ -615,7 +605,7 @@ fn apply_two_qubit_matrix_f64(
 }
 
 fn apply_global_phase_f32(re: &mut [f32], im: &mut [f32], phi: f64) {
-    let (sine, cosine) = (phi as f32).sin_cos();
+    let (sine, cosine) = sin_cos_to_f32(phi);
     for (real, imaginary) in re.iter_mut().zip(im.iter_mut()) {
         let old_real = *real;
         let old_imaginary = *imaginary;
@@ -753,10 +743,10 @@ fn apply_pauli_rotation_f32(
     paulis: &[Pauli],
     angle: f64,
 ) {
-    let (sine, cosine) = (angle as f32 / 2.0).sin_cos();
+    let (sine, cosine) = sin_cos_to_f32(angle / 2.0);
     let flip_mask = pauli_flip_mask(paulis, targets);
     if flip_mask == 0 {
-        for source in 0..re.len() {
+        pauli::for_each_rotation_pair(re.len(), 0, 0, &mut |source, _| {
             let (phase_re, phase_im, _) = pauli_phase_f32(source, paulis, targets);
             let old_re = re[source];
             let old_im = im[source];
@@ -764,16 +754,12 @@ fn apply_pauli_rotation_f32(
             let transformed_im = phase_re * old_im + phase_im * old_re;
             re[source] = cosine * old_re + sine * transformed_im;
             im[source] = cosine * old_im - sine * transformed_re;
-        }
+        });
         return;
     }
 
-    let lowest_flip = 1usize << flip_mask.trailing_zeros();
-    for source in 0..re.len() {
-        if source & lowest_flip != 0 {
-            continue;
-        }
-        let target = source ^ flip_mask;
+    let pivot = pauli::rotation_pivot(flip_mask);
+    pauli::for_each_rotation_pair(re.len(), flip_mask, pivot, &mut |source, target| {
         let source_re = re[source];
         let source_im = im[source];
         let target_re = re[target];
@@ -788,7 +774,7 @@ fn apply_pauli_rotation_f32(
         im[source] = cosine * source_im - sine * transformed_source_re;
         re[target] = cosine * target_re + sine * transformed_target_im;
         im[target] = cosine * target_im - sine * transformed_target_re;
-    }
+    });
 }
 
 fn apply_pauli_rotation_f64(
@@ -801,7 +787,7 @@ fn apply_pauli_rotation_f64(
     let (sine, cosine) = (angle / 2.0).sin_cos();
     let flip_mask = pauli_flip_mask(paulis, targets);
     if flip_mask == 0 {
-        for source in 0..re.len() {
+        pauli::for_each_rotation_pair(re.len(), 0, 0, &mut |source, _| {
             let (phase_re, phase_im, _) = pauli_phase_f64(source, paulis, targets);
             let old_re = re[source];
             let old_im = im[source];
@@ -809,16 +795,12 @@ fn apply_pauli_rotation_f64(
             let transformed_im = phase_re * old_im + phase_im * old_re;
             re[source] = cosine * old_re + sine * transformed_im;
             im[source] = cosine * old_im - sine * transformed_re;
-        }
+        });
         return;
     }
 
-    let lowest_flip = 1usize << flip_mask.trailing_zeros();
-    for source in 0..re.len() {
-        if source & lowest_flip != 0 {
-            continue;
-        }
-        let target = source ^ flip_mask;
+    let pivot = pauli::rotation_pivot(flip_mask);
+    pauli::for_each_rotation_pair(re.len(), flip_mask, pivot, &mut |source, target| {
         let source_re = re[source];
         let source_im = im[source];
         let target_re = re[target];
@@ -833,7 +815,7 @@ fn apply_pauli_rotation_f64(
         im[source] = cosine * source_im - sine * transformed_source_re;
         re[target] = cosine * target_re + sine * transformed_target_im;
         im[target] = cosine * target_im - sine * transformed_target_re;
-    }
+    });
 }
 
 fn apply_multi_controlled_f32(

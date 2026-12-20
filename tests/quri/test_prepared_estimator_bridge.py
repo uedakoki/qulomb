@@ -5,8 +5,9 @@ import numpy as np
 import pytest
 import qulomb_quri.estimator as estimator_module
 import qulomb_quri.state as state_module
-from qulomb import StateVector, UnsupportedCapabilityError
-from qulomb_quri import BackendContractError
+from qulomb import InvalidCircuitError, StateVector, UnsupportedCapabilityError
+from qulomb._prepared_state import _PreparedState
+from qulomb_quri import BackendContractError, OperatorConversionError, create_vector_estimator
 from quri_parts.circuit import QuantumCircuit
 from quri_parts.core.operator import PAULI_IDENTITY, Operator, pauli_label
 from quri_parts.core.state import GeneralCircuitQuantumState, QuantumStateVector
@@ -384,6 +385,73 @@ def test_quri_estimator_cleanup_does_not_mask_reduction_failure(monkeypatch) -> 
 
     assert close_calls == 1
     estimator.close()
+
+
+def test_public_estimator_reprepares_after_bad_native_payload(monkeypatch) -> None:
+    events: list[tuple[str, int]] = []
+    owners: list[_PreparedState] = []
+
+    class Native:
+        def __init__(self, handle: int) -> None:
+            self.handle = handle
+            self.calls = 0
+            self.closed = False
+
+        def general_pauli_expectations(self, terms):
+            assert not self.closed
+            assert terms == [[("Z", 0)], [("Y", 0)]]
+            self.calls += 1
+            events.append(("reduce", self.handle))
+            if self.handle == 2:
+                scores = [0.125, 0.5]
+            else:
+                scores = [0.5, -0.25] if self.calls == 1 else [0.5]
+            return scores, 0.0, 8, 1, 0
+
+        def close(self):
+            if self.closed:
+                return
+            self.closed = True
+            events.append(("close", self.handle))
+            if self.handle == 1:
+                raise RuntimeError("cleanup should not replace the invalid payload error")
+
+    class FakeSimulator:
+        def __init__(self, *, device, precision):
+            assert (device, precision) == ("cpu", "f64")
+
+        def _prepare_state(self, circuit):
+            del circuit
+            handle = len(owners) + 1
+            events.append(("prepare", handle))
+            prepared = _PreparedState(Native(handle))
+            owners.append(prepared)
+            return prepared
+
+    monkeypatch.setattr(estimator_module, "Simulator", FakeSimulator)
+    state = GeneralCircuitQuantumState(1, QuantumCircuit(1))
+    operator = Operator({pauli_label("Z0"): 2 + 3j, pauli_label("Y0"): -1 + 2j})
+
+    with create_vector_estimator(device="cpu", precision="f64") as estimator:
+        first = estimator(operator, state)
+        assert first.value == 1.25 + 1j and first.error == 0
+        with pytest.raises(OperatorConversionError, match="outside the valid range"):
+            estimator(pauli_label("X1"), state)
+        with pytest.raises(InvalidCircuitError, match="invalid payload") as raised:
+            estimator(operator, state)
+        assert raised.value.error_code == "invalid_input"
+        next_estimate = estimator(operator, state)
+        assert next_estimate.value == -0.25 + 1.375j and next_estimate.error == 0
+
+    assert events == [
+        ("prepare", 1),
+        ("reduce", 1),
+        ("reduce", 1),
+        ("close", 1),
+        ("prepare", 2),
+        ("reduce", 2),
+        ("close", 2),
+    ]
 
 
 def test_quri_estimator_state_replacement_releases_previous_owner_before_prepare_failure(

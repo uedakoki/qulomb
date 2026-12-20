@@ -242,6 +242,47 @@ mod tests {
     }
 
     #[test]
+    fn mixed_plan_boundaries_preserve_source_order_across_register_widths() {
+        for width in [2, 5, 8] {
+            let high = width - 1;
+            let circuit = circuit!(
+                width,
+                rx(high, 0.4);
+                ry(0, 0.5);
+                rx(high, -0.7);
+                rz(high, 0.6);
+                cnot(0, high);
+                ry(high, 0.8)
+            );
+            let source = circuit.gates();
+            let planned = plan_operations(&circuit, &CpuDiagonalCapability).unwrap();
+            let [PlannedOperation::FusedSingleQubitRun(first), PlannedOperation::DiagonalRun(diagonal), PlannedOperation::GenericBarrier(barrier), PlannedOperation::FusedSingleQubitRun(last)] =
+                planned.as_slice()
+            else {
+                panic!("expected four contiguous operations");
+            };
+            assert_eq!(first.target_order(), &[high, 0]);
+            assert_eq!(first.source_gates(), &source[..3]);
+            assert_eq!(diagonal.gates(), &source[3..4]);
+            assert_eq!(barrier.gate(), &source[4]);
+            assert_eq!(last.target_order(), &[high]);
+            assert_eq!(last.source_gates(), &source[5..]);
+
+            let lowered =
+                lower_operations(&planned, LoweringCapability::SequentialSingleQubitF64).unwrap();
+            let [LoweredOperation::SingleQubitGate(a), LoweredOperation::SingleQubitGate(b), LoweredOperation::SingleQubitGate(c), LoweredOperation::DiagonalRun(d), LoweredOperation::GenericBarrier(e), LoweredOperation::SingleQubitGate(f)] =
+                lowered.as_slice()
+            else {
+                panic!("f64 must retain gate order and both kinds of boundaries");
+            };
+            assert_eq!(
+                [a, b, c, &d.gates()[0], e.gate(), f],
+                [&source[0], &source[1], &source[2], &source[3], &source[4], &source[5]]
+            );
+        }
+    }
+
+    #[test]
     fn planner_splits_runs_at_multi_qubit_barriers() {
         let circuit = circuit!(2, h(0); cnot(0, 1); x(1));
         let operations = plan_operations(&circuit, &CpuDiagonalCapability).unwrap();

@@ -2,7 +2,7 @@
 
 use super::{
     device::{metal_client, sync_client},
-    dispatch::launch_gate,
+    dispatch::{launch_gate, UnitaryScratch},
     readback::checked_readback,
     reduction::launch_pairwise_sum,
     resource::{
@@ -107,6 +107,13 @@ pub fn run_trajectory(request: StochasticRequest<'_>) -> Result<StochasticResult
     ] {
         preflight_allocation(bytes, limits)?;
     }
+    let needs_unitary_scratch = request.circuit.gates().iter().any(
+        |gate| matches!(gate, crate::gate::Gate::UnitaryMatrix(matrix) if matrix.targets().len() >= 3),
+    );
+    if needs_unitary_scratch {
+        preflight_allocation(state_bytes, limits)?;
+        preflight_allocation(state_bytes, limits)?;
+    }
     let initial_re_handle = create_buffer(&client, f32::as_bytes(&initial_re))?;
     let initial_im_handle = create_buffer(&client, f32::as_bytes(&initial_im))?;
     let mut state_re = create_empty_buffer(&client, state_bytes)?;
@@ -119,7 +126,14 @@ pub fn run_trajectory(request: StochasticRequest<'_>) -> Result<StochasticResult
     let outcome = create_empty_buffer(&client, std::mem::size_of::<u64>())?;
     let channels = prepare_channels(&client, &request, limits)?;
     let mut rng = initialize_rng(request.seed)?;
-    let mut unitary_scratch = None;
+    let mut unitary_scratch = if needs_unitary_scratch {
+        Some(UnitaryScratch {
+            re: create_empty_buffer(&client, state_bytes)?,
+            im: create_empty_buffer(&client, state_bytes)?,
+        })
+    } else {
+        None
+    };
 
     for _ in 0..shots {
         launch_copy_state(
@@ -447,13 +461,8 @@ fn launch_kraus(
         })?;
     let cube_dim = CubeDim::new(client, len);
     let cube_count = calculate_cube_count_elemwise(client, len, cube_dim);
-    let address_type = required_address_type(
-        matrix_len,
-        &[
-            logical_usize_lanes(len.saturating_sub(1)),
-            logical_usize_lanes(matrix_len.saturating_sub(1)),
-        ],
-    );
+    // The kernel's guard also consumes len as a scalar, not len - 1.
+    let address_type = required_address_type(len.max(matrix_len), &[]);
     validate_address_type(client, address_type)?;
     // SAFETY: State planes and output planes each contain `len` f32 values;
     // operator planes contain `matrix_len` values and targets contain

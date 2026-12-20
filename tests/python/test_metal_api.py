@@ -69,6 +69,27 @@ def test_metal_run_shots_matches_the_frozen_measurement_fixture() -> None:
             assert counts == cpu_counts
 
 
+@pytest.mark.requires_metal
+def test_metal_measured_counts_preserve_ordered_writes_across_three_limbs() -> None:
+    circuit = (
+        CircuitBuilder(3, n_clbits=130)
+        .x(2)
+        .measure([2, 0], [65, 64])
+        .measure(2, 128)
+        .x(0)
+        .measure([2, 0], [127, 63])
+        .x(2)
+        .measure(2, 128)
+        .measure(0, 129)
+        .build()
+    )
+    sim = Simulator("metal", "f32")
+    seed = (1 << 64) - 1
+    raw = sim._native.run_shots(circuit._native, 7, seed)
+    assert raw == [([1 << 63, (1 << 63) + 2, 2], 7)]
+    assert sim.run_shots(circuit, 7, seed=seed) == {sum(1 << bit for bit in (63, 65, 127, 129)): 7}
+
+
 def test_metal_unavailability_is_explicit(monkeypatch) -> None:
     monkeypatch.setenv("QULOMB_FORCE_METAL_UNAVAILABLE", "1")
     with pytest.raises(DeviceUnavailableError):
@@ -208,6 +229,24 @@ def test_metal_prepared_marginal_probabilities_preserve_subset_order_and_account
         accounting = prepared._accounting()
         assert accounting["estimated_readback_bytes"] == 5 * np.dtype(np.float32).itemsize
         assert accounting["actual_readback_bytes"] == 5 * np.dtype(np.float32).itemsize
+    finally:
+        prepared.dispose()
+
+
+@pytest.mark.requires_metal
+@pytest.mark.parametrize(
+    ("subset", "expected"),
+    [((2, 0), (0.0, 0.25, 0.5, 0.25)), ((0, 2), (0.0, 0.5, 0.25, 0.25))],
+)
+def test_metal_prepared_marginal_sums_shared_outcomes(
+    subset: tuple[int, int], expected: tuple[float, ...]
+) -> None:
+    initial = np.array([0, 0.5, 0, 0.5j, 0.5, 0.5, 0, 0], dtype=np.complex64)
+    prepared = Simulator(device="metal")._prepare_state(CircuitBuilder(3).build(), initial)
+    try:
+        values, _, _, dispatches, _ = prepared._marginal_probabilities(subset)
+        assert dispatches == 1
+        assert values == expected
     finally:
         prepared.dispose()
 

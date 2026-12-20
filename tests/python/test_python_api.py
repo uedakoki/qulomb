@@ -122,6 +122,63 @@ def test_mid_circuit_fixture_matches_public_and_reference_oracles(precision: str
         )
 
 
+def test_cpu_f64_repeats_measurement_after_selecting_subnormal_mass() -> None:
+    # The first draw is zero, so the tiny positive |0> branch wins and stays |0>.
+    circuit = (
+        CircuitBuilder(1, n_clbits=1).ry(0, 2.0**-519).x(0).measure(0, 0).measure(0, 0).build()
+    )
+    assert Simulator(device="cpu", precision="f64").run_shots(circuit, 1, seed=0) == {0: 1}
+
+
+@pytest.mark.parametrize("precision", ["f32", "f64"])
+def test_cpu_repeated_shots_emit_full_width_counts(precision: str) -> None:
+    circuit = (
+        CircuitBuilder(2, n_clbits=130)
+        .h(0)
+        .measure(0, 0)
+        .measure(0, 65)
+        .x(0)
+        .measure(0, 129)
+        .measure(1, 0)
+        .build()
+    )
+    simulator = Simulator("cpu", precision)
+    seed = 7
+    state = seed
+    counts: dict[int, int] = {}
+    for draw in range(4 * 31):
+        state = (6364136223846793005 * state + 1) % (1 << 64)
+        if draw % 4 == 0:
+            key = 1 << (65 if state >= 1 << 63 else 129)
+            counts[key] = counts.get(key, 0) + 1
+    assert counts.keys() == {1 << 65, 1 << 129}
+    assert simulator.run_shots(circuit, 31, seed=seed) == counts
+    assert simulator.run_shots(circuit, 31, seed=seed) == counts
+    assert simulator.run_shots(circuit, 0, seed=seed) == {}
+
+    excessive = CircuitBuilder(62, n_clbits=130).measure(0, 129).build()
+    assert simulator.run_shots(excessive, 0, seed=seed) == {}
+    with pytest.raises(InvalidCircuitError, match=r"logical_element_bytes|scalar_bytes") as err:
+        simulator.run_shots(excessive, 31, seed=seed)
+    assert err.value.error_code == "invalid_input"
+
+
+@pytest.mark.parametrize("precision", ["f32", "f64"])
+def test_cpu_shot_boundary_preserves_unsigned_limbs_in_order(precision: str) -> None:
+    destinations = (63, 64, 127, 128)
+    builder = CircuitBuilder(1, n_clbits=129).x(0)
+    for dest in destinations:
+        builder.measure(0, dest)
+    circuit = builder.build()
+    simulator = Simulator("cpu", precision)
+    seed = (1 << 64) - 1
+    raw = simulator._native.run_shots(circuit._native, 3, seed)
+    assert raw == [([1 << 63, (1 << 63) + 1, 1], 3)]
+    assert simulator.run_shots(circuit, 3, seed=seed) == {
+        sum(1 << dest for dest in destinations): 3
+    }
+
+
 def test_cpu_run_shots_seed_and_validation_taxonomy() -> None:
     circuit = CircuitBuilder(2, n_clbits=2).h(0).cnot(0, 1).measure((0, 1), (0, 1)).build()
     simulator = Simulator(device="cpu", precision="f64")
@@ -138,6 +195,21 @@ def test_cpu_run_shots_seed_and_validation_taxonomy() -> None:
     for invalid_seed in (True, 1.5, -1, 1 << 64):
         with pytest.raises(InvalidCircuitError) as raised:
             simulator.run_shots(circuit, 1, seed=cast(int, invalid_seed))
+        assert raised.value.error_code == "invalid_input"
+
+
+def test_cpu_run_shots_translates_integer_protocol_errors() -> None:
+    class BrokenClass:
+        @property
+        def __class__(self) -> type:
+            raise RuntimeError("integer protocol failed")
+
+    circuit = CircuitBuilder(1).build()
+    simulator = Simulator(device="cpu")
+    broken = cast(int, BrokenClass())
+    for shots, seed in ((broken, 0), (0, broken)):
+        with pytest.raises(InvalidCircuitError) as raised:
+            simulator.run_shots(circuit, shots, seed=seed)
         assert raised.value.error_code == "invalid_input"
 
 
@@ -600,6 +672,7 @@ def test_cuda_lifecycle_errors_use_existing_public_taxonomy(
     ("requested_bytes", "limit_bytes", "expected_requested", "expected_limit"),
     [
         (64, 32, 64, 32),
+        (1 << 35, (1 << 35) - 1, 1 << 35, (1 << 35) - 1),
         (True, 32, None, 32),
         (64, -1, 64, None),
         (1 << 64, 32, None, 32),
@@ -621,17 +694,22 @@ def test_native_resource_error_metadata_uses_nullable_u64_contract(
             error.limit_bytes = limit_bytes  # type: ignore[attr-defined]
             raise error
 
+        run_shots = run
+
     sim = Simulator.__new__(Simulator)
     sim._precision = "f32"
     sim._native = RaisingNativeSimulator()
 
-    with pytest.raises(ExecutionError) as raised:
-        sim.run(CircuitBuilder(1).build())
+    circuit = CircuitBuilder(1).build()
+    for call in (lambda: sim.run_shots(circuit, 1), lambda: sim.run(circuit)):
+        with pytest.raises(ExecutionError) as raised:
+            call()
 
-    assert raised.value.requested_bytes == expected_requested
-    assert raised.value.limit_bytes == expected_limit
-    assert raised.value.error_code == "resource_limit_exceeded"
-    assert raised.value.category == "resource"
+        assert raised.value.requested_bytes == expected_requested
+        assert raised.value.limit_bytes == expected_limit
+        assert raised.value.error_code == "resource_limit_exceeded"
+        assert raised.value.category == "resource"
+        assert isinstance(raised.value.__cause__, NativeResourceError)
 
 
 def test_native_resource_error_metadata_ignores_foreign_attributes() -> None:
@@ -714,22 +792,34 @@ def test_circuit_builder_batches_gate_construction() -> None:
 
 
 def test_circuit_builder_builds_reusable_isolated_snapshots() -> None:
-    builder = CircuitBuilder(1).x(0)
+    builder = CircuitBuilder(2).h(0).s(0).cnot(0, 1)
     first = builder.build()
     second = builder.build()
-
-    builder.h(0)
+    # X on q1 changes the destination bases, but cannot edit first or second.
+    builder.x(1)
     third = builder.build()
 
-    simulator = Simulator(device="cpu")
-    np.testing.assert_array_equal(simulator.run(first).to_numpy(), [0, 1])
-    np.testing.assert_array_equal(simulator.run(second).to_numpy(), [0, 1])
-    np.testing.assert_allclose(
-        simulator.run(third).to_numpy(),
-        np.array([1 / np.sqrt(2), -1 / np.sqrt(2)], dtype=np.complex64),
-        atol=1e-5,
-        rtol=1e-5,
-    )
+    amplitude = 1 / np.sqrt(2)
+    plus = np.array([1, 0, 0, 1j]) * amplitude
+    minus = np.array([1, 0, 0, -1j]) * amplitude
+    shifted = np.array([0, 1j, 1, 0]) * amplitude
+    for precision, dtype, tol in (("f32", np.complex64, 1e-6), ("f64", np.complex128, 1e-14)):
+        simulator = Simulator(device="cpu", precision=precision)
+
+        # The old circuit remains independent even when its plan is already warm.
+        for circuit, basis, expected in (
+            (first, 0, plus),
+            (second, 0, plus),
+            (third, 0, shifted),
+            (first, 1, minus),
+        ):
+            actual = simulator.run(circuit, initial_state=basis).to_numpy()
+            assert actual.dtype == dtype
+            np.testing.assert_allclose(actual, expected, rtol=0.0, atol=tol)
+        with pytest.raises(InvalidCircuitError) as invalid:
+            simulator.run(first, initial_state=4)
+        assert (invalid.value.error_code, invalid.value.category) == ("invalid_input", "invalid")
+        np.testing.assert_allclose(simulator.run(first).to_numpy(), plus, rtol=0.0, atol=tol)
 
 
 def test_circuit_is_immutable_and_has_no_execution_artifact_surface() -> None:
@@ -1384,6 +1474,30 @@ def test_python_api_supports_order_preserving_unitary_matrix() -> None:
     )
 
     np.testing.assert_allclose(state, np.array([0, 0, 0, 1], dtype=np.complex64))
+
+
+@pytest.mark.parametrize(("precision", "atol"), [("f32", 1e-6), ("f64", 1e-12)])
+@pytest.mark.parametrize(("targets", "real_index"), [((2, 0), 6), ((3, 0, 2), 10)])
+def test_complex_unitary_phase_and_position(
+    precision: str, atol: float, targets: tuple[int, ...], real_index: int
+) -> None:
+    dtype = np.complex64 if precision == "f32" else np.complex128
+    dim = 1 << len(targets)
+    matrix = np.zeros((dim, dim), dtype=dtype)
+    for col in range(dim):
+        matrix[(col + 1) % dim, col] = 1j**col
+
+    circuit = (
+        CircuitBuilder(len(targets) + 1).x(1).h(targets[0]).unitary_matrix(targets, matrix).build()
+    )
+    state = Simulator(device="cpu", precision=precision).run(circuit).to_numpy()
+
+    # With q1 set, columns 0 and 1 move to rows 1 and 2 with phases 1 and i.
+    expected = np.zeros(2 * dim, dtype=np.complex128)
+    expected[real_index], expected[3] = 1, 1j
+    expected /= np.sqrt(2)
+    assert state.dtype == dtype
+    np.testing.assert_allclose(state, expected, atol=atol, rtol=0)
 
 
 def test_python_api_preserves_complex128_unitary_for_f64_execution() -> None:

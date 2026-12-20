@@ -105,7 +105,7 @@ def test_parametric_execution_binds_converts_and_runs_once(
     source = type(
         "TrackingParametricCircuit",
         (),
-        {"gates": (gate,), "parameter_count": 1, "bind_parameters": bind},
+        {"gates": (gate,), "parameter_count": 2, "bind_parameters": bind},
     )()
     conversion_calls: list[object] = []
     run_calls: list[Circuit] = []
@@ -126,12 +126,13 @@ def test_parametric_execution_binds_converts_and_runs_once(
     monkeypatch.setattr(parametric, "convert_parametric_circuit", convert_once)
     monkeypatch.setattr(Simulator, "run", run_once)
 
-    result = run_parametric(source, [0.2])
+    result = run_parametric(source, [0.2, -0.7])
 
     assert isinstance(result, StateVector)
-    assert binding_calls == [(0.2,)]
+    assert binding_calls == [(0.2, -0.7)]
     assert conversion_calls == [source]
     assert len(run_calls) == 1
+    np.testing.assert_array_equal(result.to_numpy(), [0, 1])
 
 
 def test_parametric_execution_forwards_device_and_precision_without_fallback(
