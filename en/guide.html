@@ -1,0 +1,432 @@
+
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="./" data-theme="light">
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Use Qulomb’s Python API directly &#8212; Qulomb 0.1.0a2</title>
+  
+  
+  
+  <script data-cfasync="false">
+    const qulombOptionalStorage = (area, operation, ...args) => {
+      try {
+        return window[area][operation](...args);
+      } catch (error) {
+        if (error instanceof DOMException) return null;
+        throw error;
+      }
+    };
+    document.documentElement.dataset.mode = qulombOptionalStorage("localStorage", "getItem", "mode") || "light";
+    document.documentElement.dataset.theme = qulombOptionalStorage("localStorage", "getItem", "theme") || "light";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="_static/styles/theme.css?digest=8878045cc6db502f8baf" rel="stylesheet" />
+<link href="_static/styles/pydata-sphinx-theme.css?digest=8878045cc6db502f8baf" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="_static/site.css?v=fa61c066" />
+  
+  <!-- So that users can add custom icons -->
+  <script src="_static/scripts/fontawesome.js?digest=8878045cc6db502f8baf"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=8878045cc6db502f8baf" />
+<link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?v=e1c0171c3bc4" />
+
+    <script src="_static/documentation_options.js?v=1554bdd7"></script>
+    <script src="_static/doctools.js?v=9bcbadda"></script>
+    <script src="_static/sphinx_highlight.js?v=21b205211f30"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'guide';</script>
+    <script src="_static/site.js?v=4c1524f6"></script>
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="Python API" href="api/index.html" />
+    <link rel="prev" title="VQE and noise examples" href="workflows.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="0.1.0a2" />
+  </head>
+  
+  
+  <body data-bs-spy="scroll" data-bs-target=".bd-toc-nav" data-offset="180" data-bs-root-margin="0px 0px -60%" data-default-mode="light">
+
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search documentation"
+         aria-label="Search documentation"
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button class="pst-navbar-icon sidebar-toggle primary-toggle pst-js-only" aria-label="Site navigation" aria-haspopup="dialog">
+    <span class="fa-solid fa-bars" aria-hidden="true"></span>
+  </button>
+  <a class="site-brand" href="index.html">
+    <svg viewBox="0 0 36 36" width="34" height="34" fill="none" stroke="currentColor" stroke-width="3.8" aria-hidden="true">
+      <circle cx="16.5" cy="16.5" r="12.8"/>
+      <path d="m21 21 11 11" stroke-linecap="round"/>
+      <circle cx="16.5" cy="16.5" r="3.8" fill="currentColor" stroke="none"/>
+    </svg>Qulomb
+  </a>
+  <button class="doc-search search-button__button pst-js-only" aria-label="Search" aria-haspopup="dialog">
+    <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+    <span>Search documentation</span>
+    <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd> K</span>
+  </button>
+  <a class="repo-link" href="https://github.com/uedakoki/qulomb" aria-label="GitHub">
+    <i class="fa-brands fa-github" aria-hidden="true"></i><span>GitHub</span>
+  </a>
+  
+<a class="language-link" lang="ja" hreflang="ja"
+   href="../ja/guide.html">
+  <i class="fa-solid fa-globe" aria-hidden="true"></i>日本語
+</a>
+  
+
+<button class="btn btn-sm nav-link pst-navbar-icon theme-switch-button pst-js-only" aria-label="Color mode" data-bs-title="Color mode"  data-bs-placement="bottom" data-bs-toggle="tooltip">
+  <i class="theme-switch fa-solid fa-sun                fa-lg" data-mode="light" title="Light"></i>
+  <i class="theme-switch fa-solid fa-moon               fa-lg" data-mode="dark"  title="Dark"></i>
+  <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto"  title="System Settings"></i>
+</button>
+  
+    <details class="page-outline pst-js-only">
+      <summary>
+        <span class="outline-label">
+          <i class="fa-solid fa-list" aria-hidden="true"></i>
+          On this page
+          <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+        </span>
+        <span class="reading-position"></span>
+      </summary>
+      <div class="outline-panel bd-toc"></div>
+    </details>
+  
+</div>
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+    
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item"><nav class="guide-nav" aria-label="Documentation">
+  <a class="guide-home" href="index.html">Qulomb</a>
+  <p aria-level="2" class="caption" role="heading"><span class="caption-text">Get started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="install.html">Installation</a></li>
+</ul>
+<p aria-level="2" class="caption" role="heading"><span class="caption-text">Guides</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="quri.html">QURI Parts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="gpu.html">GPU execution</a></li>
+<li class="toctree-l1"><a class="reference internal" href="workflows.html">VQE and noise</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Use Qulomb directly</a></li>
+</ul>
+<p aria-level="2" class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="api/index.html">Python API</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="api/qulomb_quri.html"><code class="docutils literal notranslate"><span class="pre">qulomb_quri</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/qulomb.html"><code class="docutils literal notranslate"><span class="pre">qulomb</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="compatibility.html">Platforms and gates</a></li>
+</ul>
+
+</nav>
+<div class="guide-version">Qulomb 0.1.0a2</div></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-home"></i>
+      </a>
+    </li>
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">Use Qulomb’s Python API directly</span></li>
+  </ul>
+</nav>
+</div>
+      
+        <div class="header-article-item"><noscript>
+  <p>
+    Search and menus need JavaScript.
+    <a href="index.html">All guides</a> · <a href="api/index.html">API index</a>
+  </p>
+</noscript></div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section id="build-a-cpu-circuit">
+<span id="use-qulombs-python-api-directly"></span><h1>Use Qulomb’s Python API directly<a class="headerlink" href="#build-a-cpu-circuit" title="Link to this heading">#</a></h1>
+<p>Build a circuit with <code class="docutils literal notranslate"><span class="pre">CircuitBuilder</span></code> and run it with <code class="docutils literal notranslate"><span class="pre">Simulator</span></code> without QURI Parts.
+These examples also work with the <a class="reference internal" href="install.html#install-standalone"><span class="std std-ref">standalone installation</span></a>.</p>
+<p><a class="reference download internal" download="" href="_downloads/86ebd15a27337f95616b15cd9ee2630c/qulomb_example_guide.py"><code class="xref download docutils literal notranslate"><span class="pre">Download</span> <span class="pre">the</span> <span class="pre">marimo</span> <span class="pre">notebook</span></code></a> · <a class="reference internal" href="install.html#marimo"><span class="std std-ref">How to run it</span></a></p>
+<p>Start with two qubits in <code class="docutils literal notranslate"><span class="pre">00</span></code>.
+The Hadamard gate puts qubit 0 in an equal superposition. The controlled X
+flips qubit 1 only when qubit 0 is 1, creating a Bell pair.</p>
+<p>These examples use Metal on an Apple Silicon Mac. For CPU or a <a class="reference internal" href="gpu.html#cuda"><span class="std std-ref">CUDA-enabled build</span></a>, use <code class="docutils literal notranslate"><span class="pre">device=&quot;cpu&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">device=&quot;cuda&quot;</span></code>, respectively.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">qulomb</span><span class="w"> </span><span class="kn">import</span> <span class="n">CircuitBuilder</span><span class="p">,</span> <span class="n">Simulator</span>
+
+<span class="n">circuit</span> <span class="o">=</span> <span class="n">CircuitBuilder</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span><span class="o">.</span><span class="n">h</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">cnot</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">build</span><span class="p">()</span>
+<span class="n">state</span> <span class="o">=</span> <span class="n">Simulator</span><span class="p">(</span><span class="n">device</span><span class="o">=</span><span class="s2">"metal"</span><span class="p">)</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="n">circuit</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">([</span><span class="nb">round</span><span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">p</span><span class="p">),</span> <span class="mi">5</span><span class="p">)</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">state</span><span class="o">.</span><span class="n">probabilities</span><span class="p">()])</span>
+</pre></div>
+</div>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>[0.5, 0.0, 0.0, 0.5]
+</pre></div>
+</div>
+<p>These are probabilities in the order <code class="docutils literal notranslate"><span class="pre">00</span></code>, <code class="docutils literal notranslate"><span class="pre">01</span></code>, <code class="docutils literal notranslate"><span class="pre">10</span></code>, <code class="docutils literal notranslate"><span class="pre">11</span></code>, not four samples.
+Each of the two matching outcomes has probability 1/2. Rounding here only
+affects the display.</p>
+<p><a class="reference internal" href="api/qulomb.html#qulomb.CircuitBuilder" title="qulomb.CircuitBuilder"><code class="xref py py-obj docutils literal notranslate"><span class="pre">CircuitBuilder</span></code></a> collects gates.
+<code class="docutils literal notranslate"><span class="pre">build()</span></code> takes an immutable snapshot that you can run again. The returned
+<a class="reference internal" href="api/qulomb.html#qulomb.StateVector" title="qulomb.StateVector"><code class="xref py py-obj docutils literal notranslate"><span class="pre">StateVector</span></code></a> stores complex amplitudes.
+Use <code class="docutils literal notranslate"><span class="pre">to_numpy()</span></code> for an independent writable copy or <code class="docutils literal notranslate"><span class="pre">to_numpy_view()</span></code> for
+a read-only view. See the <a class="reference internal" href="compatibility.html#gatekind-coverage"><span class="std std-ref">gate list</span></a>
+before translating a circuit from another library.</p>
+<section id="sampling-and-measurements">
+<span id="measure-qubits-and-count-shots"></span><h2>Measure qubits and count shots<a class="headerlink" href="#sampling-and-measurements" title="Link to this heading">#</a></h2>
+<p>One <strong>shot</strong> is one run starting from zero. Use <code class="docutils literal notranslate"><span class="pre">run_shots()</span></code> rather than
+<code class="docutils literal notranslate"><span class="pre">run()</span></code> for circuits with measurements. A measurement collapses the state;
+later gates in the same shot see that state. First, measure each qubit of the Bell state into the classical bit with the same index.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">qulomb</span><span class="w"> </span><span class="kn">import</span> <span class="n">CircuitBuilder</span><span class="p">,</span> <span class="n">Simulator</span>
+
+<span class="n">builder</span> <span class="o">=</span> <span class="n">CircuitBuilder</span><span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="n">n_clbits</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span><span class="o">.</span><span class="n">h</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">cnot</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
+<span class="n">circuit</span> <span class="o">=</span> <span class="n">builder</span><span class="o">.</span><span class="n">measure</span><span class="p">([</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">],</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">])</span><span class="o">.</span><span class="n">build</span><span class="p">()</span>
+<span class="n">counts</span> <span class="o">=</span> <span class="n">Simulator</span><span class="p">(</span><span class="n">device</span><span class="o">=</span><span class="s2">"metal"</span><span class="p">)</span><span class="o">.</span><span class="n">run_shots</span><span class="p">(</span><span class="n">circuit</span><span class="p">,</span> <span class="n">shots</span><span class="o">=</span><span class="mi">1000</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">7</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">counts</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="n">counts</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="mi">3</span><span class="p">,</span> <span class="mi">0</span><span class="p">))</span>
+</pre></div>
+</div>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>516 484
+</pre></div>
+</div>
+<p>The counts for <code class="docutils literal notranslate"><span class="pre">00</span></code> (key 0) and <code class="docutils literal notranslate"><span class="pre">11</span></code> (key 3) can differ even though their probabilities are equal.
+Next, prepare <code class="docutils literal notranslate"><span class="pre">01</span></code> with <code class="docutils literal notranslate"><span class="pre">x(0)</span></code> and swap the classical destinations.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">qulomb</span><span class="w"> </span><span class="kn">import</span> <span class="n">CircuitBuilder</span><span class="p">,</span> <span class="n">Simulator</span>
+
+<span class="n">builder</span> <span class="o">=</span> <span class="n">CircuitBuilder</span><span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="n">n_clbits</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
+<span class="n">circuit</span> <span class="o">=</span> <span class="n">builder</span><span class="o">.</span><span class="n">x</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">measure</span><span class="p">([</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">],</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">])</span><span class="o">.</span><span class="n">build</span><span class="p">()</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">Simulator</span><span class="p">(</span><span class="n">device</span><span class="o">=</span><span class="s2">"metal"</span><span class="p">)</span><span class="o">.</span><span class="n">run_shots</span><span class="p">(</span><span class="n">circuit</span><span class="p">,</span> <span class="n">shots</span><span class="o">=</span><span class="mi">8</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">7</span><span class="p">))</span>
+</pre></div>
+</div>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>{2: 8}
+</pre></div>
+</div>
+<p>The key is the final <strong>classical register</strong> as an integer. The value tells
+how often you saw it. Keys with no hits are omitted. Reusing a fixed seed
+reproduces a call on the same backend, not necessarily across devices.</p>
+</section>
+<section id="bit-order">
+<span id="read-bit-order"></span><h2>Read bit order<a class="headerlink" href="#bit-order" title="Link to this heading">#</a></h2>
+<p>Bit 0 is the least significant bit. Write two qubits as <code class="docutils literal notranslate"><span class="pre">q1</span> <span class="pre">q0</span></code> and two
+classical bits as <code class="docutils literal notranslate"><span class="pre">c1</span> <span class="pre">c0</span></code>. In the example the qubits read <code class="docutils literal notranslate"><span class="pre">01</span></code>, but the swapped
+destinations make the register <code class="docutils literal notranslate"><span class="pre">10</span></code>, so the key is 2 in every shot. Unwritten
+bits stay zero; when you write a bit again, the last measurement wins.</p>
+<p>Zero shots give <code class="docutils literal notranslate"><span class="pre">{}</span></code>. With positive shots and no measurement gates the
+register stays zero, giving <code class="docutils literal notranslate"><span class="pre">{0:</span> <span class="pre">shots}</span></code>. To sample the final qubits instead,
+<a class="reference internal" href="quri.html#standard-and-ideal"><span class="std std-ref">use a QURI sampler</span></a> or measure each qubit
+into its own classical bit.</p>
+</section>
+<section id="precision-and-initial-state">
+<span id="choose-precision-and-the-initial-state"></span><h2>Choose precision and the initial state<a class="headerlink" href="#precision-and-initial-state" title="Link to this heading">#</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">run()</span></code> starts from all zeros unless you supply <code class="docutils literal notranslate"><span class="pre">initial_state</span></code> for that call.
+Use an integer basis index from <code class="docutils literal notranslate"><span class="pre">0</span></code> through <code class="docutils literal notranslate"><span class="pre">2**n</span> <span class="pre">-</span> <span class="pre">1</span></code> or a finite, normalized
+NumPy array of shape <code class="docutils literal notranslate"><span class="pre">(2**n,)</span></code> for <code class="docutils literal notranslate"><span class="pre">n</span></code> qubits. Default <code class="docutils literal notranslate"><span class="pre">f32</span></code> takes
+<code class="docutils literal notranslate"><span class="pre">numpy.complex64</span></code>; experimental CPU <code class="docutils literal notranslate"><span class="pre">f64</span></code> takes <code class="docutils literal notranslate"><span class="pre">numpy.complex128</span></code>.</p>
+<p>Here the initial state is <code class="docutils literal notranslate"><span class="pre">01</span></code> (equivalently <code class="docutils literal notranslate"><span class="pre">initial_state=1</span></code>). Flipping
+qubit 1 produces <code class="docutils literal notranslate"><span class="pre">11</span></code>, at index 3:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">qulomb</span><span class="w"> </span><span class="kn">import</span> <span class="n">CircuitBuilder</span><span class="p">,</span> <span class="n">Simulator</span>
+
+<span class="n">initial</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">],</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">complex64</span><span class="p">)</span>
+<span class="n">circuit</span> <span class="o">=</span> <span class="n">CircuitBuilder</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span><span class="o">.</span><span class="n">x</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">build</span><span class="p">()</span>
+<span class="n">sim</span> <span class="o">=</span> <span class="n">Simulator</span><span class="p">(</span><span class="n">device</span><span class="o">=</span><span class="s2">"metal"</span><span class="p">,</span> <span class="n">precision</span><span class="o">=</span><span class="s2">"f32"</span><span class="p">)</span>
+<span class="n">state</span> <span class="o">=</span> <span class="n">sim</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="n">circuit</span><span class="p">,</span> <span class="n">initial_state</span><span class="o">=</span><span class="n">initial</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="nb">int</span><span class="p">(</span><span class="n">state</span><span class="o">.</span><span class="n">probabilities</span><span class="p">()</span><span class="o">.</span><span class="n">argmax</span><span class="p">()))</span>
+</pre></div>
+</div>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>3
+</pre></div>
+</div>
+</section>
+<section id="selecting-a-backend">
+<span id="select-a-backend"></span><h2>Select a backend<a class="headerlink" href="#selecting-a-backend" title="Link to this heading">#</a></h2>
+<p><a class="reference internal" href="gpu.html"><span class="std std-doc">Run on a GPU</span></a> computes the same Bell state on Metal.</p>
+<p>On a supported Apple Silicon Mac, use
+<code class="docutils literal notranslate"><span class="pre">Simulator(device=&quot;metal&quot;,</span> <span class="pre">precision=&quot;f32&quot;)</span></code> to request Metal. CUDA requires
+a <a class="reference internal" href="gpu.html#cuda"><span class="std std-ref">CUDA-enabled source build</span></a>. Neither GPU supports <code class="docutils literal notranslate"><span class="pre">f64</span></code>.
+There is no automatic CPU fallback.</p>
+</section>
+<section id="where-to-look-next">
+<span id="where-to-go-next"></span><h2>Where to go next<a class="headerlink" href="#where-to-look-next" title="Link to this heading">#</a></h2>
+<ul class="simple">
+<li><p><a class="reference internal" href="quri.html#quri-parts"><span class="std std-ref">QURI Parts</span></a>: reuse existing circuits and estimate observables.</p></li>
+<li><p><a class="reference internal" href="compatibility.html#quri-conversion"><span class="std std-ref">Compatibility</span></a>: check whether a QURI gate converts.</p></li>
+<li><p><a class="reference internal" href="api/qulomb.html#qulomb.Simulator" title="qulomb.Simulator"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Simulator</span> <span class="pre">API</span></code></a>: look up arguments and exceptions.</p></li>
+</ul>
+</section>
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="workflows.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">VQE and noise examples</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="api/index.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">Python API</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> On this page
+  </div>
+  <nav class="bd-toc-nav page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="visible nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#sampling-and-measurements">Measure qubits and count shots</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#bit-order">Read bit order</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#precision-and-initial-state">Choose precision and the initial state</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#selecting-a-backend">Select a backend</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#where-to-look-next">Where to go next</a></li>
+</ul>
+  </nav></div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="_static/scripts/bootstrap.js?digest=8878045cc6db502f8baf"></script>
+<script defer src="_static/scripts/pydata-sphinx-theme.js?v=e1c0171c3bc4"></script>
+
+  <footer class="bd-footer">
+  </footer>
+  </body>
+</html>

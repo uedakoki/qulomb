@@ -1,0 +1,283 @@
+
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="./" data-theme="light">
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>Search - Qulomb 0.1.0a2</title>
+  
+  
+  
+  <script data-cfasync="false">
+    const qulombOptionalStorage = (area, operation, ...args) => {
+      try {
+        return window[area][operation](...args);
+      } catch (error) {
+        if (error instanceof DOMException) return null;
+        throw error;
+      }
+    };
+    document.documentElement.dataset.mode = qulombOptionalStorage("localStorage", "getItem", "mode") || "light";
+    document.documentElement.dataset.theme = qulombOptionalStorage("localStorage", "getItem", "theme") || "light";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="_static/styles/theme.css?digest=8878045cc6db502f8baf" rel="stylesheet" />
+<link href="_static/styles/pydata-sphinx-theme.css?digest=8878045cc6db502f8baf" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="_static/site.css?v=fa61c066" />
+  
+  <!-- So that users can add custom icons -->
+  <script src="_static/scripts/fontawesome.js?digest=8878045cc6db502f8baf"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=8878045cc6db502f8baf" />
+<link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?v=e1c0171c3bc4" />
+
+    <script src="_static/documentation_options.js?v=1554bdd7"></script>
+    <script src="_static/doctools.js?v=9bcbadda"></script>
+    <script src="_static/sphinx_highlight.js?v=21b205211f30"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'search';</script>
+    <script src="_static/site.js?v=4c1524f6"></script>
+  <script src="_static/searchtools.js?v=d55e737d9540"></script>
+  <script src="_static/language_data.js"></script>
+  <script src="searchindex.js"></script>
+    <link rel="search" title="Search" href="#" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="0.1.0a2" />
+  </head>
+  
+  
+  <body data-bs-spy="scroll" data-bs-target=".bd-toc-nav" data-offset="180" data-bs-root-margin="0px 0px -60%" data-default-mode="light">
+
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="#"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search documentation"
+         aria-label="Search documentation"
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button class="pst-navbar-icon sidebar-toggle primary-toggle pst-js-only" aria-label="Site navigation" aria-haspopup="dialog">
+    <span class="fa-solid fa-bars" aria-hidden="true"></span>
+  </button>
+  <a class="site-brand" href="index.html">
+    <svg viewBox="0 0 36 36" width="34" height="34" fill="none" stroke="currentColor" stroke-width="3.8" aria-hidden="true">
+      <circle cx="16.5" cy="16.5" r="12.8"/>
+      <path d="m21 21 11 11" stroke-linecap="round"/>
+      <circle cx="16.5" cy="16.5" r="3.8" fill="currentColor" stroke="none"/>
+    </svg>Qulomb
+  </a>
+  <button class="doc-search search-button__button pst-js-only" aria-label="Search" aria-haspopup="dialog">
+    <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+    <span>Search documentation</span>
+    <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd> K</span>
+  </button>
+  <a class="repo-link" href="https://github.com/uedakoki/qulomb" aria-label="GitHub">
+    <i class="fa-brands fa-github" aria-hidden="true"></i><span>GitHub</span>
+  </a>
+  
+<a class="language-link" lang="ja" hreflang="ja"
+   href="../ja/search.html">
+  <i class="fa-solid fa-globe" aria-hidden="true"></i>日本語
+</a>
+  
+
+<button class="btn btn-sm nav-link pst-navbar-icon theme-switch-button pst-js-only" aria-label="Color mode" data-bs-title="Color mode"  data-bs-placement="bottom" data-bs-toggle="tooltip">
+  <i class="theme-switch fa-solid fa-sun                fa-lg" data-mode="light" title="Light"></i>
+  <i class="theme-switch fa-solid fa-moon               fa-lg" data-mode="dark"  title="Dark"></i>
+  <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto"  title="System Settings"></i>
+</button>
+  
+</div>
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+        
+      
+      <dialog id="pst-primary-sidebar-modal"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+    
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item"><nav class="guide-nav" aria-label="Documentation">
+  <a class="guide-home" href="index.html">Qulomb</a>
+  <p aria-level="2" class="caption" role="heading"><span class="caption-text">Get started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="install.html">Installation</a></li>
+</ul>
+<p aria-level="2" class="caption" role="heading"><span class="caption-text">Guides</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="quri.html">QURI Parts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="gpu.html">GPU execution</a></li>
+<li class="toctree-l1"><a class="reference internal" href="workflows.html">VQE and noise</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guide.html">Use Qulomb directly</a></li>
+</ul>
+<p aria-level="2" class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="api/index.html">Python API</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="api/qulomb_quri.html"><code class="docutils literal notranslate"><span class="pre">qulomb_quri</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/qulomb.html"><code class="docutils literal notranslate"><span class="pre">qulomb</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="compatibility.html">Platforms and gates</a></li>
+</ul>
+
+</nav>
+<div class="guide-version">Qulomb 0.1.0a2</div></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item"><noscript>
+  <p>
+    Search and menus need JavaScript.
+    <a href="index.html">All guides</a> · <a href="api/index.html">API index</a>
+  </p>
+</noscript></div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+  <div class="bd-search-container">
+    <h1>Search</h1>
+    <noscript>
+      <div class="admonition error">
+        <p class="admonition-title">Error</p>
+        <p>Please activate JavaScript to enable the search functionality.</p>
+      </div>
+    </noscript>
+    
+<form class="bd-search d-flex align-items-center"
+      action="#"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search documentation"
+         aria-label="Search documentation"
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+    <div id="search-results"></div>
+  </div>
+  <script>
+    // Activate the search field on page load
+    let searchInput = document.querySelector("form.bd-search input");
+    if (searchInput) {
+        searchInput.focus();
+        searchInput.select();
+        console.log("[PST]: Set focus on search field.");
+    }
+  </script>
+
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="_static/scripts/bootstrap.js?digest=8878045cc6db502f8baf"></script>
+<script defer src="_static/scripts/pydata-sphinx-theme.js?v=e1c0171c3bc4"></script>
+
+  <footer class="bd-footer">
+  </footer>
+  <template id="guide-search"><ul><li><a href="index.html#start-here">Qulomb</a><p>Run QURI Parts circuits on CPUs, Apple Silicon GPUs (Metal), and NVIDIA GPUs (CUDA). Qulomb is a simulation backend for QURI Parts. Pass your QURI Parts circuits and states directly to the samplers and estimators in qulomb_quri. Activate a virtual environment before running this command. Download the marimo notebook · How to run it These examples use Metal on an Apple Silicon Mac. For CPU or a CUDA-enabled build, use device=&quot;cpu&quot; or device=&quot;cuda&quot;, respectively. This run sampled the Bell state 1,000 times, giving 501 counts for 00 (key 0) and 499 for 11 (key 3).</p></li><li><a href="index.html#choose-api">Find a guide</a><p>This guide covers pre-alpha release 0.1.0a2. Supported platforms and gates · GitHub · Report an issue</p></li><li><a href="quickstart.html#quickstart">Quickstart</a><p>Use Qulomb as a QURI Parts backend to sample a Bell state and compute a Pauli expectation value. Activate a virtual environment on a supported platform, then install the quri extra. Download the marimo notebook · How to run it</p></li><li><a href="quickstart.html#first-circuit">Sample a Bell state and compute an expectation value</a><p>If you already have a QURI Parts circuit, substitute it for the definition of circuit below. The sampler takes a circuit with all parameters bound and no measurement gates. Choose an operator that acts only on qubits in your circuit. For a single-qubit circuit, for example, change pauli_label(&quot;Z0 Z1&quot;) to pauli_label(&quot;Z0&quot;). These examples use Metal on an Apple Silicon Mac. For CPU or a CUDA-enabled build, use device=&quot;cpu&quot; or device=&quot;cuda&quot;, respectively. Sampling. Use the return value of create_vector_sampler as a QURI Parts Sampler. The dictionary keys are integer basis indices, with qubit 0 as the least significant bit. This run gave 501 counts for 00 and 499 for 11 in 1,000 shots. Each outcome has probability 1/2.  Expectation value. Pass the same circuit to GeneralCircuitQuantumState and call the estimator. Both 00 and 11 have eigenvalue +1 for Z₀Z₁, so the expectation value is 1. This estimator computes it directly from the statevector, independently of the sampled counts.</p></li><li><a href="quickstart.html#next-steps">Next steps</a><p>Migrate from quri-parts-qulacs with a diff for the same Bell state example. Check the requirements for Metal and CUDA. Explore the QURI Parts guide to compute ideal counts or run circuits with measurement gates. Try VQE and noise examples to combine the estimator with QURI Parts gradient calculations.</p></li><li><a href="install.html#supported-environments">Installation</a><p>Qulomb supports CPython 3.12 and 3.13.</p></li><li><a href="install.html#install-from-pypi">Install with uv</a><p>Install the quri extra to use Qulomb as a QURI Parts backend. Activate your virtual environment before installing Qulomb. To create and activate a new one, run the following commands. Run the following command in the active virtual environment. For pip, use python -m pip install &#x27;qulomb[quri]&#x27;. Run a QURI Parts circuit in the quickstart.</p></li><li><a href="install.html#install-standalone">Standalone installation</a><p>If you only need Qulomb’s own Python API, use uv pip install qulomb.</p></li><li><a href="install.html#platforms">Supported platforms</a><p>This release has no packages for Python 3.14, Windows, Intel Macs, Linux arm64 or CUDA.</p></li><li><a href="install.html#marimo">Edit examples in marimo</a><p>Select “Download the marimo notebook” on an example page and save the Python file. For the quickstart, run this command in the download directory. Substitute the downloaded filename for other pages. uv installs the dependencies listed in the file in a dedicated environment. The editor opens in your browser. Change a value and rerun the cell to see how the output changes. Examples assume a Mac with Metal. Use device=&quot;cpu&quot; for CPU execution. CUDA requires a source build.</p></li><li><a href="quri.html#quri-parts">Use Qulomb as a QURI Parts backend</a><p>Define circuits and operators in QURI Parts and run them with samplers and estimators from qulomb_quri. Start with the quickstart or see how to migrate from quri-parts-qulacs for changes to existing code. Download the marimo notebook · How to run it Each Python example runs independently with qulomb[quri]. Reference outputs were checked on Metal with QURI Parts 0.28.0.</p></li><li><a href="quri.html#migrate-from-qulacs">Migrating from quri-parts-qulacs</a><p>This example moves Bell state sampling and the Z₀Z₁ expectation calculation to Qulomb. Install qulomb[quri] and change how you create the sampler and estimator. Keep the same QURI Parts circuit, state and Pauli observable. These examples use Metal on an Apple Silicon Mac. For CPU or a CUDA-enabled build, use device=&quot;cpu&quot; or device=&quot;cuda&quot;, respectively. The sampler’s seed argument changes from random_seed to seed. Counts can differ between backends even with the same seed. Check that the counts for 00 and 11 (keys 0 and 3) add up to 1,000 with a roughly even split, and that the Z₀Z₁ expectation rounds to 1.0. The Qulomb estimator releases its prepared state when the with block ends. Reuse the estimator inside that block to evaluate multiple observables. See the quickstart for a runnable Qulomb example. For other circuits, check the supported gates. Use the shot runner for circuits containing Measurement.</p></li><li><a href="quri.html#standard-and-ideal">Compare sampled counts with ideal weights</a><p>Sample the final Bell state without measurement gates. An odd number of shots makes the difference visible. The first line checks that all nine samples fell on 00 or 11 (keys 0 and 3). The split is random. The ideal sampler does not draw samples: at probability 1/2, each outcome has weight 4.5. For both APIs, zero shots return {}. A standard sampler keeps its random number generator between calls. Recreate it with the same seed and repeat the same calls to replay a sequence. To submit several (circuit, shots) pairs, use create_concurrent_vector_sampler. It evaluates them sequentially and returns results in input order.</p></li><li><a href="quri.html#native-quri-shot-runner">Run a circuit with measurements</a><p>Use the shot runner for mid-circuit measurements or explicit classical destinations. Generic convert_circuit does not accept Measurement. Declare a register of two classical bits and measure the one qubit into bit 1: Every shot sets bit 1. Bit 0 stays zero, so the classical key is binary 10, or 2, not the qubit basis index 1. Read classical_counts on the ShotResult. See bit order and repeated writes.</p></li><li><a href="quri.html#parametric-and-sampling-helpers">Estimate a Pauli observable or bind parameters</a><p>For an expectation value without shot noise, pass a Pauli observable and a state to create_vector_estimator. Both 00 and 11 have eigenvalue +1 for the product Z₀Z₁: The base estimator accepts a circuit state or a QuantumStateVector with an attached concrete circuit. It applies that circuit once. If you modify input amplitudes, pass a new state object rather than reusing the old one. For a parameterized circuit, convert_parametric_circuit takes one finite real value per parameter in QURI order and returns a bound Qulomb circuit. For repeated updates on circuit states, wrap the estimator with QURI Parts’ parameter and gradient helpers; see the VQE example. Use a sampling estimator instead when you want to study finite-shot uncertainty.</p></li><li><a href="quri.html#state-evaluation-overlap-and-noise">Inspect a state, compare two states or add noise</a><p>evaluate_state_to_vector evaluates the circuit into a QURI state vector. Do not apply the same circuit again. create_vector_overlap_estimator returns the squared magnitude of the inner product, not its complex phase. Use states with the same qubit count. For a fixed NoiseModel, a density matrix represents the mixture. An estimator gives the mean, while a density sampler draws counts from that distribution. A stochastic vector sampler draws a noise trajectory per shot. Compare their memory costs.</p></li><li><a href="quri.html#measurement-noise">Check which qubits MeasurementNoise affects</a><p>Start at 00 and flip each selected bit with probability 1 at readout. There is no Measurement gate here. Each line prints the selection, density counts and stochastic vector counts, in that order: [0] flips only qubit 0 (01); [1] flips only qubit 1 (10). An empty selection means all qubits, so [] gives 11, not 00. This is the observed result for both Metal paths at f32 with QURI Parts 0.28.0. Earlier QURI resolvers could lose the selection; that older limitation does not describe this combination. This check does not establish behavior on other devices or with other QURI versions.</p></li><li><a href="quri.html#small-research-workflows">Try a small research workflow</a><p>Compare finite shots with a density estimate or track the energy during VQE. Both examples have an analytic result to check against before scaling up.</p></li><li><a href="quri.html#known-limitations">Check the limits</a><p>Pass bound parameters and supported Pauli observables to the base estimator. Do not assume general or derivative helpers accept every state vector. Check the QURI conversion table for gate families, separately from the Python builder. GPU f64 is unsupported. An unavailable or unsupported request fails rather than silently moving to a CPU.</p></li><li><a href="gpu.html#gpu-execution">Run on a GPU</a><p>On Apple Silicon Macs (macOS 27.0+), qulomb[quri] includes Metal support. An available Apple GPU and Metal runtime are required. The Linux package supports CPU only. Download the marimo notebook · How to run it</p></li><li><a href="gpu.html#metal-bell">Sample a QURI Parts circuit with Metal</a><p>Run the quickstart circuit on Metal. This run produced 501 counts for 00 and 499 for 11. Counts can differ between CPU and GPU even with the same seed. To run an estimator on the GPU, use create_vector_estimator(device=&quot;metal&quot;). Metal uses f32. If the GPU is unavailable, execution fails without falling back to the CPU. To continue on the CPU, select device=&quot;cpu&quot; explicitly.</p></li><li><a href="gpu.html#cuda">CUDA</a><p>Like Metal, CUDA officially supports f32. On Linux with a compatible NVIDIA GPU, CUDA runtime, and Rust toolchain, activate your virtual environment and run this command from the Qulomb repository root. Use create_vector_sampler(device=&quot;cuda&quot;, seed=7) in the example above.</p></li><li><a href="gpu.html#gpu-performance">Compare with CPU execution</a><p>Use the same circuit and precision. Measure startup separately from repeated runs. For small circuits, GPU setup and data transfers can take longer than the computation. Estimate memory before increasing the qubit count. You can also compare CPU and Metal in the VQE and noise examples.</p></li><li><a href="workflows.html#small-apple-silicon-research-workflows">VQE and noise examples</a><p>Use QURI Parts and Qulomb to solve two one-qubit problems with known answers on Metal. Each example runs independently. See also how to compare with CPU results. Download the marimo notebook · How to run it To run the examples as Python scripts, activate a virtual environment and run the following command. Each example writes vqe.svg or noise.svg in the current directory, overwriting any existing file with the same name. Open the file in a browser to view the plot.</p></li><li><a href="workflows.html#repeated-vqe">Follow the energy through eight VQE updates</a><p>A variational quantum eigensolver (VQE) changes circuit parameters to lower the energy of a quantum state. Here RY(theta) acts on a single zero qubit, and the Hamiltonian is Z0 + 0.5 X0. The energy is cos(theta) + 0.5 sin(theta). Start at π/4 and subtract 0.4 times the parameter-shift gradient on each step.  The initial and final energies show that the energy fell. Eight steps do not reach the exact minimum, -sqrt(1.25). Compare changes along the way with the derivative -sin(theta) + 0.5 cos(theta).</p></li><li><a href="workflows.html#noise-sampling-versus-density">Compare a finite sample with the density matrix</a><p>Apply X to prepare 1. A bit flip after X returns the qubit to 0 with probability 0.25. Since Z assigns +1 to 0 and −1 to 1, the expected value is 0.25 - 0.75 = -0.5. Compare it with 128 independent trajectories. The plot compares the observed frequencies with the probabilities of 0 and 1, (1 + z) / 2 and (1 - z) / 2, where z is the density matrix estimate of Z.  The first line is the density estimate. The second is a sample mean, shown for seed 7 on Metal at f32. It fluctuates with the seed. Its theoretical standard error is sqrt(0.75 / 128), about 0.077. Do not expect identical counts across backends. This is gate noise, not readout noise.</p></li><li><a href="workflows.html#memory-estimates-and-scope-limits">Estimate memory before scaling up</a><p>Adding a qubit doubles the size of a state vector but quadruples the size of a density matrix. For n qubits at f32, a state vector takes 8 × 2ⁿ bytes and a density matrix takes 8 × 4ⁿ bytes. At 15 qubits these are 256 KiB and 8 GiB, respectively. CPU f64 doubles both sizes. Allow extra space for temporary buffers and copies.</p></li><li><a href="workflows.html#reproduce-with-an-installed-wheel">Compare with CPU results</a><p>For a CPU reference, set device=&quot;cpu&quot; in each factory. You can also use precision=&quot;f64&quot; for VQE. Compare the energy with the analytic expression and the sample mean with its expected spread.</p></li><li><a href="guide.html#build-a-cpu-circuit">Use Qulomb’s Python API directly</a><p>Build a circuit with CircuitBuilder and run it with Simulator without QURI Parts. These examples also work with the standalone installation. Download the marimo notebook · How to run it Start with two qubits in 00. The Hadamard gate puts qubit 0 in an equal superposition. The controlled X flips qubit 1 only when qubit 0 is 1, creating a Bell pair. These examples use Metal on an Apple Silicon Mac. For CPU or a CUDA-enabled build, use device=&quot;cpu&quot; or device=&quot;cuda&quot;, respectively. These are probabilities in the order 00, 01, 10, 11, not four samples. Each of the two matching outcomes has probability 1/2. Rounding here only affects the display. CircuitBuilder collects gates. build() takes an immutable snapshot that you can run again. The returned StateVector stores complex amplitudes. Use to_numpy() for an independent writable copy or to_numpy_view() for a read-only view. See the gate list before translating a circuit from another library.</p></li><li><a href="guide.html#sampling-and-measurements">Measure qubits and count shots</a><p>One shot is one run starting from zero. Use run_shots() rather than run() for circuits with measurements. A measurement collapses the state; later gates in the same shot see that state. First, measure each qubit of the Bell state into the classical bit with the same index. The counts for 00 (key 0) and 11 (key 3) can differ even though their probabilities are equal. Next, prepare 01 with x(0) and swap the classical destinations. The key is the final classical register as an integer. The value tells how often you saw it. Keys with no hits are omitted. Reusing a fixed seed reproduces a call on the same backend, not necessarily across devices.</p></li><li><a href="guide.html#bit-order">Read bit order</a><p>Bit 0 is the least significant bit. Write two qubits as q1 q0 and two classical bits as c1 c0. In the example the qubits read 01, but the swapped destinations make the register 10, so the key is 2 in every shot. Unwritten bits stay zero; when you write a bit again, the last measurement wins. Zero shots give {}. With positive shots and no measurement gates the register stays zero, giving {0: shots}. To sample the final qubits instead, use a QURI sampler or measure each qubit into its own classical bit.</p></li><li><a href="guide.html#precision-and-initial-state">Choose precision and the initial state</a><p>run() starts from all zeros unless you supply initial_state for that call. Use an integer basis index from 0 through 2**n - 1 or a finite, normalized NumPy array of shape (2**n,) for n qubits. Default f32 takes numpy.complex64; experimental CPU f64 takes numpy.complex128. Here the initial state is 01 (equivalently initial_state=1). Flipping qubit 1 produces 11, at index 3:</p></li><li><a href="guide.html#selecting-a-backend">Select a backend</a><p>Run on a GPU computes the same Bell state on Metal. On a supported Apple Silicon Mac, use Simulator(device=&quot;metal&quot;, precision=&quot;f32&quot;) to request Metal. CUDA requires a CUDA-enabled source build. Neither GPU supports f64. There is no automatic CPU fallback.</p></li><li><a href="guide.html#where-to-look-next">Where to go next</a><p>QURI Parts: reuse existing circuits and estimate observables. Compatibility: check whether a QURI gate converts. Simulator API: look up arguments and exceptions.</p></li><li><a href="api/index.html#python-api-reference">Python API</a><p>Follow each API name for signatures, defaults and exceptions in Qulomb 0.1.0a2.</p></li><li><a href="api/index.html#adapter-api">QURI Parts backend</a><p>Choosing a sampler or estimator · GPU selection Sample final states · create_vector_sampler() Estimate Pauli expectations · create_vector_estimator() Compute ideal weights · create_vector_ideal_sampler() Read classical bits · create_shot_runner() Sample with a density matrix · create_density_matrix_sampler() Sample noisy trajectories · create_stochastic_vector_sampler() Convert a circuit · convert_circuit()</p></li><li><a href="api/index.html#core-api">Use Qulomb directly</a><p>Metal examples</p></li><li><a href="api/index.html#modules">Module reference</a><p></p></li><li><a href="compatibility.html#backends">Backend and gate support</a><p>Qulomb 0.1.0a2 exposes several device choices. The wheel for your platform determines which ones you can request without building from source. Download the marimo notebook · How to run it Neither GPU accepts f64. If a backend is unavailable, the simulator reports an error instead of switching devices.</p></li><li><a href="compatibility.html#quri-conversion">QURI Parts gate conversion</a><p>Conversion is not a list of Python methods. The adapter can accept QURI Identity or MCX even though the Python builder has no identity or mcx method. Conversely, global_phase is a Qulomb extension. In this example, a single-control MCX flips qubit 1 because qubit 0 is set. All eight shots give index 3 (11). This table groups the 47 names from the conversion catalog for QURI Parts 0.25.1. It is a historical conversion reference, not a claim that all gates were tested with the 0.28.0 dependencies in the examples. The catalog’s “Builder” names are not the public Python method list. Convert (42 names): use convert_circuit for a concrete circuit. Bind first (4): supply parameter values before execution. Shot runner (1): generic conversion rejects Measurement. Use the dedicated runner.</p></li><li><a href="compatibility.html#gatekind-coverage">Gates in the Python builder</a><p>The 0.1.0a2 wheel exposes 26 gate methods on CircuitBuilder: measure writes classical bits and build finishes the circuit. Neither is counted as a gate method.</p></li></ul></template></body>
+</html>

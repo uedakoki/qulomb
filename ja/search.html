@@ -1,0 +1,284 @@
+
+<!DOCTYPE html>
+
+
+<html lang="ja" data-content_root="./" data-theme="light">
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>検索 - Qulomb 0.1.0a2</title>
+  
+  
+  
+  <script data-cfasync="false">
+    const qulombOptionalStorage = (area, operation, ...args) => {
+      try {
+        return window[area][operation](...args);
+      } catch (error) {
+        if (error instanceof DOMException) return null;
+        throw error;
+      }
+    };
+    document.documentElement.dataset.mode = qulombOptionalStorage("localStorage", "getItem", "mode") || "light";
+    document.documentElement.dataset.theme = qulombOptionalStorage("localStorage", "getItem", "theme") || "light";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="_static/styles/theme.css?digest=8878045cc6db502f8baf" rel="stylesheet" />
+<link href="_static/styles/pydata-sphinx-theme.css?digest=8878045cc6db502f8baf" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="_static/site.css?v=fa61c066" />
+  
+  <!-- So that users can add custom icons -->
+  <script src="_static/scripts/fontawesome.js?digest=8878045cc6db502f8baf"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=8878045cc6db502f8baf" />
+<link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?v=e1c0171c3bc4" />
+
+    <script src="_static/documentation_options.js?v=7963dfae"></script>
+    <script src="_static/doctools.js?v=9bcbadda"></script>
+    <script src="_static/sphinx_highlight.js?v=21b205211f30"></script>
+    <script src="_static/translations.js?v=4755f45a"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'search';</script>
+    <script src="_static/site.js?v=4c1524f6"></script>
+  <script src="_static/searchtools.js?v=d55e737d9540"></script>
+  <script src="_static/language_data.js"></script>
+  <script src="searchindex.js"></script>
+    <link rel="search" title="検索" href="#" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="docsearch:language" content="ja"/>
+  <meta name="docsearch:version" content="0.1.0a2" />
+  </head>
+  
+  
+  <body data-bs-spy="scroll" data-bs-target=".bd-toc-nav" data-offset="180" data-bs-root-margin="0px 0px -60%" data-default-mode="light">
+
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">本文へスキップ</a></div>
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>トップに戻る</button>
+
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="#"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="ドキュメントを検索"
+         aria-label="ドキュメントを検索"
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="バージョン警告"></aside>
+</div>
+
+  
+    <header class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button class="pst-navbar-icon sidebar-toggle primary-toggle pst-js-only" aria-label="サイトナビゲーション" aria-haspopup="dialog">
+    <span class="fa-solid fa-bars" aria-hidden="true"></span>
+  </button>
+  <a class="site-brand" href="index.html">
+    <svg viewBox="0 0 36 36" width="34" height="34" fill="none" stroke="currentColor" stroke-width="3.8" aria-hidden="true">
+      <circle cx="16.5" cy="16.5" r="12.8"/>
+      <path d="m21 21 11 11" stroke-linecap="round"/>
+      <circle cx="16.5" cy="16.5" r="3.8" fill="currentColor" stroke="none"/>
+    </svg>Qulomb
+  </a>
+  <button class="doc-search search-button__button pst-js-only" aria-label="検索" aria-haspopup="dialog">
+    <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+    <span>ドキュメントを検索</span>
+    <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd> K</span>
+  </button>
+  <a class="repo-link" href="https://github.com/uedakoki/qulomb" aria-label="GitHub">
+    <i class="fa-brands fa-github" aria-hidden="true"></i><span>GitHub</span>
+  </a>
+  
+<a class="language-link" lang="en" hreflang="en"
+   href="../en/search.html">
+  <i class="fa-solid fa-globe" aria-hidden="true"></i>English
+</a>
+  
+
+<button class="btn btn-sm nav-link pst-navbar-icon theme-switch-button pst-js-only" aria-label="Color mode" data-bs-title="Color mode"  data-bs-placement="bottom" data-bs-toggle="tooltip">
+  <i class="theme-switch fa-solid fa-sun                fa-lg" data-mode="light" title="ライト"></i>
+  <i class="theme-switch fa-solid fa-moon               fa-lg" data-mode="dark"  title="ダーク"></i>
+  <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto"  title="System Settings"></i>
+</button>
+  
+</div>
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+        
+      
+      <dialog id="pst-primary-sidebar-modal"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+    
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item"><nav class="guide-nav" aria-label="ドキュメント">
+  <a class="guide-home" href="index.html">Qulomb</a>
+  <p aria-level="2" class="caption" role="heading"><span class="caption-text">はじめに</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="quickstart.html">クイックスタート</a></li>
+<li class="toctree-l1"><a class="reference internal" href="install.html">インストール</a></li>
+</ul>
+<p aria-level="2" class="caption" role="heading"><span class="caption-text">ガイド</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="quri.html">QURI Parts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="gpu.html">GPU で実行</a></li>
+<li class="toctree-l1"><a class="reference internal" href="workflows.html">VQE とノイズ</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guide.html">Qulomb の直接利用</a></li>
+</ul>
+<p aria-level="2" class="caption" role="heading"><span class="caption-text">リファレンス</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="api/index.html">Python API</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="api/qulomb_quri.html"><code class="docutils literal notranslate"><span class="pre">qulomb_quri</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/qulomb.html"><code class="docutils literal notranslate"><span class="pre">qulomb</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="compatibility.html">対応環境とゲート</a></li>
+</ul>
+
+</nav>
+<div class="guide-version">Qulomb 0.1.0a2</div></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item"><noscript>
+  <p>
+    検索とメニューには JavaScript が必要です。
+    <a href="index.html">ガイド一覧</a> · <a href="api/index.html">API 一覧</a>
+  </p>
+</noscript></div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+  <div class="bd-search-container">
+    <h1>検索</h1>
+    <noscript>
+      <div class="admonition error">
+        <p class="admonition-title">エラー</p>
+        <p>検索機能を有効にするにはJavaScriptを有効にしてください。</p>
+      </div>
+    </noscript>
+    
+<form class="bd-search d-flex align-items-center"
+      action="#"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="ドキュメントを検索"
+         aria-label="ドキュメントを検索"
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+    <div id="search-results"></div>
+  </div>
+  <script>
+    // Activate the search field on page load
+    let searchInput = document.querySelector("form.bd-search input");
+    if (searchInput) {
+        searchInput.focus();
+        searchInput.select();
+        console.log("[PST]: Set focus on search field.");
+    }
+  </script>
+
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="_static/scripts/bootstrap.js?digest=8878045cc6db502f8baf"></script>
+<script defer src="_static/scripts/pydata-sphinx-theme.js?v=e1c0171c3bc4"></script>
+
+  <footer class="bd-footer">
+  </footer>
+  <template id="guide-search"><ul><li><a href="index.html#start-here">Qulomb</a><p>QURI Parts の量子回路を CPU、Apple Silicon の GPU（Metal）、NVIDIA GPU（CUDA）で実行。 Qulomb は QURI Parts 向けのシミュレーションバックエンドです。 qulomb_quri のサンプラーや推定器に、QURI Parts で作った回路や状態をそのまま渡せます。 仮想環境を有効にしてから、次のコマンドを実行します。 marimo ノートブックをダウンロード · 実行方法 以下の例は Apple Silicon 搭載 Mac で Metal を使います。CPU では device=&quot;cpu&quot;、CUDA 対応ビルドでは device=&quot;cuda&quot; を指定します。 ベル状態を 1,000 回サンプリングした例です。00（キー 0）が 501 回、11（キー 3）が 499 回出ました。</p></li><li><a href="index.html#choose-api">目的から探す</a><p>このガイドはプレアルファ版 0.1.0a2 が対象です。 対応環境とゲート · GitHub · 問題を報告</p></li><li><a href="quickstart.html#quickstart">クイックスタート</a><p>Qulomb を QURI Parts のバックエンドとして使い、ベル状態の測定結果とパウリ演算子の期待値を求めます。 対応環境で仮想環境を有効にしてから、quri extra をインストールします。 marimo ノートブックをダウンロード · 実行方法</p></li><li><a href="quickstart.html#first-circuit">ベル状態（ベル対）をサンプリングし、期待値を求める</a><p>すでに QURI Parts の回路がある場合は、circuit を作る部分を手元の回路に置き換えられます。 サンプラーには測定ゲートを含まない、パラメータが確定した回路を渡します。 期待値を求める演算子も、回路にある量子ビットに合わせてください。 例えば 1 量子ビットの回路なら、pauli_label(&quot;Z0 Z1&quot;) を pauli_label(&quot;Z0&quot;) に変更します。 以下の例は Apple Silicon 搭載 Mac で Metal を使います。CPU では device=&quot;cpu&quot;、CUDA 対応ビルドでは device=&quot;cuda&quot; を指定します。 サンプリングでは、QURI Parts の Sampler として create_vector_sampler の戻り値を使います。 辞書のキーは基底状態を表す整数で、量子ビット 0 が最下位ビットです。 この例では 1,000 回のうち 00 が 501 回、11 が 499 回出ました。理論上の確率はそれぞれ 1/2 です。  期待値の計算では、同じ回路を GeneralCircuitQuantumState に渡し、推定器を呼び出します。 00 と 11 はどちらも Z₀Z₁ の固有値が +1 なので、期待値は 1 です。 この推定器は状態ベクトルから直接計算するため、サンプリングのばらつきは影響しません。</p></li><li><a href="quickstart.html#next-steps">次に試すこと</a><p>quri-parts-qulacs からの移行では、同じベル状態の例で変更箇所を確認できます。 GPU で実行するでは、Metal と CUDA の利用条件を確認できます。 QURI Parts のガイドでは、理想的な出現回数の計算や、測定ゲートを含む回路の実行を扱います。 VQE とノイズの計算例では、推定器を QURI Parts の勾配計算と組み合わせます。</p></li><li><a href="install.html#supported-environments">インストール</a><p>Qulomb は CPython 3.12 / 3.13 に対応します。</p></li><li><a href="install.html#install-from-pypi">uv でインストール</a><p>QURI Parts のバックエンドとして使うには、quri extra を指定します。 仮想環境を有効にしてからインストールします。新しく作る場合は、次の 2 行を実行します。 有効にした仮想環境で、次のコマンドを実行します。 pip を使う場合は python -m pip install &#x27;qulomb[quri]&#x27; を実行します。 クイックスタートで QURI Parts の回路を実行できます。</p></li><li><a href="install.html#install-standalone">Qulomb を単体で使う場合</a><p>Qulomb の Python API のみを使う場合は uv pip install qulomb でインストールできます。</p></li><li><a href="install.html#platforms">対応環境</a><p>Python 3.14、Windows、Intel Mac、Linux arm64、CUDA 用の配布物はありません。</p></li><li><a href="install.html#marimo">marimo で実行例を編集する</a><p>各ページの「marimo ノートブックをダウンロード」から Python ファイルを保存します。 クイックスタートの例なら、保存先のディレクトリで次のコマンドを実行します。 ほかのページではファイル名を置き換えてください。uv がファイルに記載された依存パッケージを 専用の環境にインストールし、ブラウザでエディターが開きます。セルの値を変えて再実行すると、 出力の変化を確認できます。例は Metal 対応の Mac を想定しています。CPU で試すには device=&quot;cpu&quot; を指定します。CUDA の利用にはソースビルドが必要です。</p></li><li><a href="quri.html#quri-parts">Qulomb を QURI Parts のバックエンドとして使う</a><p>QURI Parts で回路や演算子を定義し、実行を qulomb_quri のサンプラーや推定器に任せます。 クイックスタートで基本の使い方を、quri-parts-qulacs からの移行で既存コードの変更点を確認できます。 marimo ノートブックをダウンロード · 実行方法 各 Python 例は qulomb[quri] で単独で実行できます。 掲載結果は QURI Parts 0.28.0 と Metal で確認しました。</p></li><li><a href="quri.html#migrate-from-qulacs">quri-parts-qulacs からの移行</a><p>ベル状態のサンプリングと Z₀Z₁ の期待値計算を Qulomb に移す例です。 qulomb[quri] をインストールし、サンプラーと推定器を作る箇所を変更します。 QURI Parts の回路、状態、パウリ演算子はそのまま使えます。 以下の例は Apple Silicon 搭載 Mac で Metal を使います。CPU では device=&quot;cpu&quot;、CUDA 対応ビルドでは device=&quot;cuda&quot; を指定します。 サンプラーの乱数シードは random_seed から seed に変わります。 同じシードでもバックエンドが変わると出現回数が異なることがあります。移行後は 00 と 11（キー 0 と 3）が 合計 1,000 回、ほぼ半数ずつ出ることと、Z₀Z₁ の期待値が 1.0 になることを確認します。 Qulomb の推定器は with を抜けると計算に使った状態を解放します。 複数の演算子を評価する場合は、同じ with ブロック内で推定器を使い回せます。 クイックスタートには移行後の実行例があります。 ほかの回路では対応するゲートを確認してください。 Measurement を含む回路にはショットランナーを使います。</p></li><li><a href="quri.html#standard-and-ideal">サンプリング結果と出現回数の期待値を比較する</a><p>ベル状態を作り、測定ゲートを置かずに最終状態をサンプリングします。 違いが見えるように、ショット数を奇数にします。 1 行目では 9 回すべてが 00 または 11（キー 0 と 3）だったことを確認しています。 それぞれ何回出るかは乱数で変わります。一方、ideal サンプラーは乱数を使いません。 どちらも確率 1/2 なので、出現回数の期待値は 4.5 回ずつです。ショット数が 0 ならどちらも {} を返します。 標準サンプラーは次の呼び出しまで乱数生成器の状態を保持します。 同じシードでサンプラーを作り直し、同じ順で呼び出すと乱数列を再現できます。 (回路, ショット数) を複数まとめて渡すには create_concurrent_vector_sampler を使います。順に評価し、入力順に結果を返します。</p></li><li><a href="quri.html#native-quri-shot-runner">測定を含む回路を実行する</a><p>回路の途中で測定する場合や、古典ビットの書き込み先を指定する場合は、ショットランナーを使います。 通常の convert_circuit は Measurement を受け付けません。 ここでは古典ビットを 2 つ用意し、1 つの量子ビットを古典ビット 1 に測定します。 毎回ビット 1 が立ち、ビット 0 は 0 のままです。そのためキーは量子ビットの基底インデックス 1 ではなく、 古典レジスタの 2 進数 10、つまり 2 です。ShotResult の classical_counts から読み取れます。ビット順と上書きも参照してください。</p></li><li><a href="quri.html#parametric-and-sampling-helpers">パウリ演算子の期待値を求める、またはパラメータを確定する</a><p>有限ショットのばらつきなしで期待値を求めるには、 create_vector_estimator で作った推定器に パウリ演算子と状態を渡します。00 と 11 はどちらも積 Z₀Z₁ の固有値が +1 です。 基本の推定器は、回路から作った状態か、値が確定した回路を持つ QuantumStateVector を受け付け、 その回路を 1 回だけ適用します。入力振幅を変更したら、同じオブジェクトを使い回さず 新しい状態オブジェクト を渡します。 パラメータ付き回路の場合、convert_parametric_circuit に QURI のパラメータ順で有限の実数を 1 つずつ指定すると、値を確定した Qulomb の回路が得られます。 回路から作る状態を繰り返し更新する場合は、VQE の例のように QURI Parts のパラメータ処理・勾配計算用の関数と組み合わせます。 有限ショットによるばらつきを調べたい場合は、サンプリングに基づく推定器を選びます。</p></li><li><a href="quri.html#state-evaluation-overlap-and-noise">状態を取り出す、重なりを求める、ノイズを加える</a><p>evaluate_state_to_vector は回路を適用した後の QURI の状態ベクトルを返します。同じ回路を再度適用する必要はありません。 create_vector_overlap_estimator は内積の絶対値の二乗を返します。複素位相は残りません。量子ビット数が同じ 2 つの状態を渡します。 固定した NoiseModel に対し、密度行列は混合状態を表します。 密度行列の推定器 は期待値を、 密度行列のサンプラー はその分布から引いた出現回数を返します。 確率的な状態ベクトルのサンプラー は ショットごとにノイズの作用を抽選します。必要なメモリも比較してください。</p></li><li><a href="quri.html#measurement-noise">MeasurementNoise の対象を確認する</a><p>00 から始め、読み出し時に指定した量子ビットを確率 1 で反転します。 ここでは Measurement ゲートは使いません。各行は左から、対象の指定、密度行列の結果、確率的な状態ベクトルの結果です。 [0] なら量子ビット 0 だけが反転して 01、[1] なら量子ビット 1 だけが反転して 10 になります。 空のリストは全量子ビットを指定する ため、[] の結果は 00 ではなく 11 です。 これはMetal の両経路を f32 で実行した結果です。 旧版の QURI には対象の指定が失われる場合がありましたが、この組み合わせでは指定どおりに作用しました。 ほかのデバイスやバージョンの挙動を保証するものではありません。</p></li><li><a href="quri.html#small-research-workflows">小さな研究例を試す</a><p>有限ショットと密度行列の比較や VQE のエネルギーの推移を確認できます。 どちらも、規模を大きくする前に解析的な値と照合できます。</p></li><li><a href="quri.html#known-limitations">制約を確認する</a><p>基本の推定器には値を確定した回路と対応するパウリ演算子を渡します。 汎用の推定器や微分用の関数がすべての状態ベクトルを受け付けるわけではありません。 QURI のゲートについては、Python で直接組めるゲートとは別に変換表を確認します。 GPU は f64 非対応です。利用できないデバイスや未対応の機能を指定しても、自動で CPU に切り替わりません。</p></li><li><a href="gpu.html#gpu-execution">GPU で実行する</a><p>Apple Silicon 搭載 Mac（macOS 27.0 以上）では、qulomb[quri] で Metal が使えます。 利用可能な Apple GPU と Metal ランタイムが必要です。Linux の配布版は CPU 専用です。 marimo ノートブックをダウンロード · 実行方法</p></li><li><a href="gpu.html#metal-bell">QURI Parts の回路を Metal でサンプリングする</a><p>クイックスタートと同じ回路を Metal で実行します。 この実行では 00 が 501 回、11 が 499 回出ました。同じシードでも CPU と GPU で回数が異なることがあります。 推定器も create_vector_estimator(device=&quot;metal&quot;) で GPU を指定できます。 Metal の精度は f32 です。GPU を利用できない場合はエラーになり、自動で CPU に切り替わりません。 CPU で続けるには device=&quot;cpu&quot; を指定します。</p></li><li><a href="gpu.html#cuda">CUDA</a><p>Metal と同様に CUDA も f32 を正式にサポートしています。Linux で対応する NVIDIA GPU、CUDA ランタイム、Rust のビルド環境を用意します。仮想環境を有効にし、Qulomb のリポジトリ直下で実行します。 上の例では create_vector_sampler(device=&quot;cuda&quot;, seed=7) を使います。</p></li><li><a href="gpu.html#gpu-performance">CPU と比較する</a><p>同じ回路と精度で、初回の準備時間と繰り返し実行の時間を分けて測ります。 小さな回路では GPU の準備やデータ転送にかかる時間が計算時間を上回ることがあります。 規模を広げる前にメモリ使用量を見積もってください。 VQE とノイズの計算例でも CPU と Metal を比較できます。</p></li><li><a href="workflows.html#small-apple-silicon-research-workflows">VQE とノイズの計算例</a><p>QURI Parts と Qulomb を使って、解析解の分かる 1 量子ビットの問題を Metal で解きます。 各例は単独で実行できます。CPU との比較方法も参照してください。 marimo ノートブックをダウンロード · 実行方法 Python スクリプトとして実行する場合は、仮想環境を有効にして次のコマンドを実行します。 各例を実行すると、現在のディレクトリに vqe.svg または noise.svg を保存します。 同名のファイルは上書きされます。ブラウザで開くと、計算結果をグラフで確認できます。</p></li><li><a href="workflows.html#repeated-vqe">VQE で 8 回更新したときのエネルギーを追う</a><p>変分量子固有値ソルバー（VQE）は回路のパラメータを調整し、量子状態のエネルギーを下げます。 ここでは 0 の状態に RY(theta) を適用し、ハミルトニアンを Z0 + 0.5 X0 とします。 このときのエネルギーは cos(theta) + 0.5 sin(theta) です。初期角度を π/4 として、 毎回パラメータシフト法で求めた勾配の 0.4 倍を角度から引きます。  初回と最終回を比べるとエネルギーは下がりましたが、8 回の更新では厳密な最小値 -sqrt(1.25) には到達していません。途中の勾配も、解析的に求めた微分 -sin(theta) + 0.5 cos(theta) と比較できます。</p></li><li><a href="workflows.html#noise-sampling-versus-density">有限ショットの結果と密度行列を比較する</a><p>X で 1 を準備します。X の直後に確率 0.25 でビット反転すると、そのときだけ 0 に戻ります。 Z の値は 0 なら +1、1 なら −1 なので、期待値は 0.25 - 0.75 = -0.5 です。 この値をショットごとにノイズを抽選した 128 回の標本平均と比べます。 グラフでは、密度行列から求めた Z の期待値を z として、0 の確率 (1 + z) / 2 と 1 の確率 (1 - z) / 2 を、それぞれの出現割合と比べます。  1 行目は密度行列から求めた期待値です。2 行目は Metal の f32、シード 7 で得た標本平均です。シードを変えると値はばらつきます。 理論上の標準誤差は sqrt(0.75 / 128)、約 0.077 です。別のバックエンドでも出現回数が同じになるとは限りません。 ここで加えたのは読み出しノイズではなくゲートのノイズです。</p></li><li><a href="workflows.html#memory-estimates-and-scope-limits">規模を大きくする前にメモリを見積もる</a><p>量子ビットを 1 つ増やすと、状態ベクトルの大きさは 2 倍、密度行列は 4 倍になります。 n 量子ビットの f32 では、状態ベクトルに 8 × 2ⁿ バイト、密度行列に 8 × 4ⁿ バイトが必要です。 例えば 15 量子ビットではそれぞれ 256 KiB と 8 GiB です。CPU の f64 では各容量が 2 倍になります。 実行時には一時領域やコピーの分も見込んでください。</p></li><li><a href="workflows.html#reproduce-with-an-installed-wheel">CPU と比較する</a><p>CPU の基準値を得るには、各関数で device=&quot;cpu&quot; を指定します。VQE では precision=&quot;f64&quot; も選べます。 エネルギーは解析式と比較し、標本平均は期待値からのばらつきを考慮して比較します。</p></li><li><a href="guide.html#build-a-cpu-circuit">Qulomb の Python API を直接使う</a><p>QURI Parts を使わずに、CircuitBuilder で回路を組み、Simulator で実行します。 このページの例は Qulomb 単体 でも実行できます。 marimo ノートブックをダウンロード · 実行方法 まず、00 から始めます。アダマールゲートで量子ビット 0 を 0 と 1 の等しい重ね合わせにします。 続く制御 X ゲートは、量子ビット 0 が 1 のときだけ量子ビット 1 を反転します。 できあがるのは、2 つの量子ビットの測定結果が必ず一致するベル状態です。 以下の例は Apple Silicon 搭載 Mac で Metal を使います。CPU では device=&quot;cpu&quot;、CUDA 対応ビルドでは device=&quot;cuda&quot; を指定します。 これは 4 回の測定結果ではなく、00、01、10、11 の順に並べた確率です。 00 と 11 がそれぞれ確率 1/2 で現れます。丸めているのは表示するときだけです。 CircuitBuilder にゲートを追加し、build() でその時点の回路を確定します。 確定した回路は変更されず、何度でも実行できます。戻り値の StateVector には 複素振幅が入っています。書き換えられる独立したコピーは to_numpy()、読み取り専用のビューは to_numpy_view() で取得します。ほかのライブラリから移すときはゲート一覧を参照してください。</p></li><li><a href="guide.html#sampling-and-measurements">量子ビットを測定して回数を数える</a><p>全量子ビットが 0 の状態から始める 1 回の実行を ショット と呼びます。 測定を含む回路には run() ではなく run_shots() を使います。回路の途中で測定すると、 同じショット内の次のゲートは測定後の状態に作用します。 ベル状態の量子ビット 0、1 をそれぞれ古典ビット 0、1 に測定します。 左は 00（キー 0）、右は 11（キー 3）の回数です。確率が等しくても、有限回の測定では回数にばらつきがあります。 次は x(0) で 01 を作り、古典ビットの書き込み先を入れ替えます。 辞書のキーは最終的な 古典レジスタ を整数で表したもの、値はその出現回数です。 一度も現れなかった結果は含まれません。シードを固定すると同じバックエンドで呼び出しを再現できますが、 別のデバイスでも乱数列が一致するとは限りません。</p></li><li><a href="guide.html#bit-order">ビット順を読む</a><p>ビット 0 が最下位ビットです。2 量子ビットは q1 q0、2 古典ビットは c1 c0 の順に書きます。 上の例では量子ビットは 01 ですが、書き込み先を入れ替えたので古典レジスタは 10 です。 したがって 8 回ともキーは 2 になります。書き込まないビットは 0 のままです。 同じ古典ビットに再び書き込むと、最後の測定結果が残ります。 ショット数が 0 なら {} です。正のショット数を指定しても測定がなければ古典レジスタは 0 のままなので、 {0: shots} になります。最終状態の量子ビットをサンプリングしたい場合は、 QURI のサンプラーを使うか、各量子ビットを対応する古典ビットに測定します。</p></li><li><a href="guide.html#precision-and-initial-state">精度と初期状態を選ぶ</a><p>run() は全量子ビットが 0 の状態から始まります。initial_state を渡すと、その呼び出しだけ初期状態を変更できます。 量子ビット数を n とすると、0 から 2**n - 1 の基底インデックスか、形状が (2**n,) で 各要素が有限な正規化済みの NumPy 配列を指定します。既定の f32 には numpy.complex64、 CPU 限定の実験的な f64 には numpy.complex128 を使います。 次の例の初期状態は 01 です。initial_state=1 と指定しても同じです。 量子ビット 1 を反転すると 11 になるので、確率が最大になるインデックスは 3 です。</p></li><li><a href="guide.html#selecting-a-backend">バックエンドを選ぶ</a><p>GPU で実行するでは、同じベル状態を Metal で計算します。 対応する Apple Silicon 搭載 Mac で Metal を使うには、 Simulator(device=&quot;metal&quot;, precision=&quot;f32&quot;) と指定します。CUDA には ソースビルドが必要です。 どちらの GPU でも f64 は使えません。CPU には自動で切り替わりません。</p></li><li><a href="guide.html#where-to-look-next">次に読むページ</a><p>QURI Parts：手元の回路を使い、観測量の期待値を求める。 対応表：変換できる QURI ゲートを確認する。 Simulator API：引数と例外を調べる。</p></li><li><a href="api/index.html#python-api-reference">Python API</a><p>Qulomb 0.1.0a2 の引数・既定値・例外は各 API 名から確認できます。配布版の説明文は英語です。</p></li><li><a href="api/index.html#adapter-api">QURI Parts バックエンド</a><p>サンプラーと推定器の使い分け · GPU の指定 最終状態のサンプリング · create_vector_sampler() パウリ演算子の期待値 · create_vector_estimator() 確率から計算した重み · create_vector_ideal_sampler() 古典ビットの読み出し · create_shot_runner() 密度行列によるノイズ計算 · create_density_matrix_sampler() ショットごとのノイズ計算 · create_stochastic_vector_sampler() 回路変換 · convert_circuit()</p></li><li><a href="api/index.html#core-api">Qulomb の直接利用</a><p>Metal での実行例</p></li><li><a href="api/index.html#modules">モジュール別リファレンス</a><p></p></li><li><a href="compatibility.html#backends">バックエンドとゲートの対応範囲</a><p>Qulomb 0.1.0a2 で指定できるデバイスのうち、ソースからビルドせずに使えるものは 環境ごとの wheel によって異なります。 marimo ノートブックをダウンロード · 実行方法 どちらの GPU でも f64 は使えません。指定したバックエンドを利用できない場合はエラーになり、別のデバイスに自動で切り替わることはありません。</p></li><li><a href="compatibility.html#quri-conversion">QURI Parts のゲート変換</a><p>変換できるゲート名と Python のメソッド名は別です。 たとえば QURI の Identity や MCX は変換できても、 Python のビルダーには identity や mcx というメソッドはありません。逆に、global_phase は Qulomb 独自の拡張です。 次の例では制御ビットが 1 つの MCX を使います。量子ビット 0 が 1 なので量子ビット 1 が反転し、 8 回ともインデックス 3（11）が得られます。 次の表は QURI Parts 0.25.1 時点の変換表（英語） にある 47 の名前をまとめたものです。このガイドの例で使う 0.28.0 ですべてのゲートを検証したという意味ではありません。 元の表の「Builder」列は Python の公開メソッド一覧ではありません。 そのまま変換（42 種類）：値が確定した回路を convert_circuit に渡します。 値を確定（4 種類）：実行前にパラメータを指定します。 ショット実行（1 種類）：通常の変換では Measurement は使えません。専用のランナーを使います。</p></li><li><a href="compatibility.html#gatekind-coverage">Python で直接組めるゲート</a><p>0.1.0a2 の wheel では、CircuitBuilder に 26 種類のゲートメソッド があります。 古典ビットに書き込む measure と、 回路を確定する build はゲートメソッドの数に含めていません。</p></li></ul></template></body>
+</html>

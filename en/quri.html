@@ -1,0 +1,544 @@
+
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="./" data-theme="light">
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Use Qulomb as a QURI Parts backend &#8212; Qulomb 0.1.0a2</title>
+  
+  
+  
+  <script data-cfasync="false">
+    const qulombOptionalStorage = (area, operation, ...args) => {
+      try {
+        return window[area][operation](...args);
+      } catch (error) {
+        if (error instanceof DOMException) return null;
+        throw error;
+      }
+    };
+    document.documentElement.dataset.mode = qulombOptionalStorage("localStorage", "getItem", "mode") || "light";
+    document.documentElement.dataset.theme = qulombOptionalStorage("localStorage", "getItem", "theme") || "light";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="_static/styles/theme.css?digest=8878045cc6db502f8baf" rel="stylesheet" />
+<link href="_static/styles/pydata-sphinx-theme.css?digest=8878045cc6db502f8baf" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="_static/site.css?v=fa61c066" />
+  
+  <!-- So that users can add custom icons -->
+  <script src="_static/scripts/fontawesome.js?digest=8878045cc6db502f8baf"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=8878045cc6db502f8baf" />
+<link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?v=e1c0171c3bc4" />
+
+    <script src="_static/documentation_options.js?v=1554bdd7"></script>
+    <script src="_static/doctools.js?v=9bcbadda"></script>
+    <script src="_static/sphinx_highlight.js?v=21b205211f30"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'quri';</script>
+    <script src="_static/site.js?v=4c1524f6"></script>
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="Run on a GPU" href="gpu.html" />
+    <link rel="prev" title="Installation" href="install.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="0.1.0a2" />
+  </head>
+  
+  
+  <body data-bs-spy="scroll" data-bs-target=".bd-toc-nav" data-offset="180" data-bs-root-margin="0px 0px -60%" data-default-mode="light">
+
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search documentation"
+         aria-label="Search documentation"
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button class="pst-navbar-icon sidebar-toggle primary-toggle pst-js-only" aria-label="Site navigation" aria-haspopup="dialog">
+    <span class="fa-solid fa-bars" aria-hidden="true"></span>
+  </button>
+  <a class="site-brand" href="index.html">
+    <svg viewBox="0 0 36 36" width="34" height="34" fill="none" stroke="currentColor" stroke-width="3.8" aria-hidden="true">
+      <circle cx="16.5" cy="16.5" r="12.8"/>
+      <path d="m21 21 11 11" stroke-linecap="round"/>
+      <circle cx="16.5" cy="16.5" r="3.8" fill="currentColor" stroke="none"/>
+    </svg>Qulomb
+  </a>
+  <button class="doc-search search-button__button pst-js-only" aria-label="Search" aria-haspopup="dialog">
+    <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+    <span>Search documentation</span>
+    <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd> K</span>
+  </button>
+  <a class="repo-link" href="https://github.com/uedakoki/qulomb" aria-label="GitHub">
+    <i class="fa-brands fa-github" aria-hidden="true"></i><span>GitHub</span>
+  </a>
+  
+<a class="language-link" lang="ja" hreflang="ja"
+   href="../ja/quri.html">
+  <i class="fa-solid fa-globe" aria-hidden="true"></i>日本語
+</a>
+  
+
+<button class="btn btn-sm nav-link pst-navbar-icon theme-switch-button pst-js-only" aria-label="Color mode" data-bs-title="Color mode"  data-bs-placement="bottom" data-bs-toggle="tooltip">
+  <i class="theme-switch fa-solid fa-sun                fa-lg" data-mode="light" title="Light"></i>
+  <i class="theme-switch fa-solid fa-moon               fa-lg" data-mode="dark"  title="Dark"></i>
+  <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto"  title="System Settings"></i>
+</button>
+  
+    <details class="page-outline pst-js-only">
+      <summary>
+        <span class="outline-label">
+          <i class="fa-solid fa-list" aria-hidden="true"></i>
+          On this page
+          <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+        </span>
+        <span class="reading-position"></span>
+      </summary>
+      <div class="outline-panel bd-toc"></div>
+    </details>
+  
+</div>
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+    
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item"><nav class="guide-nav" aria-label="Documentation">
+  <a class="guide-home" href="index.html">Qulomb</a>
+  <p aria-level="2" class="caption" role="heading"><span class="caption-text">Get started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="install.html">Installation</a></li>
+</ul>
+<p aria-level="2" class="caption" role="heading"><span class="caption-text">Guides</span></p>
+<ul class="current">
+<li class="toctree-l1 current"><a class="current reference internal" href="#">QURI Parts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="gpu.html">GPU execution</a></li>
+<li class="toctree-l1"><a class="reference internal" href="workflows.html">VQE and noise</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guide.html">Use Qulomb directly</a></li>
+</ul>
+<p aria-level="2" class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="api/index.html">Python API</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="api/qulomb_quri.html"><code class="docutils literal notranslate"><span class="pre">qulomb_quri</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/qulomb.html"><code class="docutils literal notranslate"><span class="pre">qulomb</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="compatibility.html">Platforms and gates</a></li>
+</ul>
+
+</nav>
+<div class="guide-version">Qulomb 0.1.0a2</div></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-home"></i>
+      </a>
+    </li>
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">Use Qulomb as a QURI Parts backend</span></li>
+  </ul>
+</nav>
+</div>
+      
+        <div class="header-article-item"><noscript>
+  <p>
+    Search and menus need JavaScript.
+    <a href="index.html">All guides</a> · <a href="api/index.html">API index</a>
+  </p>
+</noscript></div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section id="quri-parts">
+<span id="use-qulomb-as-a-quri-parts-backend"></span><h1>Use Qulomb as a QURI Parts backend<a class="headerlink" href="#quri-parts" title="Link to this heading">#</a></h1>
+<p>Define circuits and operators in QURI Parts and run them with samplers and estimators from <code class="docutils literal notranslate"><span class="pre">qulomb_quri</span></code>.
+Start with the <a class="reference internal" href="quickstart.html"><span class="std std-doc">quickstart</span></a> or see <a class="reference internal" href="#migrate-from-qulacs"><span class="std std-ref">how to migrate from quri-parts-qulacs</span></a> for changes to existing code.</p>
+<p><a class="reference download internal" download="" href="_downloads/9f263516bfd7fec8df89454035a02700/qulomb_example_quri.py"><code class="xref download docutils literal notranslate"><span class="pre">Download</span> <span class="pre">the</span> <span class="pre">marimo</span> <span class="pre">notebook</span></code></a> · <a class="reference internal" href="install.html#marimo"><span class="std std-ref">How to run it</span></a></p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Goal</p></th>
+<th class="head"><p>API</p></th>
+<th class="head"><p>Return value</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Sample basis states</p></td>
+<td><p><a class="reference internal" href="api/qulomb_quri.html#qulomb_quri.create_vector_sampler" title="qulomb_quri.create_vector_sampler"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Standard</span> <span class="pre">sampler</span></code></a></p></td>
+<td><p>Integer counts per basis state</p></td>
+</tr>
+<tr class="row-odd"><td><p>Calculate expected counts</p></td>
+<td><p><a class="reference internal" href="api/qulomb_quri.html#qulomb_quri.create_vector_ideal_sampler" title="qulomb_quri.create_vector_ideal_sampler"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Ideal</span> <span class="pre">sampler</span></code></a></p></td>
+<td><p>Probability × shots, possibly fractional</p></td>
+</tr>
+<tr class="row-even"><td><p>Read classical registers</p></td>
+<td><p><a class="reference internal" href="api/qulomb_quri.html#qulomb_quri.create_shot_runner" title="qulomb_quri.create_shot_runner"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Native</span> <span class="pre">shot</span> <span class="pre">runner</span></code></a></p></td>
+<td><p>Final classical counts after explicit measurements</p></td>
+</tr>
+<tr class="row-odd"><td><p>Compute a Pauli expectation value</p></td>
+<td><p><a class="reference internal" href="api/qulomb_quri.html#qulomb_quri.create_vector_estimator" title="qulomb_quri.create_vector_estimator"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Estimator</span></code></a></p></td>
+<td><p>An <code class="docutils literal notranslate"><span class="pre">ExactEstimate</span></code> with the expectation in <code class="docutils literal notranslate"><span class="pre">.value</span></code></p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Each Python example runs independently with <a class="reference internal" href="install.html"><span class="std std-doc"><code class="docutils literal notranslate"><span class="pre">qulomb[quri]</span></code></span></a>.
+Reference outputs were checked on Metal with QURI Parts 0.28.0.</p>
+<section id="migrate-from-qulacs">
+<span id="migrating-from-quri-parts-qulacs"></span><h2>Migrating from quri-parts-qulacs<a class="headerlink" href="#migrate-from-qulacs" title="Link to this heading">#</a></h2>
+<p>This example moves Bell state sampling and the Z₀Z₁ expectation calculation to Qulomb.
+Install <code class="docutils literal notranslate"><span class="pre">qulomb[quri]</span></code> and change how you create the sampler and estimator.
+Keep the same QURI Parts circuit, state and Pauli observable.</p>
+<p>These examples use Metal on an Apple Silicon Mac. For CPU or a <a class="reference internal" href="gpu.html#cuda"><span class="std std-ref">CUDA-enabled build</span></a>, use <code class="docutils literal notranslate"><span class="pre">device=&quot;cpu&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">device=&quot;cuda&quot;</span></code>, respectively.</p>
+<div class="highlight-diff notranslate"><div class="highlight"><pre><span></span><span class="w"> </span>from quri_parts.circuit import QuantumCircuit
+<span class="w"> </span>from quri_parts.core.operator import pauli_label
+<span class="w"> </span>from quri_parts.core.state import GeneralCircuitQuantumState
+<span class="gd">-from quri_parts.qulacs.estimator import create_qulacs_vector_estimator</span>
+<span class="gd">-from quri_parts.qulacs.sampler import create_qulacs_vector_sampler</span>
+<span class="gi">+from qulomb_quri import create_vector_estimator, create_vector_sampler</span>
+
+<span class="w"> </span>circuit = QuantumCircuit(2)
+<span class="w"> </span>circuit.add_H_gate(0)
+<span class="w"> </span>circuit.add_CNOT_gate(0, 1)
+<span class="w"> </span>state = GeneralCircuitQuantumState(2, circuit)
+<span class="w"> </span>operator = pauli_label("Z0 Z1")
+
+<span class="gd">-sampler = create_qulacs_vector_sampler(random_seed=7)</span>
+<span class="gi">+sampler = create_vector_sampler(device="metal", seed=7)</span>
+<span class="w"> </span>counts = sampler(circuit, 1000)
+
+<span class="gd">-estimator = create_qulacs_vector_estimator()</span>
+<span class="gd">-result = estimator(operator, state)</span>
+<span class="gi">+with create_vector_estimator(device="metal") as estimator:</span>
+<span class="gi">+    result = estimator(operator, state)</span>
+
+<span class="w"> </span>print(counts)
+<span class="w"> </span>print(round(result.value.real, 5))
+</pre></div>
+</div>
+<p>The sampler’s seed argument changes from <code class="docutils literal notranslate"><span class="pre">random_seed</span></code> to <code class="docutils literal notranslate"><span class="pre">seed</span></code>.
+Counts can differ between backends even with the same seed. Check that the counts for
+<code class="docutils literal notranslate"><span class="pre">00</span></code> and <code class="docutils literal notranslate"><span class="pre">11</span></code> (keys 0 and 3) add up to 1,000 with a roughly even split, and that
+the Z₀Z₁ expectation rounds to <code class="docutils literal notranslate"><span class="pre">1.0</span></code>.</p>
+<p>The Qulomb estimator releases its prepared state when the <code class="docutils literal notranslate"><span class="pre">with</span></code> block ends.
+Reuse the estimator inside that block to evaluate multiple observables.</p>
+<p>See the <a class="reference internal" href="quickstart.html"><span class="std std-doc">quickstart</span></a> for a runnable Qulomb example.
+For other circuits, check the <a class="reference internal" href="compatibility.html#quri-conversion"><span class="std std-ref">supported gates</span></a>.
+Use the <a class="reference internal" href="#native-quri-shot-runner"><span class="std std-ref">shot runner</span></a> for circuits containing <code class="docutils literal notranslate"><span class="pre">Measurement</span></code>.</p>
+</section>
+<section id="standard-and-ideal">
+<span id="compare-sampled-counts-with-ideal-weights"></span><h2>Compare sampled counts with ideal weights<a class="headerlink" href="#standard-and-ideal" title="Link to this heading">#</a></h2>
+<p>Sample the final <a class="reference internal" href="quickstart.html#first-circuit"><span class="std std-ref">Bell state</span></a> without measurement gates.
+An odd number of shots makes the difference visible.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">qulomb_quri</span><span class="w"> </span><span class="kn">import</span> <span class="n">create_vector_ideal_sampler</span><span class="p">,</span> <span class="n">create_vector_sampler</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">quri_parts.circuit</span><span class="w"> </span><span class="kn">import</span> <span class="n">QuantumCircuit</span>
+
+<span class="n">circuit</span> <span class="o">=</span> <span class="n">QuantumCircuit</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span>
+<span class="n">circuit</span><span class="o">.</span><span class="n">add_H_gate</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
+<span class="n">circuit</span><span class="o">.</span><span class="n">add_CNOT_gate</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
+<span class="n">sample</span> <span class="o">=</span> <span class="n">create_vector_sampler</span><span class="p">(</span><span class="n">device</span><span class="o">=</span><span class="s2">"metal"</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">7</span><span class="p">)(</span><span class="n">circuit</span><span class="p">,</span> <span class="mi">9</span><span class="p">)</span>
+<span class="n">ideal</span> <span class="o">=</span> <span class="n">create_vector_ideal_sampler</span><span class="p">(</span><span class="n">device</span><span class="o">=</span><span class="s2">"metal"</span><span class="p">)(</span><span class="n">circuit</span><span class="p">,</span> <span class="mi">9</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="nb">sum</span><span class="p">(</span><span class="n">sample</span><span class="o">.</span><span class="n">values</span><span class="p">()),</span> <span class="nb">set</span><span class="p">(</span><span class="n">sample</span><span class="p">)</span> <span class="o">&lt;=</span> <span class="p">{</span><span class="mi">0</span><span class="p">,</span> <span class="mi">3</span><span class="p">})</span>
+<span class="nb">print</span><span class="p">([</span><span class="nb">round</span><span class="p">(</span><span class="n">ideal</span><span class="p">[</span><span class="n">k</span><span class="p">],</span> <span class="mi">5</span><span class="p">)</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">3</span><span class="p">)])</span>
+</pre></div>
+</div>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>9 True
+[4.5, 4.5]
+</pre></div>
+</div>
+<p>The first line checks that all nine samples fell on <code class="docutils literal notranslate"><span class="pre">00</span></code> or <code class="docutils literal notranslate"><span class="pre">11</span></code> (keys 0
+and 3). The split is random. The ideal sampler does not draw samples: at
+probability 1/2, each outcome has weight 4.5. For both APIs, zero shots
+return <code class="docutils literal notranslate"><span class="pre">{}</span></code>.</p>
+<p>A standard sampler keeps its random number generator between calls.
+Recreate it with the same seed and repeat the same calls to replay a sequence.
+To submit several <code class="docutils literal notranslate"><span class="pre">(circuit,</span> <span class="pre">shots)</span></code> pairs, use
+<a class="reference internal" href="api/qulomb_quri.html#qulomb_quri.create_concurrent_vector_sampler" title="qulomb_quri.create_concurrent_vector_sampler"><code class="xref py py-obj docutils literal notranslate"><span class="pre">create_concurrent_vector_sampler</span></code></a>.
+It evaluates them sequentially and returns results in input order.</p>
+</section>
+<section id="native-quri-shot-runner">
+<span id="run-a-circuit-with-measurements"></span><h2>Run a circuit with measurements<a class="headerlink" href="#native-quri-shot-runner" title="Link to this heading">#</a></h2>
+<p>Use the shot runner for mid-circuit measurements or explicit classical
+destinations. Generic <a class="reference internal" href="api/qulomb_quri.html#qulomb_quri.convert_circuit" title="qulomb_quri.convert_circuit"><code class="xref py py-obj docutils literal notranslate"><span class="pre">convert_circuit</span></code></a>
+does not accept <code class="docutils literal notranslate"><span class="pre">Measurement</span></code>. Declare a register of two classical bits
+and measure the one qubit into bit 1:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">qulomb_quri</span><span class="w"> </span><span class="kn">import</span> <span class="n">create_shot_runner</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">quri_parts.circuit</span><span class="w"> </span><span class="kn">import</span> <span class="n">QuantumCircuit</span>
+
+<span class="n">circuit</span> <span class="o">=</span> <span class="n">QuantumCircuit</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">)</span>
+<span class="n">circuit</span><span class="o">.</span><span class="n">add_X_gate</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
+<span class="n">circuit</span><span class="o">.</span><span class="n">measure</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
+<span class="n">runner</span> <span class="o">=</span> <span class="n">create_shot_runner</span><span class="p">(</span><span class="n">device</span><span class="o">=</span><span class="s2">"metal"</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">runner</span><span class="p">(</span><span class="n">circuit</span><span class="p">,</span> <span class="mi">8</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">7</span><span class="p">)</span><span class="o">.</span><span class="n">classical_counts</span><span class="p">)</span>
+</pre></div>
+</div>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>{2: 8}
+</pre></div>
+</div>
+<p>Every shot sets bit 1. Bit 0 stays zero, so the classical key is binary <code class="docutils literal notranslate"><span class="pre">10</span></code>,
+or 2, not the qubit basis index 1. Read <code class="docutils literal notranslate"><span class="pre">classical_counts</span></code> on the
+<a class="reference internal" href="api/qulomb_quri.html#qulomb_quri.ShotResult" title="qulomb_quri.ShotResult"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ShotResult</span></code></a>.
+See <a class="reference internal" href="guide.html#bit-order"><span class="std std-ref">bit order and repeated writes</span></a>.</p>
+</section>
+<section id="parametric-and-sampling-helpers">
+<span id="estimate-a-pauli-observable-or-bind-parameters"></span><h2>Estimate a Pauli observable or bind parameters<a class="headerlink" href="#parametric-and-sampling-helpers" title="Link to this heading">#</a></h2>
+<p>For an expectation value without shot noise, pass a Pauli observable and
+a state to <a class="reference internal" href="api/qulomb_quri.html#qulomb_quri.create_vector_estimator" title="qulomb_quri.create_vector_estimator"><code class="xref py py-obj docutils literal notranslate"><span class="pre">create_vector_estimator</span></code></a>.
+Both <code class="docutils literal notranslate"><span class="pre">00</span></code> and <code class="docutils literal notranslate"><span class="pre">11</span></code> have eigenvalue +1 for the product Z₀Z₁:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">qulomb_quri</span><span class="w"> </span><span class="kn">import</span> <span class="n">create_vector_estimator</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">quri_parts.circuit</span><span class="w"> </span><span class="kn">import</span> <span class="n">QuantumCircuit</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">quri_parts.core.operator</span><span class="w"> </span><span class="kn">import</span> <span class="n">pauli_label</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">quri_parts.core.state</span><span class="w"> </span><span class="kn">import</span> <span class="n">GeneralCircuitQuantumState</span>
+
+<span class="n">circuit</span> <span class="o">=</span> <span class="n">QuantumCircuit</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span>
+<span class="n">circuit</span><span class="o">.</span><span class="n">add_H_gate</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
+<span class="n">circuit</span><span class="o">.</span><span class="n">add_CNOT_gate</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
+<span class="n">state</span> <span class="o">=</span> <span class="n">GeneralCircuitQuantumState</span><span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="n">circuit</span><span class="p">)</span>
+<span class="k">with</span> <span class="n">create_vector_estimator</span><span class="p">(</span><span class="n">device</span><span class="o">=</span><span class="s2">"metal"</span><span class="p">)</span> <span class="k">as</span> <span class="n">estimate</span><span class="p">:</span>
+    <span class="nb">print</span><span class="p">(</span><span class="nb">round</span><span class="p">(</span><span class="n">estimate</span><span class="p">(</span><span class="n">pauli_label</span><span class="p">(</span><span class="s2">"Z0 Z1"</span><span class="p">),</span> <span class="n">state</span><span class="p">)</span><span class="o">.</span><span class="n">value</span><span class="o">.</span><span class="n">real</span><span class="p">,</span> <span class="mi">5</span><span class="p">))</span>
+</pre></div>
+</div>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>1.0
+</pre></div>
+</div>
+<p>The base estimator accepts a circuit state or a <code class="docutils literal notranslate"><span class="pre">QuantumStateVector</span></code> with
+an attached concrete circuit. It applies that circuit once. If you modify
+input amplitudes, pass a <strong>new state object</strong> rather than reusing the old one.</p>
+<p>For a parameterized circuit, <a class="reference internal" href="api/qulomb_quri.html#qulomb_quri.convert_parametric_circuit" title="qulomb_quri.convert_parametric_circuit"><code class="xref py py-obj docutils literal notranslate"><span class="pre">convert_parametric_circuit</span></code></a>
+takes one finite real value per parameter in QURI order and returns a bound
+Qulomb circuit. For repeated updates on circuit states, wrap the estimator
+with QURI Parts’ parameter and gradient helpers; see the <a class="reference internal" href="workflows.html#repeated-vqe"><span class="std std-ref">VQE example</span></a>.
+Use a sampling estimator instead when you want to study finite-shot uncertainty.</p>
+</section>
+<section id="state-evaluation-overlap-and-noise">
+<span id="inspect-a-state-compare-two-states-or-add-noise"></span><h2>Inspect a state, compare two states or add noise<a class="headerlink" href="#state-evaluation-overlap-and-noise" title="Link to this heading">#</a></h2>
+<ul class="simple">
+<li><p><a class="reference internal" href="api/qulomb_quri.html#qulomb_quri.evaluate_state_to_vector" title="qulomb_quri.evaluate_state_to_vector"><code class="xref py py-obj docutils literal notranslate"><span class="pre">evaluate_state_to_vector</span></code></a>
+evaluates the circuit into a QURI state vector. Do not apply the same circuit again.</p></li>
+<li><p><a class="reference internal" href="api/qulomb_quri.html#qulomb_quri.create_vector_overlap_estimator" title="qulomb_quri.create_vector_overlap_estimator"><code class="xref py py-obj docutils literal notranslate"><span class="pre">create_vector_overlap_estimator</span></code></a>
+returns the squared magnitude of the inner product, not its complex phase.
+Use states with the same qubit count.</p></li>
+<li><p>For a fixed <code class="docutils literal notranslate"><span class="pre">NoiseModel</span></code>, a density matrix represents the mixture. An
+<a class="reference internal" href="api/qulomb_quri.html#qulomb_quri.create_density_matrix_estimator" title="qulomb_quri.create_density_matrix_estimator"><code class="xref py py-obj docutils literal notranslate"><span class="pre">estimator</span></code></a>
+gives the mean, while a <a class="reference internal" href="api/qulomb_quri.html#qulomb_quri.create_density_matrix_sampler" title="qulomb_quri.create_density_matrix_sampler"><code class="xref py py-obj docutils literal notranslate"><span class="pre">density</span> <span class="pre">sampler</span></code></a>
+draws counts from that distribution. A <a class="reference internal" href="api/qulomb_quri.html#qulomb_quri.create_stochastic_vector_sampler" title="qulomb_quri.create_stochastic_vector_sampler"><code class="xref py py-obj docutils literal notranslate"><span class="pre">stochastic</span> <span class="pre">vector</span> <span class="pre">sampler</span></code></a>
+draws a noise trajectory per shot. Compare their <a class="reference internal" href="workflows.html#memory-estimates-and-scope-limits"><span class="std std-ref">memory costs</span></a>.</p></li>
+</ul>
+</section>
+<section id="measurement-noise">
+<span id="check-which-qubits-measurementnoise-affects"></span><h2>Check which qubits MeasurementNoise affects<a class="headerlink" href="#measurement-noise" title="Link to this heading">#</a></h2>
+<p>Start at <code class="docutils literal notranslate"><span class="pre">00</span></code> and flip each selected bit with probability 1 at readout.
+There is no <code class="docutils literal notranslate"><span class="pre">Measurement</span></code> gate here. Each line prints the selection,
+density counts and stochastic vector counts, in that order:</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">qulomb_quri</span><span class="w"> </span><span class="kn">import</span> <span class="n">create_density_matrix_sampler</span><span class="p">,</span> <span class="n">create_stochastic_vector_sampler</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">quri_parts.circuit</span><span class="w"> </span><span class="kn">import</span> <span class="n">QuantumCircuit</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">quri_parts.circuit.noise</span><span class="w"> </span><span class="kn">import</span> <span class="n">BitFlipNoise</span><span class="p">,</span> <span class="n">MeasurementNoise</span><span class="p">,</span> <span class="n">NoiseModel</span>
+
+<span class="n">circuit</span> <span class="o">=</span> <span class="n">QuantumCircuit</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span>
+<span class="k">for</span> <span class="n">targets</span> <span class="ow">in</span> <span class="p">([</span><span class="mi">0</span><span class="p">],</span> <span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="p">[]):</span>
+    <span class="n">noise</span> <span class="o">=</span> <span class="n">MeasurementNoise</span><span class="p">([</span><span class="n">BitFlipNoise</span><span class="p">(</span><span class="mf">1.0</span><span class="p">)],</span> <span class="n">qubit_indices</span><span class="o">=</span><span class="n">targets</span><span class="p">)</span>
+    <span class="n">model</span> <span class="o">=</span> <span class="n">NoiseModel</span><span class="p">([</span><span class="n">noise</span><span class="p">])</span>
+    <span class="n">density</span> <span class="o">=</span> <span class="n">create_density_matrix_sampler</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="s2">"metal"</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">7</span><span class="p">)</span>
+    <span class="n">vector</span> <span class="o">=</span> <span class="n">create_stochastic_vector_sampler</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="s2">"metal"</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">7</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">targets</span><span class="p">,</span> <span class="n">density</span><span class="p">(</span><span class="n">circuit</span><span class="p">,</span> <span class="mi">8</span><span class="p">),</span> <span class="n">vector</span><span class="p">(</span><span class="n">circuit</span><span class="p">,</span> <span class="mi">8</span><span class="p">))</span>
+</pre></div>
+</div>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>[0] {1: 8} {1: 8}
+[1] {2: 8} {2: 8}
+[] {3: 8} {3: 8}
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">[0]</span></code> flips only qubit 0 (<code class="docutils literal notranslate"><span class="pre">01</span></code>); <code class="docutils literal notranslate"><span class="pre">[1]</span></code> flips only qubit 1 (<code class="docutils literal notranslate"><span class="pre">10</span></code>).
+<strong>An empty selection means all qubits</strong>, so <code class="docutils literal notranslate"><span class="pre">[]</span></code> gives <code class="docutils literal notranslate"><span class="pre">11</span></code>, not <code class="docutils literal notranslate"><span class="pre">00</span></code>.
+This is the observed result for both Metal paths at <code class="docutils literal notranslate"><span class="pre">f32</span></code> with QURI Parts 0.28.0. Earlier QURI resolvers could lose the selection; that older limitation
+does not describe this combination. This check does not establish behavior
+on other devices or with other QURI versions.</p>
+</section>
+<section id="small-research-workflows">
+<span id="try-a-small-research-workflow"></span><h2>Try a small research workflow<a class="headerlink" href="#small-research-workflows" title="Link to this heading">#</a></h2>
+<p>Compare <a class="reference internal" href="workflows.html#noise-sampling-versus-density"><span class="std std-ref">finite shots with a density estimate</span></a>
+or <a class="reference internal" href="workflows.html#repeated-vqe"><span class="std std-ref">track the energy during VQE</span></a>.
+Both examples have an analytic result to check against before scaling up.</p>
+</section>
+<section id="known-limitations">
+<span id="check-the-limits"></span><h2>Check the limits<a class="headerlink" href="#known-limitations" title="Link to this heading">#</a></h2>
+<p>Pass bound parameters and supported Pauli observables to the base estimator.
+Do not assume general or derivative helpers accept every state vector.
+Check the <a class="reference internal" href="compatibility.html#quri-conversion"><span class="std std-ref">QURI conversion table</span></a> for
+gate families, separately from the Python builder. GPU <code class="docutils literal notranslate"><span class="pre">f64</span></code> is unsupported.
+An unavailable or unsupported request fails rather than silently moving to a CPU.</p>
+</section>
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="install.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">Installation</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="gpu.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">Run on a GPU</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> On this page
+  </div>
+  <nav class="bd-toc-nav page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="visible nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#migrate-from-qulacs">Migrating from quri-parts-qulacs</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#standard-and-ideal">Compare sampled counts with ideal weights</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#native-quri-shot-runner">Run a circuit with measurements</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#parametric-and-sampling-helpers">Estimate a Pauli observable or bind parameters</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#state-evaluation-overlap-and-noise">Inspect a state, compare two states or add noise</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#measurement-noise">Check which qubits MeasurementNoise affects</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#small-research-workflows">Try a small research workflow</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#known-limitations">Check the limits</a></li>
+</ul>
+  </nav></div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="_static/scripts/bootstrap.js?digest=8878045cc6db502f8baf"></script>
+<script defer src="_static/scripts/pydata-sphinx-theme.js?v=e1c0171c3bc4"></script>
+
+  <footer class="bd-footer">
+  </footer>
+  </body>
+</html>

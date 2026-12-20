@@ -1,0 +1,451 @@
+
+<!DOCTYPE html>
+
+
+<html lang="ja" data-content_root="./" data-theme="light">
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>VQE とノイズの計算例 &#8212; Qulomb 0.1.0a2</title>
+  
+  
+  
+  <script data-cfasync="false">
+    const qulombOptionalStorage = (area, operation, ...args) => {
+      try {
+        return window[area][operation](...args);
+      } catch (error) {
+        if (error instanceof DOMException) return null;
+        throw error;
+      }
+    };
+    document.documentElement.dataset.mode = qulombOptionalStorage("localStorage", "getItem", "mode") || "light";
+    document.documentElement.dataset.theme = qulombOptionalStorage("localStorage", "getItem", "theme") || "light";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="_static/styles/theme.css?digest=8878045cc6db502f8baf" rel="stylesheet" />
+<link href="_static/styles/pydata-sphinx-theme.css?digest=8878045cc6db502f8baf" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="_static/site.css?v=fa61c066" />
+  
+  <!-- So that users can add custom icons -->
+  <script src="_static/scripts/fontawesome.js?digest=8878045cc6db502f8baf"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=8878045cc6db502f8baf" />
+<link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?v=e1c0171c3bc4" />
+
+    <script src="_static/documentation_options.js?v=7963dfae"></script>
+    <script src="_static/doctools.js?v=9bcbadda"></script>
+    <script src="_static/sphinx_highlight.js?v=21b205211f30"></script>
+    <script src="_static/translations.js?v=4755f45a"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'workflows';</script>
+    <script src="_static/site.js?v=4c1524f6"></script>
+    <link rel="search" title="検索" href="search.html" />
+    <link rel="next" title="Qulomb の Python API を直接使う" href="guide.html" />
+    <link rel="prev" title="GPU で実行する" href="gpu.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="docsearch:language" content="ja"/>
+  <meta name="docsearch:version" content="0.1.0a2" />
+  </head>
+  
+  
+  <body data-bs-spy="scroll" data-bs-target=".bd-toc-nav" data-offset="180" data-bs-root-margin="0px 0px -60%" data-default-mode="light">
+
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">本文へスキップ</a></div>
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>トップに戻る</button>
+
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="ドキュメントを検索"
+         aria-label="ドキュメントを検索"
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="バージョン警告"></aside>
+</div>
+
+  
+    <header class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button class="pst-navbar-icon sidebar-toggle primary-toggle pst-js-only" aria-label="サイトナビゲーション" aria-haspopup="dialog">
+    <span class="fa-solid fa-bars" aria-hidden="true"></span>
+  </button>
+  <a class="site-brand" href="index.html">
+    <svg viewBox="0 0 36 36" width="34" height="34" fill="none" stroke="currentColor" stroke-width="3.8" aria-hidden="true">
+      <circle cx="16.5" cy="16.5" r="12.8"/>
+      <path d="m21 21 11 11" stroke-linecap="round"/>
+      <circle cx="16.5" cy="16.5" r="3.8" fill="currentColor" stroke="none"/>
+    </svg>Qulomb
+  </a>
+  <button class="doc-search search-button__button pst-js-only" aria-label="検索" aria-haspopup="dialog">
+    <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+    <span>ドキュメントを検索</span>
+    <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd> K</span>
+  </button>
+  <a class="repo-link" href="https://github.com/uedakoki/qulomb" aria-label="GitHub">
+    <i class="fa-brands fa-github" aria-hidden="true"></i><span>GitHub</span>
+  </a>
+  
+<a class="language-link" lang="en" hreflang="en"
+   href="../en/workflows.html">
+  <i class="fa-solid fa-globe" aria-hidden="true"></i>English
+</a>
+  
+
+<button class="btn btn-sm nav-link pst-navbar-icon theme-switch-button pst-js-only" aria-label="Color mode" data-bs-title="Color mode"  data-bs-placement="bottom" data-bs-toggle="tooltip">
+  <i class="theme-switch fa-solid fa-sun                fa-lg" data-mode="light" title="ライト"></i>
+  <i class="theme-switch fa-solid fa-moon               fa-lg" data-mode="dark"  title="ダーク"></i>
+  <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto"  title="System Settings"></i>
+</button>
+  
+    <details class="page-outline pst-js-only">
+      <summary>
+        <span class="outline-label">
+          <i class="fa-solid fa-list" aria-hidden="true"></i>
+          ページ内目次
+          <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+        </span>
+        <span class="reading-position"></span>
+      </summary>
+      <div class="outline-panel bd-toc"></div>
+    </details>
+  
+</div>
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+    
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item"><nav class="guide-nav" aria-label="ドキュメント">
+  <a class="guide-home" href="index.html">Qulomb</a>
+  <p aria-level="2" class="caption" role="heading"><span class="caption-text">はじめに</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="quickstart.html">クイックスタート</a></li>
+<li class="toctree-l1"><a class="reference internal" href="install.html">インストール</a></li>
+</ul>
+<p aria-level="2" class="caption" role="heading"><span class="caption-text">ガイド</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="quri.html">QURI Parts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="gpu.html">GPU で実行</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">VQE とノイズ</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guide.html">Qulomb の直接利用</a></li>
+</ul>
+<p aria-level="2" class="caption" role="heading"><span class="caption-text">リファレンス</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="api/index.html">Python API</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="api/qulomb_quri.html"><code class="docutils literal notranslate"><span class="pre">qulomb_quri</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/qulomb.html"><code class="docutils literal notranslate"><span class="pre">qulomb</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="compatibility.html">対応環境とゲート</a></li>
+</ul>
+
+</nav>
+<div class="guide-version">Qulomb 0.1.0a2</div></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="パンくずリスト" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="index.html" class="nav-link" aria-label="ホーム">
+        <i class="fa-solid fa-home"></i>
+      </a>
+    </li>
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">VQE とノイズの計算例</span></li>
+  </ul>
+</nav>
+</div>
+      
+        <div class="header-article-item"><noscript>
+  <p>
+    検索とメニューには JavaScript が必要です。
+    <a href="index.html">ガイド一覧</a> · <a href="api/index.html">API 一覧</a>
+  </p>
+</noscript></div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section id="small-apple-silicon-research-workflows">
+<span id="vqe"></span><h1>VQE とノイズの計算例<a class="headerlink" href="#small-apple-silicon-research-workflows" title="Link to this heading">#</a></h1>
+<p>QURI Parts と Qulomb を使って、解析解の分かる 1 量子ビットの問題を Metal で解きます。
+各例は単独で実行できます。<a class="reference internal" href="#reproduce-with-an-installed-wheel"><span class="std std-ref">CPU との比較方法</span></a>も参照してください。</p>
+<p><a class="reference download internal" download="" href="_downloads/fa0c16eb1aae2aaff64990ca783bfd01/qulomb_example_workflows.py"><code class="xref download docutils literal notranslate"><span class="pre">marimo</span> <span class="pre">ノートブックをダウンロード</span></code></a> · <a class="reference internal" href="install.html#marimo"><span class="std std-ref">実行方法</span></a></p>
+<div class="highlight-sh notranslate"><div class="highlight"><pre><span></span>uvx<span class="w"> </span>--python<span class="w"> </span><span class="m">3</span>.13<span class="w"> </span>marimo@0.26.1<span class="w"> </span>edit<span class="w"> </span>--sandbox<span class="w"> </span>uv<span class="w"> </span>qulomb_example_workflows.py
+</pre></div>
+</div>
+<p>Python スクリプトとして実行する場合は、<a class="reference internal" href="install.html"><span class="std std-doc">仮想環境を有効にして</span></a>次のコマンドを実行します。</p>
+<div class="highlight-sh notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span><span class="s1">'qulomb[quri]'</span><span class="w"> </span>matplotlib
+</pre></div>
+</div>
+<p>各例を実行すると、現在のディレクトリに <code class="docutils literal notranslate"><span class="pre">vqe.svg</span></code> または <code class="docutils literal notranslate"><span class="pre">noise.svg</span></code> を保存します。
+同名のファイルは上書きされます。ブラウザで開くと、計算結果をグラフで確認できます。</p>
+<section id="repeated-vqe">
+<span id="vqe-8"></span><h2>VQE で 8 回更新したときのエネルギーを追う<a class="headerlink" href="#repeated-vqe" title="Link to this heading">#</a></h2>
+<p>変分量子固有値ソルバー（VQE）は回路のパラメータを調整し、量子状態のエネルギーを下げます。
+ここでは 0 の状態に <code class="docutils literal notranslate"><span class="pre">RY(theta)</span></code> を適用し、ハミルトニアンを <code class="docutils literal notranslate"><span class="pre">Z0</span> <span class="pre">+</span> <span class="pre">0.5</span> <span class="pre">X0</span></code> とします。
+このときのエネルギーは <code class="docutils literal notranslate"><span class="pre">cos(theta)</span> <span class="pre">+</span> <span class="pre">0.5</span> <span class="pre">sin(theta)</span></code> です。初期角度を π/4 として、
+毎回パラメータシフト法で求めた勾配の 0.4 倍を角度から引きます。</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">contextlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">ExitStack</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">math</span><span class="w"> </span><span class="kn">import</span> <span class="n">pi</span><span class="p">,</span> <span class="n">sqrt</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">matplotlib.pyplot</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">plt</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">qulomb_quri</span><span class="w"> </span><span class="kn">import</span> <span class="n">create_vector_estimator</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">quri_parts.circuit</span><span class="w"> </span><span class="kn">import</span> <span class="n">LinearMappedParametricQuantumCircuit</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">quri_parts.core.estimator</span><span class="w"> </span><span class="kn">import</span> <span class="n">create_general_estimator_from_estimator</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">quri_parts.core.estimator.gradient</span><span class="w"> </span><span class="kn">import</span> <span class="n">create_parameter_shift_gradient_estimator</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">quri_parts.core.operator</span><span class="w"> </span><span class="kn">import</span> <span class="n">Operator</span><span class="p">,</span> <span class="n">pauli_label</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">quri_parts.core.state</span><span class="w"> </span><span class="kn">import</span> <span class="n">ParametricCircuitQuantumState</span>
+
+<span class="n">circuit</span> <span class="o">=</span> <span class="n">LinearMappedParametricQuantumCircuit</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
+<span class="n">angle</span> <span class="o">=</span> <span class="n">circuit</span><span class="o">.</span><span class="n">add_parameter</span><span class="p">(</span><span class="s2">"theta"</span><span class="p">)</span>
+<span class="n">circuit</span><span class="o">.</span><span class="n">add_ParametricRY_gate</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">angle</span><span class="p">)</span>
+<span class="n">state</span> <span class="o">=</span> <span class="n">ParametricCircuitQuantumState</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">circuit</span><span class="p">)</span>
+<span class="n">hamiltonian</span> <span class="o">=</span> <span class="n">Operator</span><span class="p">({</span><span class="n">pauli_label</span><span class="p">(</span><span class="s2">"Z0"</span><span class="p">):</span> <span class="mi">1</span><span class="p">,</span> <span class="n">pauli_label</span><span class="p">(</span><span class="s2">"X0"</span><span class="p">):</span> <span class="mf">0.5</span><span class="p">})</span>
+<span class="n">theta</span> <span class="o">=</span> <span class="n">pi</span> <span class="o">/</span> <span class="mi">4</span>
+<span class="k">with</span> <span class="n">create_vector_estimator</span><span class="p">(</span><span class="n">device</span><span class="o">=</span><span class="s2">"metal"</span><span class="p">,</span> <span class="n">precision</span><span class="o">=</span><span class="s2">"f32"</span><span class="p">)</span> <span class="k">as</span> <span class="n">base</span><span class="p">:</span>
+    <span class="n">energy</span> <span class="o">=</span> <span class="n">create_general_estimator_from_estimator</span><span class="p">(</span><span class="n">base</span><span class="p">)</span>
+    <span class="n">gradient</span> <span class="o">=</span> <span class="n">create_parameter_shift_gradient_estimator</span><span class="p">(</span><span class="n">energy</span><span class="o">.</span><span class="n">concurrent_parametric_estimator</span><span class="p">)</span>
+    <span class="n">energies</span> <span class="o">=</span> <span class="p">[</span><span class="n">energy</span><span class="p">(</span><span class="n">hamiltonian</span><span class="p">,</span> <span class="n">state</span><span class="p">,</span> <span class="p">[</span><span class="n">theta</span><span class="p">])</span><span class="o">.</span><span class="n">value</span><span class="o">.</span><span class="n">real</span><span class="p">]</span>
+    <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">8</span><span class="p">):</span>
+        <span class="n">theta</span> <span class="o">-=</span> <span class="mf">0.4</span> <span class="o">*</span> <span class="n">gradient</span><span class="p">(</span><span class="n">hamiltonian</span><span class="p">,</span> <span class="n">state</span><span class="p">,</span> <span class="p">[</span><span class="n">theta</span><span class="p">])</span><span class="o">.</span><span class="n">values</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">real</span>
+        <span class="n">energies</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">energy</span><span class="p">(</span><span class="n">hamiltonian</span><span class="p">,</span> <span class="n">state</span><span class="p">,</span> <span class="p">[</span><span class="n">theta</span><span class="p">])</span><span class="o">.</span><span class="n">value</span><span class="o">.</span><span class="n">real</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">energies</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="si">:</span><span class="s2">.6f</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">energies</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span><span class="si">:</span><span class="s2">.6f</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+
+<span class="k">with</span> <span class="n">ExitStack</span><span class="p">()</span> <span class="k">as</span> <span class="n">stack</span><span class="p">:</span>
+    <span class="n">fig</span><span class="p">,</span> <span class="n">ax</span> <span class="o">=</span> <span class="n">plt</span><span class="o">.</span><span class="n">subplots</span><span class="p">(</span><span class="n">figsize</span><span class="o">=</span><span class="p">(</span><span class="mi">7</span><span class="p">,</span> <span class="mf">3.5</span><span class="p">),</span> <span class="n">layout</span><span class="o">=</span><span class="s2">"constrained"</span><span class="p">)</span>
+    <span class="n">stack</span><span class="o">.</span><span class="n">callback</span><span class="p">(</span><span class="n">plt</span><span class="o">.</span><span class="n">close</span><span class="p">,</span> <span class="n">fig</span><span class="p">)</span>
+    <span class="n">steps</span> <span class="o">=</span> <span class="nb">range</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">energies</span><span class="p">))</span>
+    <span class="n">ax</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">steps</span><span class="p">,</span> <span class="n">energies</span><span class="p">,</span> <span class="s2">"o-"</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="s2">"#576c00"</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s2">"VQE"</span><span class="p">)</span>
+    <span class="n">ax</span><span class="o">.</span><span class="n">axhline</span><span class="p">(</span><span class="o">-</span><span class="n">sqrt</span><span class="p">(</span><span class="mf">1.25</span><span class="p">),</span> <span class="n">ls</span><span class="o">=</span><span class="s2">"--"</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="s2">"#a23f13"</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s2">"Exact minimum"</span><span class="p">)</span>
+    <span class="n">ax</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">xlabel</span><span class="o">=</span><span class="s2">"Updates"</span><span class="p">,</span> <span class="n">ylabel</span><span class="o">=</span><span class="s2">"Energy"</span><span class="p">,</span> <span class="n">xticks</span><span class="o">=</span><span class="n">steps</span><span class="p">)</span>
+    <span class="n">ax</span><span class="o">.</span><span class="n">legend</span><span class="p">()</span>
+    <span class="n">fig</span><span class="o">.</span><span class="n">savefig</span><span class="p">(</span><span class="s2">"vqe.svg"</span><span class="p">)</span>
+</pre></div>
+</div>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>1.060660
+-1.050890
+</pre></div>
+</div>
+<p><img alt="VQE の更新回数とエネルギー。初回の 1.060660 から 8 回目の −1.050890 まで低下。" src="_images/vqe.svg" /></p>
+<p>初回と最終回を比べるとエネルギーは下がりましたが、8 回の更新では厳密な最小値
+<code class="docutils literal notranslate"><span class="pre">-sqrt(1.25)</span></code> には<strong>到達していません</strong>。途中の勾配も、解析的に求めた微分
+<code class="docutils literal notranslate"><span class="pre">-sin(theta)</span> <span class="pre">+</span> <span class="pre">0.5</span> <span class="pre">cos(theta)</span></code> と比較できます。</p>
+</section>
+<section id="noise-sampling-versus-density">
+<span id="id1"></span><h2>有限ショットの結果と密度行列を比較する<a class="headerlink" href="#noise-sampling-versus-density" title="Link to this heading">#</a></h2>
+<p>X で <code class="docutils literal notranslate"><span class="pre">1</span></code> を準備します。X の直後に確率 0.25 でビット反転すると、そのときだけ <code class="docutils literal notranslate"><span class="pre">0</span></code> に戻ります。
+Z の値は <code class="docutils literal notranslate"><span class="pre">0</span></code> なら +1、<code class="docutils literal notranslate"><span class="pre">1</span></code> なら −1 なので、期待値は <code class="docutils literal notranslate"><span class="pre">0.25</span> <span class="pre">-</span> <span class="pre">0.75</span> <span class="pre">=</span> <span class="pre">-0.5</span></code> です。
+この値をショットごとにノイズを抽選した 128 回の標本平均と比べます。
+グラフでは、密度行列から求めた Z の期待値を <code class="docutils literal notranslate"><span class="pre">z</span></code> として、<code class="docutils literal notranslate"><span class="pre">0</span></code> の確率 <code class="docutils literal notranslate"><span class="pre">(1</span> <span class="pre">+</span> <span class="pre">z)</span> <span class="pre">/</span> <span class="pre">2</span></code> と
+<code class="docutils literal notranslate"><span class="pre">1</span></code> の確率 <code class="docutils literal notranslate"><span class="pre">(1</span> <span class="pre">-</span> <span class="pre">z)</span> <span class="pre">/</span> <span class="pre">2</span></code> を、それぞれの出現割合と比べます。</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">contextlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">ExitStack</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">matplotlib.pyplot</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">plt</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">qulomb_quri</span><span class="w"> </span><span class="kn">import</span> <span class="n">create_density_matrix_estimator</span><span class="p">,</span> <span class="n">create_stochastic_vector_sampler</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">quri_parts.circuit</span><span class="w"> </span><span class="kn">import</span> <span class="n">QuantumCircuit</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">quri_parts.circuit.noise</span><span class="w"> </span><span class="kn">import</span> <span class="n">BitFlipNoise</span><span class="p">,</span> <span class="n">NoiseModel</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">quri_parts.core.operator</span><span class="w"> </span><span class="kn">import</span> <span class="n">pauli_label</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">quri_parts.core.state</span><span class="w"> </span><span class="kn">import</span> <span class="n">GeneralCircuitQuantumState</span>
+
+<span class="n">circuit</span> <span class="o">=</span> <span class="n">QuantumCircuit</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
+<span class="n">circuit</span><span class="o">.</span><span class="n">add_X_gate</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
+<span class="n">state</span> <span class="o">=</span> <span class="n">GeneralCircuitQuantumState</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">circuit</span><span class="p">)</span>
+<span class="n">model</span> <span class="o">=</span> <span class="n">NoiseModel</span><span class="p">([</span><span class="n">BitFlipNoise</span><span class="p">(</span><span class="mf">0.25</span><span class="p">)])</span>
+<span class="n">estimate</span> <span class="o">=</span> <span class="n">create_density_matrix_estimator</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="s2">"metal"</span><span class="p">)</span>
+<span class="n">z</span> <span class="o">=</span> <span class="n">estimate</span><span class="p">(</span><span class="n">pauli_label</span><span class="p">(</span><span class="s2">"Z0"</span><span class="p">),</span> <span class="n">state</span><span class="p">)</span><span class="o">.</span><span class="n">value</span><span class="o">.</span><span class="n">real</span>
+<span class="n">shots</span> <span class="o">=</span> <span class="mi">128</span>
+<span class="n">counts</span> <span class="o">=</span> <span class="n">create_stochastic_vector_sampler</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="s2">"metal"</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">7</span><span class="p">)(</span><span class="n">circuit</span><span class="p">,</span> <span class="n">shots</span><span class="p">)</span>
+<span class="n">sample</span> <span class="o">=</span> <span class="p">[</span><span class="n">counts</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">i</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span> <span class="o">/</span> <span class="n">shots</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">)]</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">z</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">sample</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">-</span> <span class="n">sample</span><span class="p">[</span><span class="mi">1</span><span class="p">])</span>
+
+<span class="n">probabilities</span> <span class="o">=</span> <span class="p">[(</span><span class="mi">1</span> <span class="o">+</span> <span class="n">z</span><span class="p">)</span> <span class="o">/</span> <span class="mi">2</span><span class="p">,</span> <span class="p">(</span><span class="mi">1</span> <span class="o">-</span> <span class="n">z</span><span class="p">)</span> <span class="o">/</span> <span class="mi">2</span><span class="p">]</span>
+<span class="k">with</span> <span class="n">ExitStack</span><span class="p">()</span> <span class="k">as</span> <span class="n">stack</span><span class="p">:</span>
+    <span class="n">fig</span><span class="p">,</span> <span class="n">ax</span> <span class="o">=</span> <span class="n">plt</span><span class="o">.</span><span class="n">subplots</span><span class="p">(</span><span class="n">figsize</span><span class="o">=</span><span class="p">(</span><span class="mi">7</span><span class="p">,</span> <span class="mf">3.5</span><span class="p">),</span> <span class="n">layout</span><span class="o">=</span><span class="s2">"constrained"</span><span class="p">)</span>
+    <span class="n">stack</span><span class="o">.</span><span class="n">callback</span><span class="p">(</span><span class="n">plt</span><span class="o">.</span><span class="n">close</span><span class="p">,</span> <span class="n">fig</span><span class="p">)</span>
+    <span class="n">ax</span><span class="o">.</span><span class="n">bar</span><span class="p">([</span><span class="o">-</span><span class="mf">0.2</span><span class="p">,</span> <span class="mf">0.8</span><span class="p">],</span> <span class="n">probabilities</span><span class="p">,</span> <span class="n">width</span><span class="o">=</span><span class="mf">0.4</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="s2">"#576c00"</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s2">"Density matrix"</span><span class="p">)</span>
+    <span class="n">bars</span> <span class="o">=</span> <span class="n">ax</span><span class="o">.</span><span class="n">bar</span><span class="p">([</span><span class="mf">0.2</span><span class="p">,</span> <span class="mf">1.2</span><span class="p">],</span> <span class="n">sample</span><span class="p">,</span> <span class="n">width</span><span class="o">=</span><span class="mf">0.4</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="s2">"#a23f13"</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">shots</span><span class="si">}</span><span class="s2"> shots"</span><span class="p">)</span>
+    <span class="n">ax</span><span class="o">.</span><span class="n">bar_label</span><span class="p">(</span><span class="n">bars</span><span class="p">,</span> <span class="n">labels</span><span class="o">=</span><span class="p">[</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">counts</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">shots</span><span class="si">}</span><span class="s2">"</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">)],</span> <span class="n">padding</span><span class="o">=</span><span class="mi">3</span><span class="p">)</span>
+    <span class="n">ax</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">xticks</span><span class="o">=</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">],</span> <span class="n">xlabel</span><span class="o">=</span><span class="s2">"Outcome"</span><span class="p">,</span> <span class="n">ylabel</span><span class="o">=</span><span class="s2">"Probability"</span><span class="p">,</span> <span class="n">ylim</span><span class="o">=</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">))</span>
+    <span class="n">ax</span><span class="o">.</span><span class="n">legend</span><span class="p">(</span><span class="n">loc</span><span class="o">=</span><span class="s2">"upper left"</span><span class="p">)</span>
+    <span class="n">fig</span><span class="o">.</span><span class="n">savefig</span><span class="p">(</span><span class="s2">"noise.svg"</span><span class="p">)</span>
+</pre></div>
+</div>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>-0.5
+-0.5625
+</pre></div>
+</div>
+<p><img alt="0 と 1 の理論確率は 25% と 75%。128 回の標本では 28 回と 100 回。" src="_images/noise.svg" /></p>
+<p>1 行目は密度行列から求めた期待値です。2 行目は Metal の <code class="docutils literal notranslate"><span class="pre">f32</span></code>、シード 7 で得た標本平均です。シードを変えると値はばらつきます。
+理論上の標準誤差は <code class="docutils literal notranslate"><span class="pre">sqrt(0.75</span> <span class="pre">/</span> <span class="pre">128)</span></code>、約 0.077 です。別のバックエンドでも出現回数が同じになるとは限りません。
+ここで加えたのは<a class="reference internal" href="quri.html#measurement-noise"><span class="std std-ref">読み出しノイズ</span></a>ではなくゲートのノイズです。</p>
+</section>
+<section id="memory-estimates-and-scope-limits">
+<span id="id2"></span><h2>規模を大きくする前にメモリを見積もる<a class="headerlink" href="#memory-estimates-and-scope-limits" title="Link to this heading">#</a></h2>
+<p>量子ビットを 1 つ増やすと、状態ベクトルの大きさは 2 倍、密度行列は 4 倍になります。
+<code class="docutils literal notranslate"><span class="pre">n</span></code> 量子ビットの <code class="docutils literal notranslate"><span class="pre">f32</span></code> では、状態ベクトルに <code class="docutils literal notranslate"><span class="pre">8</span> <span class="pre">×</span> <span class="pre">2ⁿ</span></code> バイト、密度行列に <code class="docutils literal notranslate"><span class="pre">8</span> <span class="pre">×</span> <span class="pre">4ⁿ</span></code> バイトが必要です。
+例えば 15 量子ビットではそれぞれ 256 KiB と 8 GiB です。CPU の <code class="docutils literal notranslate"><span class="pre">f64</span></code> では各容量が 2 倍になります。
+実行時には一時領域やコピーの分も見込んでください。</p>
+</section>
+<section id="reproduce-with-an-installed-wheel">
+<span id="cpu"></span><h2>CPU と比較する<a class="headerlink" href="#reproduce-with-an-installed-wheel" title="Link to this heading">#</a></h2>
+<p>CPU の基準値を得るには、各関数で <code class="docutils literal notranslate"><span class="pre">device=&quot;cpu&quot;</span></code> を指定します。VQE では <code class="docutils literal notranslate"><span class="pre">precision=&quot;f64&quot;</span></code> も選べます。
+エネルギーは解析式と比較し、標本平均は期待値からのばらつきを考慮して比較します。</p>
+</section>
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="gpu.html"
+       title="前のページ">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">前へ</p>
+        <p class="prev-next-title">GPU で実行する</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="guide.html"
+       title="次ページ">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">次へ</p>
+        <p class="prev-next-title">Qulomb の Python API を直接使う</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> このページでは
+  </div>
+  <nav class="bd-toc-nav page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="visible nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#repeated-vqe">VQE で 8 回更新したときのエネルギーを追う</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#noise-sampling-versus-density">有限ショットの結果と密度行列を比較する</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#memory-estimates-and-scope-limits">規模を大きくする前にメモリを見積もる</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#reproduce-with-an-installed-wheel">CPU と比較する</a></li>
+</ul>
+  </nav></div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="_static/scripts/bootstrap.js?digest=8878045cc6db502f8baf"></script>
+<script defer src="_static/scripts/pydata-sphinx-theme.js?v=e1c0171c3bc4"></script>
+
+  <footer class="bd-footer">
+  </footer>
+  </body>
+</html>

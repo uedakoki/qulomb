@@ -1,0 +1,375 @@
+
+<!DOCTYPE html>
+
+
+<html lang="ja" data-content_root="./" data-theme="light">
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Qulomb &#8212; Qulomb 0.1.0a2</title>
+  
+  
+  
+  <script data-cfasync="false">
+    const qulombOptionalStorage = (area, operation, ...args) => {
+      try {
+        return window[area][operation](...args);
+      } catch (error) {
+        if (error instanceof DOMException) return null;
+        throw error;
+      }
+    };
+    document.documentElement.dataset.mode = qulombOptionalStorage("localStorage", "getItem", "mode") || "light";
+    document.documentElement.dataset.theme = qulombOptionalStorage("localStorage", "getItem", "theme") || "light";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="_static/styles/theme.css?digest=8878045cc6db502f8baf" rel="stylesheet" />
+<link href="_static/styles/pydata-sphinx-theme.css?digest=8878045cc6db502f8baf" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="_static/site.css?v=fa61c066" />
+  
+  <!-- So that users can add custom icons -->
+  <script src="_static/scripts/fontawesome.js?digest=8878045cc6db502f8baf"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=8878045cc6db502f8baf" />
+<link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?v=e1c0171c3bc4" />
+
+    <script src="_static/documentation_options.js?v=7963dfae"></script>
+    <script src="_static/doctools.js?v=9bcbadda"></script>
+    <script src="_static/sphinx_highlight.js?v=21b205211f30"></script>
+    <script src="_static/translations.js?v=4755f45a"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'index';</script>
+    <script src="_static/site.js?v=4c1524f6"></script>
+    <link rel="search" title="検索" href="search.html" />
+    <link rel="next" title="クイックスタート" href="quickstart.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="docsearch:language" content="ja"/>
+  <meta name="docsearch:version" content="0.1.0a2" />
+  </head>
+  
+  
+  <body data-bs-spy="scroll" data-bs-target=".bd-toc-nav" data-offset="180" data-bs-root-margin="0px 0px -60%" data-default-mode="light">
+
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">本文へスキップ</a></div>
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>トップに戻る</button>
+
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="ドキュメントを検索"
+         aria-label="ドキュメントを検索"
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="バージョン警告"></aside>
+</div>
+
+  
+    <header class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button class="pst-navbar-icon sidebar-toggle primary-toggle pst-js-only" aria-label="サイトナビゲーション" aria-haspopup="dialog">
+    <span class="fa-solid fa-bars" aria-hidden="true"></span>
+  </button>
+  <a class="site-brand" href="#">
+    <svg viewBox="0 0 36 36" width="34" height="34" fill="none" stroke="currentColor" stroke-width="3.8" aria-hidden="true">
+      <circle cx="16.5" cy="16.5" r="12.8"/>
+      <path d="m21 21 11 11" stroke-linecap="round"/>
+      <circle cx="16.5" cy="16.5" r="3.8" fill="currentColor" stroke="none"/>
+    </svg>Qulomb
+  </a>
+  <button class="doc-search search-button__button pst-js-only" aria-label="検索" aria-haspopup="dialog">
+    <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+    <span>ドキュメントを検索</span>
+    <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd> K</span>
+  </button>
+  <a class="repo-link" href="https://github.com/uedakoki/qulomb" aria-label="GitHub">
+    <i class="fa-brands fa-github" aria-hidden="true"></i><span>GitHub</span>
+  </a>
+  
+<a class="language-link" lang="en" hreflang="en"
+   href="../en/index.html">
+  <i class="fa-solid fa-globe" aria-hidden="true"></i>English
+</a>
+  
+
+<button class="btn btn-sm nav-link pst-navbar-icon theme-switch-button pst-js-only" aria-label="Color mode" data-bs-title="Color mode"  data-bs-placement="bottom" data-bs-toggle="tooltip">
+  <i class="theme-switch fa-solid fa-sun                fa-lg" data-mode="light" title="ライト"></i>
+  <i class="theme-switch fa-solid fa-moon               fa-lg" data-mode="dark"  title="ダーク"></i>
+  <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto"  title="System Settings"></i>
+</button>
+  
+    <details class="page-outline pst-js-only">
+      <summary>
+        <span class="outline-label">
+          <i class="fa-solid fa-list" aria-hidden="true"></i>
+          ページ内目次
+          <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+        </span>
+        <span class="reading-position"></span>
+      </summary>
+      <div class="outline-panel bd-toc"></div>
+    </details>
+  
+</div>
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+        
+      
+      <dialog id="pst-primary-sidebar-modal"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+    
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item"><nav class="guide-nav" aria-label="ドキュメント">
+  <a class="guide-home current" href="#">Qulomb</a>
+  <p aria-level="2" class="caption" role="heading"><span class="caption-text">はじめに</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="quickstart.html">クイックスタート</a></li>
+<li class="toctree-l1"><a class="reference internal" href="install.html">インストール</a></li>
+</ul>
+<p aria-level="2" class="caption" role="heading"><span class="caption-text">ガイド</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="quri.html">QURI Parts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="gpu.html">GPU で実行</a></li>
+<li class="toctree-l1"><a class="reference internal" href="workflows.html">VQE とノイズ</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guide.html">Qulomb の直接利用</a></li>
+</ul>
+<p aria-level="2" class="caption" role="heading"><span class="caption-text">リファレンス</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="api/index.html">Python API</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="api/qulomb_quri.html"><code class="docutils literal notranslate"><span class="pre">qulomb_quri</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/qulomb.html"><code class="docutils literal notranslate"><span class="pre">qulomb</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="compatibility.html">対応環境とゲート</a></li>
+</ul>
+
+</nav>
+<div class="guide-version">Qulomb 0.1.0a2</div></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item"><noscript>
+  <p>
+    検索とメニューには JavaScript が必要です。
+    <a href="#">ガイド一覧</a> · <a href="api/index.html">API 一覧</a>
+  </p>
+</noscript></div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section id="start-here">
+<span id="qulomb"></span><h1>Qulomb<a class="headerlink" href="#start-here" title="Link to this heading">#</a></h1>
+<p><strong>QURI Parts の量子回路を CPU、Apple Silicon の GPU（Metal）、NVIDIA GPU（CUDA）で実行。</strong></p>
+<p>Qulomb は QURI Parts 向けのシミュレーションバックエンドです。
+<code class="docutils literal notranslate"><span class="pre">qulomb_quri</span></code> のサンプラーや推定器に、QURI Parts で作った回路や状態をそのまま渡せます。</p>
+<div class="start-links docutils container">
+<p><a class="reference internal" href="quickstart.html"><span class="std std-doc">クイックスタート</span></a> <a class="reference internal" href="install.html"><span class="std std-doc">インストール</span></a> <a class="reference internal" href="api/index.html"><span class="std std-doc">Python API</span></a></p>
+</div>
+<p id="install-command"><a class="reference internal" href="install.html"><span class="std std-doc">仮想環境を有効にして</span></a>から、次のコマンドを実行します。</p>
+<div class="highlight-sh notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span><span class="s1">'qulomb[quri]'</span>
+</pre></div>
+</div>
+<p><a class="reference download internal" download="" href="_downloads/5c2599a675dc9db831542fcba846a982/qulomb_example_index.py"><code class="xref download docutils literal notranslate"><span class="pre">marimo</span> <span class="pre">ノートブックをダウンロード</span></code></a> · <a class="reference internal" href="install.html#marimo"><span class="std std-ref">実行方法</span></a></p>
+<p>以下の例は Apple Silicon 搭載 Mac で Metal を使います。CPU では <code class="docutils literal notranslate"><span class="pre">device=&quot;cpu&quot;</span></code>、<a class="reference internal" href="gpu.html#cuda"><span class="std std-ref">CUDA 対応ビルド</span></a>では <code class="docutils literal notranslate"><span class="pre">device=&quot;cuda&quot;</span></code> を指定します。</p>
+<div class="highlight-python notranslate" id="sample-circuit"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">quri_parts.circuit</span><span class="w"> </span><span class="kn">import</span> <span class="n">QuantumCircuit</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">qulomb_quri</span><span class="w"> </span><span class="kn">import</span> <span class="n">create_vector_sampler</span>
+
+<span class="n">circuit</span> <span class="o">=</span> <span class="n">QuantumCircuit</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span>
+<span class="n">circuit</span><span class="o">.</span><span class="n">add_H_gate</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
+<span class="n">circuit</span><span class="o">.</span><span class="n">add_CNOT_gate</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
+
+<span class="n">sampler</span> <span class="o">=</span> <span class="n">create_vector_sampler</span><span class="p">(</span><span class="n">device</span><span class="o">=</span><span class="s2">"metal"</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">7</span><span class="p">)</span>
+<span class="n">counts</span> <span class="o">=</span> <span class="n">sampler</span><span class="p">(</span><span class="n">circuit</span><span class="p">,</span> <span class="mi">1000</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">counts</span><span class="p">)</span>
+</pre></div>
+</div>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>{0: 501, 3: 499}
+</pre></div>
+</div>
+<p>ベル状態を 1,000 回サンプリングした例です。<code class="docutils literal notranslate"><span class="pre">00</span></code>（キー 0）が 501 回、<code class="docutils literal notranslate"><span class="pre">11</span></code>（キー 3）が 499 回出ました。</p>
+<section id="choose-api">
+<span id="id1"></span><h2>目的から探す<a class="headerlink" href="#choose-api" title="Link to this heading">#</a></h2>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>目的</p></th>
+<th class="head"><p>参照先</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">quri-parts-qulacs</span></code> から移行する</p></td>
+<td><p><a class="reference internal" href="quri.html#migrate-from-qulacs"><span class="std std-ref">サンプラーと推定器の変更点</span></a></p></td>
+</tr>
+<tr class="row-odd"><td><p>測定結果の出現回数やその期待値を求める</p></td>
+<td><p><a class="reference internal" href="quri.html#standard-and-ideal"><span class="std std-ref">標準サンプラーと ideal サンプラー</span></a></p></td>
+</tr>
+<tr class="row-even"><td><p>パウリ演算子の期待値を求める</p></td>
+<td><p><a class="reference internal" href="quri.html#parametric-and-sampling-helpers"><span class="std std-ref">推定器の使い方</span></a></p></td>
+</tr>
+<tr class="row-odd"><td><p>回路の途中で測定し、古典ビットを読み取る</p></td>
+<td><p><a class="reference internal" href="quri.html#native-quri-shot-runner"><span class="std std-ref">ショットランナー</span></a></p></td>
+</tr>
+<tr class="row-even"><td><p>状態ベクトルを取得する・重なりを求める</p></td>
+<td><p><a class="reference internal" href="quri.html#state-evaluation-overlap-and-noise"><span class="std std-ref">QURI Parts の状態の評価</span></a></p></td>
+</tr>
+<tr class="row-odd"><td><p>パラメータを最適化する・ノイズの影響を調べる</p></td>
+<td><p><a class="reference internal" href="workflows.html"><span class="std std-doc">VQE とノイズの計算例</span></a></p></td>
+</tr>
+<tr class="row-even"><td><p>QURI Parts を使わずに回路を組む</p></td>
+<td><p><a class="reference internal" href="guide.html"><span class="std std-doc">Qulomb の直接利用</span></a></p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>このガイドはプレアルファ版 0.1.0a2 が対象です。</p>
+<p><a class="reference internal" href="compatibility.html"><span class="std std-doc">対応環境とゲート</span></a> · <a class="reference external" href="https://github.com/uedakoki/qulomb">GitHub</a> · <a class="reference external" href="https://github.com/uedakoki/qulomb/issues">問題を報告</a></p>
+<div class="toctree-wrapper compound">
+</div>
+<div class="toctree-wrapper compound">
+</div>
+<div class="toctree-wrapper compound">
+</div>
+</section>
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="right-next"
+       href="quickstart.html"
+       title="次ページ">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">次へ</p>
+        <p class="prev-next-title">クイックスタート</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div class="page-toc tocsection onthispage" id="home-contents">
+  <i class="fa-solid fa-list" aria-hidden="true"></i> このページの内容
+</div>
+<nav class="bd-toc-nav page-toc" aria-labelledby="home-contents">
+  <ul class="visible nav section-nav flex-column">
+    
+      <li class="nav-item toc-entry"><a class="nav-link" href="#start-here">Qulomb</a></li>
+    
+      <li class="nav-item toc-entry"><a class="nav-link" href="#install-command">インストール</a></li>
+    
+      <li class="nav-item toc-entry"><a class="nav-link" href="#sample-circuit">ベル状態のサンプリング</a></li>
+    
+      <li class="nav-item toc-entry"><a class="nav-link" href="#choose-api">目的から探す</a></li>
+    
+  </ul>
+</nav></div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="_static/scripts/bootstrap.js?digest=8878045cc6db502f8baf"></script>
+<script defer src="_static/scripts/pydata-sphinx-theme.js?v=e1c0171c3bc4"></script>
+
+  <footer class="bd-footer">
+  </footer>
+  </body>
+</html>

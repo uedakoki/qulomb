@@ -1,0 +1,377 @@
+
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="../" data-theme="light">
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Python API &#8212; Qulomb 0.1.0a2</title>
+  
+  
+  
+  <script data-cfasync="false">
+    const qulombOptionalStorage = (area, operation, ...args) => {
+      try {
+        return window[area][operation](...args);
+      } catch (error) {
+        if (error instanceof DOMException) return null;
+        throw error;
+      }
+    };
+    document.documentElement.dataset.mode = qulombOptionalStorage("localStorage", "getItem", "mode") || "light";
+    document.documentElement.dataset.theme = qulombOptionalStorage("localStorage", "getItem", "theme") || "light";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="../_static/styles/theme.css?digest=8878045cc6db502f8baf" rel="stylesheet" />
+<link href="../_static/styles/pydata-sphinx-theme.css?digest=8878045cc6db502f8baf" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="../_static/site.css?v=fa61c066" />
+  
+  <!-- So that users can add custom icons -->
+  <script src="../_static/scripts/fontawesome.js?digest=8878045cc6db502f8baf"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=8878045cc6db502f8baf" />
+<link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?v=e1c0171c3bc4" />
+
+    <script src="../_static/documentation_options.js?v=1554bdd7"></script>
+    <script src="../_static/doctools.js?v=9bcbadda"></script>
+    <script src="../_static/sphinx_highlight.js?v=21b205211f30"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'api/index';</script>
+    <script src="../_static/site.js?v=4c1524f6"></script>
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="qulomb_quri" href="qulomb_quri.html" />
+    <link rel="prev" title="Use Qulomb’s Python API directly" href="../guide.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="0.1.0a2" />
+  </head>
+  
+  
+  <body data-bs-spy="scroll" data-bs-target=".bd-toc-nav" data-offset="180" data-bs-root-margin="0px 0px -60%" data-default-mode="light">
+
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="../search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search documentation"
+         aria-label="Search documentation"
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button class="pst-navbar-icon sidebar-toggle primary-toggle pst-js-only" aria-label="Site navigation" aria-haspopup="dialog">
+    <span class="fa-solid fa-bars" aria-hidden="true"></span>
+  </button>
+  <a class="site-brand" href="../index.html">
+    <svg viewBox="0 0 36 36" width="34" height="34" fill="none" stroke="currentColor" stroke-width="3.8" aria-hidden="true">
+      <circle cx="16.5" cy="16.5" r="12.8"/>
+      <path d="m21 21 11 11" stroke-linecap="round"/>
+      <circle cx="16.5" cy="16.5" r="3.8" fill="currentColor" stroke="none"/>
+    </svg>Qulomb
+  </a>
+  <button class="doc-search search-button__button pst-js-only" aria-label="Search" aria-haspopup="dialog">
+    <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+    <span>Search documentation</span>
+    <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd> K</span>
+  </button>
+  <a class="repo-link" href="https://github.com/uedakoki/qulomb" aria-label="GitHub">
+    <i class="fa-brands fa-github" aria-hidden="true"></i><span>GitHub</span>
+  </a>
+  
+<a class="language-link" lang="ja" hreflang="ja"
+   href="../../ja/api/index.html">
+  <i class="fa-solid fa-globe" aria-hidden="true"></i>日本語
+</a>
+  
+
+<button class="btn btn-sm nav-link pst-navbar-icon theme-switch-button pst-js-only" aria-label="Color mode" data-bs-title="Color mode"  data-bs-placement="bottom" data-bs-toggle="tooltip">
+  <i class="theme-switch fa-solid fa-sun                fa-lg" data-mode="light" title="Light"></i>
+  <i class="theme-switch fa-solid fa-moon               fa-lg" data-mode="dark"  title="Dark"></i>
+  <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto"  title="System Settings"></i>
+</button>
+  
+    <details class="page-outline pst-js-only">
+      <summary>
+        <span class="outline-label">
+          <i class="fa-solid fa-list" aria-hidden="true"></i>
+          On this page
+          <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+        </span>
+        <span class="reading-position"></span>
+      </summary>
+      <div class="outline-panel bd-toc"></div>
+    </details>
+  
+</div>
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+    
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item"><nav class="guide-nav" aria-label="Documentation">
+  <a class="guide-home" href="../index.html">Qulomb</a>
+  <p aria-level="2" class="caption" role="heading"><span class="caption-text">Get started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../install.html">Installation</a></li>
+</ul>
+<p aria-level="2" class="caption" role="heading"><span class="caption-text">Guides</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../quri.html">QURI Parts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../gpu.html">GPU execution</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../workflows.html">VQE and noise</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guide.html">Use Qulomb directly</a></li>
+</ul>
+<p aria-level="2" class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul class="current">
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Python API</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="qulomb_quri.html"><code class="docutils literal notranslate"><span class="pre">qulomb_quri</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="qulomb.html"><code class="docutils literal notranslate"><span class="pre">qulomb</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../compatibility.html">Platforms and gates</a></li>
+</ul>
+
+</nav>
+<div class="guide-version">Qulomb 0.1.0a2</div></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="../index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-home"></i>
+      </a>
+    </li>
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">Python API</span></li>
+  </ul>
+</nav>
+</div>
+      
+        <div class="header-article-item"><noscript>
+  <p>
+    Search and menus need JavaScript.
+    <a href="../index.html">All guides</a> · <a href="#">API index</a>
+  </p>
+</noscript></div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section id="python-api-reference">
+<span id="python-api"></span><h1>Python API<a class="headerlink" href="#python-api-reference" title="Link to this heading">#</a></h1>
+<p>Follow each API name for signatures, defaults and exceptions in Qulomb 0.1.0a2.</p>
+<section id="adapter-api">
+<span id="quri-parts-backend"></span><h2>QURI Parts backend<a class="headerlink" href="#adapter-api" title="Link to this heading">#</a></h2>
+<p><a class="reference internal" href="../quri.html"><span class="std std-doc">Choosing a sampler or estimator</span></a> · <a class="reference internal" href="../gpu.html"><span class="std std-doc">GPU selection</span></a></p>
+<ul class="simple">
+<li><p>Sample final states · <a class="reference internal" href="qulomb_quri.html#qulomb_quri.create_vector_sampler" title="qulomb_quri.create_vector_sampler"><code class="xref py py-func docutils literal notranslate"><span class="pre">create_vector_sampler()</span></code></a></p></li>
+<li><p>Estimate Pauli expectations · <a class="reference internal" href="qulomb_quri.html#qulomb_quri.create_vector_estimator" title="qulomb_quri.create_vector_estimator"><code class="xref py py-func docutils literal notranslate"><span class="pre">create_vector_estimator()</span></code></a></p></li>
+<li><p>Compute ideal weights · <a class="reference internal" href="qulomb_quri.html#qulomb_quri.create_vector_ideal_sampler" title="qulomb_quri.create_vector_ideal_sampler"><code class="xref py py-func docutils literal notranslate"><span class="pre">create_vector_ideal_sampler()</span></code></a></p></li>
+<li><p>Read classical bits · <a class="reference internal" href="qulomb_quri.html#qulomb_quri.create_shot_runner" title="qulomb_quri.create_shot_runner"><code class="xref py py-func docutils literal notranslate"><span class="pre">create_shot_runner()</span></code></a></p></li>
+<li><p>Sample with a density matrix · <a class="reference internal" href="qulomb_quri.html#qulomb_quri.create_density_matrix_sampler" title="qulomb_quri.create_density_matrix_sampler"><code class="xref py py-func docutils literal notranslate"><span class="pre">create_density_matrix_sampler()</span></code></a></p></li>
+<li><p>Sample noisy trajectories · <a class="reference internal" href="qulomb_quri.html#qulomb_quri.create_stochastic_vector_sampler" title="qulomb_quri.create_stochastic_vector_sampler"><code class="xref py py-func docutils literal notranslate"><span class="pre">create_stochastic_vector_sampler()</span></code></a></p></li>
+<li><p>Convert a circuit · <a class="reference internal" href="qulomb_quri.html#qulomb_quri.convert_circuit" title="qulomb_quri.convert_circuit"><code class="xref py py-func docutils literal notranslate"><span class="pre">convert_circuit()</span></code></a></p></li>
+</ul>
+</section>
+<section id="core-api">
+<span id="use-qulomb-directly"></span><h2>Use Qulomb directly<a class="headerlink" href="#core-api" title="Link to this heading">#</a></h2>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Task</p></th>
+<th class="head"><p>API</p></th>
+<th class="head"><p>Result</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Finish building a circuit</p></td>
+<td><p><a class="reference internal" href="qulomb.html#qulomb.CircuitBuilder.build" title="qulomb.CircuitBuilder.build"><code class="xref py py-meth docutils literal notranslate"><span class="pre">qulomb.CircuitBuilder.build()</span></code></a></p></td>
+<td><p><a class="reference internal" href="qulomb.html#qulomb.Circuit" title="qulomb.Circuit"><code class="xref py py-class docutils literal notranslate"><span class="pre">qulomb.Circuit</span></code></a></p></td>
+</tr>
+<tr class="row-odd"><td><p>Run a circuit</p></td>
+<td><p><a class="reference internal" href="qulomb.html#qulomb.Simulator.run" title="qulomb.Simulator.run"><code class="xref py py-meth docutils literal notranslate"><span class="pre">qulomb.Simulator.run()</span></code></a></p></td>
+<td><p><a class="reference internal" href="qulomb.html#qulomb.StateVector" title="qulomb.StateVector"><code class="xref py py-class docutils literal notranslate"><span class="pre">qulomb.StateVector</span></code></a></p></td>
+</tr>
+<tr class="row-even"><td><p>Inspect basis probabilities</p></td>
+<td><p><a class="reference internal" href="qulomb.html#qulomb.StateVector.probabilities" title="qulomb.StateVector.probabilities"><code class="xref py py-meth docutils literal notranslate"><span class="pre">qulomb.StateVector.probabilities()</span></code></a></p></td>
+<td><p>Array of probabilities</p></td>
+</tr>
+<tr class="row-odd"><td><p>Count measurements</p></td>
+<td><p><a class="reference internal" href="qulomb.html#qulomb.Simulator.run_shots" title="qulomb.Simulator.run_shots"><code class="xref py py-meth docutils literal notranslate"><span class="pre">qulomb.Simulator.run_shots()</span></code></a></p></td>
+<td><p>Counts by classical register value</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><a class="reference internal" href="../guide.html"><span class="std std-doc">Metal examples</span></a></p>
+</section>
+<section id="modules">
+<span id="module-reference"></span><h2>Module reference<a class="headerlink" href="#modules" title="Link to this heading">#</a></h2>
+<div class="toctree-wrapper compound">
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="qulomb_quri.html"><code class="docutils literal notranslate"><span class="pre">qulomb_quri</span></code></a></li>
+<li class="toctree-l1"><a class="reference internal" href="qulomb.html"><code class="docutils literal notranslate"><span class="pre">qulomb</span></code></a></li>
+</ul>
+</div>
+</section>
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="../guide.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">Use Qulomb’s Python API directly</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="qulomb_quri.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title"><code class="docutils literal notranslate"><span class="pre">qulomb_quri</span></code></p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> On this page
+  </div>
+  <nav class="bd-toc-nav page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="visible nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#adapter-api">QURI Parts backend</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#core-api">Use Qulomb directly</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#modules">Module reference</a></li>
+</ul>
+  </nav></div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="../_static/scripts/bootstrap.js?digest=8878045cc6db502f8baf"></script>
+<script defer src="../_static/scripts/pydata-sphinx-theme.js?v=e1c0171c3bc4"></script>
+
+  <footer class="bd-footer">
+  </footer>
+  </body>
+</html>

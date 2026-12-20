@@ -1,80 +1,17 @@
 <!doctype html>
-<html lang="en">
-<meta charset="utf-8">
+<html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Compatibility matrix | Qulomb 0.1.0a2</title>
-<style>
-body{font:1rem/1.65 system-ui,sans-serif;margin:0 auto;padding:1rem;max-width:76ch;
-overflow-wrap:anywhere}
-nav{border-bottom:1px solid #999;padding-bottom:1rem}
-pre{background:#f1f3f5;padding:1rem;overflow:auto;overflow-wrap:normal}
-table{border-collapse:collapse;display:block;overflow:auto}
-td,th{border:1px solid #999;padding:.4rem .7rem;text-align:start}
-</style>
-<nav aria-label="Qulomb">Qulomb 0.1.0a2 · <a href="index.html">Home</a> ·
-<a href="user_guide.ja.html">日本語</a> · <a href="user_guide.html">English</a> ·
-<a href="api/index.html">Python API</a></nav>
-<main><h1 id="compatibility-matrix">Compatibility matrix</h1>
-
-<p>Qulomb is pre-alpha. This page describes the current Python API and optional
-QURI Parts adapter, not a stable version or performance guarantee.</p>
-
-<table>
-<thead>
-<tr>
-  <th>Backend</th>
-  <th>Precision</th>
-  <th>Current support</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-  <td>CPU</td>
-  <td><code>f32</code> (default)</td>
-  <td>Statevector execution, sampling and measurements</td>
-</tr>
-<tr>
-  <td>CPU</td>
-  <td><code>f64</code></td>
-  <td>Experimental; statevector input uses <code>numpy.complex128</code></td>
-</tr>
-<tr>
-  <td>Metal</td>
-  <td><code>f32</code></td>
-  <td>Apple Silicon with available Metal runtime; no CPU fallback</td>
-</tr>
-<tr>
-  <td>CUDA</td>
-  <td><code>f32</code></td>
-  <td>Experimental, explicitly enabled source builds only; not in the initial wheels</td>
-</tr>
-<tr>
-  <td>Metal or CUDA</td>
-  <td><code>f64</code></td>
-  <td>Unsupported</td>
-</tr>
-</tbody>
-</table>
-
-<p>See the <a href="user_guide.html#selecting-a-backend">user guide</a> for backend setup and
-errors. The <a href="distribution.html">distribution guide</a> describes wheel targets
-separately from API availability.</p>
-
-<h2 id="gatekind-coverage">GateKind coverage</h2>
-
-<p>The <a href="api_reference.html">Python API reference</a> describes
-circuit construction and validation. The <a href="quri_gate_compatibility.html">generated QURI gate
-catalog</a> lists the QURI conversions, including gates
-that are not supported. Generic QURI conversion does not accept measurement;
-use the <a href="user_guide.html#native-quri-shot-runner">dedicated shot runner</a>.</p>
-
-<h2 id="quri-parts">QURI Parts</h2>
-
-<p>The optional adapter provides samplers, estimators, state evaluation, overlap,
-and selected noise models. The <a href="user_guide.html#quri-parts">QURI guide</a> describes the
-supported inputs and outputs. See the <a href="user_guide.html#known-limitations">known limitations</a>
-for the behavior of the locked QURI Parts version.</p>
-
-<p>See the <a href="user_guide.html#selecting-a-backend">backend guide</a> for public error types and fallback rules.</p>
-</main>
-</html>
+<title>Qulomb 0.1.0a2</title>
+<style>body{margin:auto;max-width:70ch;padding:1em;font:1rem/1.7 system-ui;
+overflow-wrap:anywhere}:target{border-inline-start:4px solid teal;padding-inline:1em}</style>
+<h1>Qulomb 0.1.0a2</h1>
+<p><span lang="ja">移動先を選択してください。</span> Choose a language.</p>
+<p id="default"> <a href="ja/compatibility.html" lang="ja">日本語</a> · <a href="en/compatibility.html" lang="en">English</a></p><p id="compatibility-matrix">compatibility-matrix <a href="ja/compatibility.html#backends" lang="ja">日本語</a> · <a href="en/compatibility.html#backends" lang="en">English</a></p><p id="gatekind-coverage">gatekind-coverage <a href="ja/compatibility.html#gatekind-coverage" lang="ja">日本語</a> · <a href="en/compatibility.html#gatekind-coverage" lang="en">English</a></p><p id="quri-parts">quri-parts <a href="ja/compatibility.html#quri-conversion" lang="ja">日本語</a> · <a href="en/compatibility.html#quri-conversion" lang="en">English</a></p>
+<script>
+let lang = "", anchor = "";
+try { lang ||= localStorage.getItem("qulomb.locale"); } catch {}
+if (!lang) lang = navigator.language.startsWith("ja") ? "ja" : "en";
+try { anchor = decodeURIComponent(location.hash.slice(1)); } catch {}
+const entry = document.getElementById(anchor) || document.getElementById("default");
+location.replace(entry.querySelector(lang === "ja" ? "a[lang=ja]" : "a[lang=en]").href);
+</script></html>

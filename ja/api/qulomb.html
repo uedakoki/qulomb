@@ -1,0 +1,815 @@
+
+<!DOCTYPE html>
+
+
+<html lang="ja" data-content_root="../" data-theme="light">
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>qulomb &#8212; Qulomb 0.1.0a2</title>
+  
+  
+  
+  <script data-cfasync="false">
+    const qulombOptionalStorage = (area, operation, ...args) => {
+      try {
+        return window[area][operation](...args);
+      } catch (error) {
+        if (error instanceof DOMException) return null;
+        throw error;
+      }
+    };
+    document.documentElement.dataset.mode = qulombOptionalStorage("localStorage", "getItem", "mode") || "light";
+    document.documentElement.dataset.theme = qulombOptionalStorage("localStorage", "getItem", "theme") || "light";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="../_static/styles/theme.css?digest=8878045cc6db502f8baf" rel="stylesheet" />
+<link href="../_static/styles/pydata-sphinx-theme.css?digest=8878045cc6db502f8baf" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="../_static/site.css?v=fa61c066" />
+  
+  <!-- So that users can add custom icons -->
+  <script src="../_static/scripts/fontawesome.js?digest=8878045cc6db502f8baf"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=8878045cc6db502f8baf" />
+<link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?v=e1c0171c3bc4" />
+
+    <script src="../_static/documentation_options.js?v=7963dfae"></script>
+    <script src="../_static/doctools.js?v=9bcbadda"></script>
+    <script src="../_static/sphinx_highlight.js?v=21b205211f30"></script>
+    <script src="../_static/translations.js?v=4755f45a"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'api/qulomb';</script>
+    <script src="../_static/site.js?v=4c1524f6"></script>
+    <link rel="search" title="検索" href="../search.html" />
+    <link rel="next" title="バックエンドとゲートの対応範囲" href="../compatibility.html" />
+    <link rel="prev" title="qulomb_quri" href="qulomb_quri.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="docsearch:language" content="ja"/>
+  <meta name="docsearch:version" content="0.1.0a2" />
+  </head>
+  
+  
+  <body data-bs-spy="scroll" data-bs-target=".bd-toc-nav" data-offset="180" data-bs-root-margin="0px 0px -60%" data-default-mode="light">
+
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">本文へスキップ</a></div>
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>トップに戻る</button>
+
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="../search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="ドキュメントを検索"
+         aria-label="ドキュメントを検索"
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="バージョン警告"></aside>
+</div>
+
+  
+    <header class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button class="pst-navbar-icon sidebar-toggle primary-toggle pst-js-only" aria-label="サイトナビゲーション" aria-haspopup="dialog">
+    <span class="fa-solid fa-bars" aria-hidden="true"></span>
+  </button>
+  <a class="site-brand" href="../index.html">
+    <svg viewBox="0 0 36 36" width="34" height="34" fill="none" stroke="currentColor" stroke-width="3.8" aria-hidden="true">
+      <circle cx="16.5" cy="16.5" r="12.8"/>
+      <path d="m21 21 11 11" stroke-linecap="round"/>
+      <circle cx="16.5" cy="16.5" r="3.8" fill="currentColor" stroke="none"/>
+    </svg>Qulomb
+  </a>
+  <button class="doc-search search-button__button pst-js-only" aria-label="検索" aria-haspopup="dialog">
+    <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+    <span>ドキュメントを検索</span>
+    <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd> K</span>
+  </button>
+  <a class="repo-link" href="https://github.com/uedakoki/qulomb" aria-label="GitHub">
+    <i class="fa-brands fa-github" aria-hidden="true"></i><span>GitHub</span>
+  </a>
+  
+<a class="language-link" lang="en" hreflang="en"
+   href="../../en/api/qulomb.html">
+  <i class="fa-solid fa-globe" aria-hidden="true"></i>English
+</a>
+  
+
+<button class="btn btn-sm nav-link pst-navbar-icon theme-switch-button pst-js-only" aria-label="Color mode" data-bs-title="Color mode"  data-bs-placement="bottom" data-bs-toggle="tooltip">
+  <i class="theme-switch fa-solid fa-sun                fa-lg" data-mode="light" title="ライト"></i>
+  <i class="theme-switch fa-solid fa-moon               fa-lg" data-mode="dark"  title="ダーク"></i>
+  <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto"  title="System Settings"></i>
+</button>
+  
+    <details class="page-outline pst-js-only">
+      <summary>
+        <span class="outline-label">
+          <i class="fa-solid fa-list" aria-hidden="true"></i>
+          ページ内目次
+          <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+        </span>
+        <span class="reading-position"></span>
+      </summary>
+      <div class="outline-panel bd-toc"></div>
+    </details>
+  
+</div>
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+    
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item"><nav class="guide-nav" aria-label="ドキュメント">
+  <a class="guide-home" href="../index.html">Qulomb</a>
+  <p aria-level="2" class="caption" role="heading"><span class="caption-text">はじめに</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../quickstart.html">クイックスタート</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../install.html">インストール</a></li>
+</ul>
+<p aria-level="2" class="caption" role="heading"><span class="caption-text">ガイド</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../quri.html">QURI Parts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../gpu.html">GPU で実行</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../workflows.html">VQE とノイズ</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guide.html">Qulomb の直接利用</a></li>
+</ul>
+<p aria-level="2" class="caption" role="heading"><span class="caption-text">リファレンス</span></p>
+<ul class="current">
+<li class="toctree-l1 current"><a class="reference internal" href="index.html">Python API</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="qulomb_quri.html"><code class="docutils literal notranslate"><span class="pre">qulomb_quri</span></code></a></li>
+<li class="toctree-l2 current"><a class="current reference internal" href="#"><code class="docutils literal notranslate"><span class="pre">qulomb</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../compatibility.html">対応環境とゲート</a></li>
+</ul>
+
+</nav>
+<div class="guide-version">Qulomb 0.1.0a2</div></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="パンくずリスト" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="../index.html" class="nav-link" aria-label="ホーム">
+        <i class="fa-solid fa-home"></i>
+      </a>
+    </li>
+    
+    <li class="breadcrumb-item"><a href="index.html" class="nav-link">Python API</a></li>
+    
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis"><code class="docutils literal notranslate"><span class="pre">qulomb</span></code></span></li>
+  </ul>
+</nav>
+</div>
+      
+        <div class="header-article-item"><noscript>
+  <p>
+    検索とメニューには JavaScript が必要です。
+    <a href="../index.html">ガイド一覧</a> · <a href="index.html">API 一覧</a>
+  </p>
+</noscript></div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section id="qulomb">
+<h1><code class="docutils literal notranslate"><span class="pre">qulomb</span></code><a class="headerlink" href="#qulomb" title="Link to this heading">#</a></h1>
+<p>以下は配布版の英語の API 説明です。<a class="reference internal" href="index.html"><span class="std std-doc">日本語の API 一覧に戻る</span></a>。</p>
+<section id="circuit">
+<span id="module-qulomb"></span><h2><code class="docutils literal notranslate"><span class="pre">Circuit</span></code><a class="headerlink" href="#circuit" title="Link to this heading">#</a></h2>
+<dl class="py class">
+<dt class="sig sig-object py" id="qulomb.Circuit">
+<em class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">qulomb.</span></span><span class="sig-name descname"><span class="pre">Circuit</span></span><a class="headerlink" href="#qulomb.Circuit" title="Link to this definition">#</a></dt>
+<dd><p>Immutable validated quantum-circuit snapshot created by <code class="docutils literal notranslate"><span class="pre">CircuitBuilder.build</span></code>.</p>
+<dl class="py property">
+<dt class="sig sig-object py" id="qulomb.Circuit.n_qubits">
+<em class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">n_qubits</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">int</span></em><a class="headerlink" href="#qulomb.Circuit.n_qubits" title="Link to this definition">#</a></dt>
+<dd><p>Return the quantum register width.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="qulomb.Circuit.n_clbits">
+<em class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">n_clbits</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">int</span></em><a class="headerlink" href="#qulomb.Circuit.n_clbits" title="Link to this definition">#</a></dt>
+<dd><p>Return the classical register width.</p>
+</dd></dl>
+
+</dd></dl>
+
+</section>
+<section id="circuitbuilder">
+<h2><code class="docutils literal notranslate"><span class="pre">CircuitBuilder</span></code><a class="headerlink" href="#circuitbuilder" title="Link to this heading">#</a></h2>
+<dl class="py class">
+<dt class="sig sig-object py" id="qulomb.CircuitBuilder">
+<em class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">qulomb.</span></span><span class="sig-name descname"><span class="pre">CircuitBuilder</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">n_qubits</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n_clbits</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#qulomb.CircuitBuilder" title="Link to this definition">#</a></dt>
+<dd><p>Mutable fluent builder; gate methods append and return this builder.</p>
+<p><code class="docutils literal notranslate"><span class="pre">build()</span></code> returns an independent immutable <code class="docutils literal notranslate"><span class="pre">Circuit</span></code>; this builder remains
+usable. Invalid widths, indices, parameters, or matrices raise
+<code class="docutils literal notranslate"><span class="pre">InvalidCircuitError</span></code>. See the
+<a class="reference external" href="https://github.com/uedakoki/qulomb/blob/22cabb90ba7c93c01d3289a107c54f41f3476047/docs/api_reference.md">builder contract</a>.</p>
+<dl class="py property">
+<dt class="sig sig-object py" id="qulomb.CircuitBuilder.n_clbits">
+<em class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">n_clbits</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">int</span></em><a class="headerlink" href="#qulomb.CircuitBuilder.n_clbits" title="Link to this definition">#</a></dt>
+<dd><p>Return the classical register width.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="qulomb.CircuitBuilder.measure">
+<span class="sig-name descname"><span class="pre">measure</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">targets</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">Sequence</span><span class="p"><span class="pre">[</span></span><span class="pre">int</span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">cbits</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">Sequence</span><span class="p"><span class="pre">[</span></span><span class="pre">int</span><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#qulomb.CircuitBuilder" title="qulomb.CircuitBuilder"><span class="pre">CircuitBuilder</span></a></span></span><a class="headerlink" href="#qulomb.CircuitBuilder.measure" title="Link to this definition">#</a></dt>
+<dd><p>Append paired qubit-to-classical-bit measurements; return this builder.</p>
+<p>Pass integer indices or equal-length nonempty sequences; each sequence
+must have distinct indices within its register. Invalid pairs raise
+<code class="docutils literal notranslate"><span class="pre">InvalidCircuitError</span></code>. Use <code class="docutils literal notranslate"><span class="pre">Simulator.run_shots</span></code> to sample and collapse;
+the last write to each bit remains in the final classical counts.
+See the <a class="reference external" href="https://github.com/uedakoki/qulomb/blob/22cabb90ba7c93c01d3289a107c54f41f3476047/docs/user_guide.md#sampling-and-measurements">shot contract</a>.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="qulomb.CircuitBuilder.build">
+<span class="sig-name descname"><span class="pre">build</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#qulomb.Circuit" title="qulomb.Circuit"><span class="pre">Circuit</span></a></span></span><a class="headerlink" href="#qulomb.CircuitBuilder.build" title="Link to this definition">#</a></dt>
+<dd><p>Build an immutable circuit snapshot while keeping this builder usable.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="qulomb.CircuitBuilder.x">
+<span class="sig-name descname"><span class="pre">x</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">target</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#qulomb.CircuitBuilder" title="qulomb.CircuitBuilder"><span class="pre">CircuitBuilder</span></a></span></span><a class="headerlink" href="#qulomb.CircuitBuilder.x" title="Link to this definition">#</a></dt>
+<dd><p>Append an <code class="docutils literal notranslate"><span class="pre">X</span></code> gate and return this circuit.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="qulomb.CircuitBuilder.y">
+<span class="sig-name descname"><span class="pre">y</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">target</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#qulomb.CircuitBuilder" title="qulomb.CircuitBuilder"><span class="pre">CircuitBuilder</span></a></span></span><a class="headerlink" href="#qulomb.CircuitBuilder.y" title="Link to this definition">#</a></dt>
+<dd><p>Append a <code class="docutils literal notranslate"><span class="pre">Y</span></code> gate and return this circuit.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="qulomb.CircuitBuilder.z">
+<span class="sig-name descname"><span class="pre">z</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">target</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#qulomb.CircuitBuilder" title="qulomb.CircuitBuilder"><span class="pre">CircuitBuilder</span></a></span></span><a class="headerlink" href="#qulomb.CircuitBuilder.z" title="Link to this definition">#</a></dt>
+<dd><p>Append a <code class="docutils literal notranslate"><span class="pre">Z</span></code> gate and return this circuit.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="qulomb.CircuitBuilder.h">
+<span class="sig-name descname"><span class="pre">h</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">target</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#qulomb.CircuitBuilder" title="qulomb.CircuitBuilder"><span class="pre">CircuitBuilder</span></a></span></span><a class="headerlink" href="#qulomb.CircuitBuilder.h" title="Link to this definition">#</a></dt>
+<dd><p>Append an <code class="docutils literal notranslate"><span class="pre">H</span></code> gate and return this circuit.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="qulomb.CircuitBuilder.s">
+<span class="sig-name descname"><span class="pre">s</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">target</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#qulomb.CircuitBuilder" title="qulomb.CircuitBuilder"><span class="pre">CircuitBuilder</span></a></span></span><a class="headerlink" href="#qulomb.CircuitBuilder.s" title="Link to this definition">#</a></dt>
+<dd><p>Append an <code class="docutils literal notranslate"><span class="pre">S</span></code> gate and return this circuit.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="qulomb.CircuitBuilder.sdag">
+<span class="sig-name descname"><span class="pre">sdag</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">target</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#qulomb.CircuitBuilder" title="qulomb.CircuitBuilder"><span class="pre">CircuitBuilder</span></a></span></span><a class="headerlink" href="#qulomb.CircuitBuilder.sdag" title="Link to this definition">#</a></dt>
+<dd><p>Append an <code class="docutils literal notranslate"><span class="pre">Sdag</span></code> gate and return this circuit.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="qulomb.CircuitBuilder.t">
+<span class="sig-name descname"><span class="pre">t</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">target</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#qulomb.CircuitBuilder" title="qulomb.CircuitBuilder"><span class="pre">CircuitBuilder</span></a></span></span><a class="headerlink" href="#qulomb.CircuitBuilder.t" title="Link to this definition">#</a></dt>
+<dd><p>Append a <code class="docutils literal notranslate"><span class="pre">T</span></code> gate and return this circuit.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="qulomb.CircuitBuilder.tdag">
+<span class="sig-name descname"><span class="pre">tdag</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">target</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#qulomb.CircuitBuilder" title="qulomb.CircuitBuilder"><span class="pre">CircuitBuilder</span></a></span></span><a class="headerlink" href="#qulomb.CircuitBuilder.tdag" title="Link to this definition">#</a></dt>
+<dd><p>Append a <code class="docutils literal notranslate"><span class="pre">Tdag</span></code> gate and return this circuit.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="qulomb.CircuitBuilder.rx">
+<span class="sig-name descname"><span class="pre">rx</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">target</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">angle</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#qulomb.CircuitBuilder" title="qulomb.CircuitBuilder"><span class="pre">CircuitBuilder</span></a></span></span><a class="headerlink" href="#qulomb.CircuitBuilder.rx" title="Link to this definition">#</a></dt>
+<dd><p>Append an <code class="docutils literal notranslate"><span class="pre">RX</span></code> gate and return this circuit.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="qulomb.CircuitBuilder.ry">
+<span class="sig-name descname"><span class="pre">ry</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">target</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">angle</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#qulomb.CircuitBuilder" title="qulomb.CircuitBuilder"><span class="pre">CircuitBuilder</span></a></span></span><a class="headerlink" href="#qulomb.CircuitBuilder.ry" title="Link to this definition">#</a></dt>
+<dd><p>Append an <code class="docutils literal notranslate"><span class="pre">RY</span></code> gate and return this circuit.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="qulomb.CircuitBuilder.rz">
+<span class="sig-name descname"><span class="pre">rz</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">target</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">angle</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#qulomb.CircuitBuilder" title="qulomb.CircuitBuilder"><span class="pre">CircuitBuilder</span></a></span></span><a class="headerlink" href="#qulomb.CircuitBuilder.rz" title="Link to this definition">#</a></dt>
+<dd><p>Append an <code class="docutils literal notranslate"><span class="pre">RZ</span></code> gate and return this circuit.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="qulomb.CircuitBuilder.sqrtx">
+<span class="sig-name descname"><span class="pre">sqrtx</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">target</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#qulomb.CircuitBuilder" title="qulomb.CircuitBuilder"><span class="pre">CircuitBuilder</span></a></span></span><a class="headerlink" href="#qulomb.CircuitBuilder.sqrtx" title="Link to this definition">#</a></dt>
+<dd><p>Append a <code class="docutils literal notranslate"><span class="pre">sqrtX</span></code> gate and return this circuit.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="qulomb.CircuitBuilder.sqrty">
+<span class="sig-name descname"><span class="pre">sqrty</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">target</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#qulomb.CircuitBuilder" title="qulomb.CircuitBuilder"><span class="pre">CircuitBuilder</span></a></span></span><a class="headerlink" href="#qulomb.CircuitBuilder.sqrty" title="Link to this definition">#</a></dt>
+<dd><p>Append a <code class="docutils literal notranslate"><span class="pre">sqrtY</span></code> gate and return this circuit.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="qulomb.CircuitBuilder.sqrtxdag">
+<span class="sig-name descname"><span class="pre">sqrtxdag</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">target</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#qulomb.CircuitBuilder" title="qulomb.CircuitBuilder"><span class="pre">CircuitBuilder</span></a></span></span><a class="headerlink" href="#qulomb.CircuitBuilder.sqrtxdag" title="Link to this definition">#</a></dt>
+<dd><p>Append an adjoint <code class="docutils literal notranslate"><span class="pre">sqrtX</span></code> gate and return this circuit.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="qulomb.CircuitBuilder.sqrtydag">
+<span class="sig-name descname"><span class="pre">sqrtydag</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">target</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#qulomb.CircuitBuilder" title="qulomb.CircuitBuilder"><span class="pre">CircuitBuilder</span></a></span></span><a class="headerlink" href="#qulomb.CircuitBuilder.sqrtydag" title="Link to this definition">#</a></dt>
+<dd><p>Append an adjoint <code class="docutils literal notranslate"><span class="pre">sqrtY</span></code> gate and return this circuit.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="qulomb.CircuitBuilder.global_phase">
+<span class="sig-name descname"><span class="pre">global_phase</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">phi</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#qulomb.CircuitBuilder" title="qulomb.CircuitBuilder"><span class="pre">CircuitBuilder</span></a></span></span><a class="headerlink" href="#qulomb.CircuitBuilder.global_phase" title="Link to this definition">#</a></dt>
+<dd><p>Append a global phase in radians and return this circuit.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="qulomb.CircuitBuilder.pauli">
+<span class="sig-name descname"><span class="pre">pauli</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">targets</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Sequence</span><span class="p"><span class="pre">[</span></span><span class="pre">int</span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">paulis</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Sequence</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#qulomb.CircuitBuilder" title="qulomb.CircuitBuilder"><span class="pre">CircuitBuilder</span></a></span></span><a class="headerlink" href="#qulomb.CircuitBuilder.pauli" title="Link to this definition">#</a></dt>
+<dd><p>Append ordered tensor-product Pauli factors; return this builder.</p>
+<p>Pair distinct nonempty <code class="docutils literal notranslate"><span class="pre">targets</span></code> with an equal-length sequence of
+<code class="docutils literal notranslate"><span class="pre">X</span></code> / <code class="docutils literal notranslate"><span class="pre">Y</span></code> / <code class="docutils literal notranslate"><span class="pre">Z</span></code> labels. Invalid inputs raise <code class="docutils literal notranslate"><span class="pre">InvalidCircuitError</span></code>.
+See the <a class="reference external" href="https://github.com/uedakoki/qulomb/blob/22cabb90ba7c93c01d3289a107c54f41f3476047/docs/api_reference.md">builder contract</a>.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="qulomb.CircuitBuilder.pauli_rotation">
+<span class="sig-name descname"><span class="pre">pauli_rotation</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">targets</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Sequence</span><span class="p"><span class="pre">[</span></span><span class="pre">int</span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">paulis</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Sequence</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">angle</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#qulomb.CircuitBuilder" title="qulomb.CircuitBuilder"><span class="pre">CircuitBuilder</span></a></span></span><a class="headerlink" href="#qulomb.CircuitBuilder.pauli_rotation" title="Link to this definition">#</a></dt>
+<dd><p>Append <code class="docutils literal notranslate"><span class="pre">exp(-i</span> <span class="pre">*</span> <span class="pre">angle</span> <span class="pre">*</span> <span class="pre">P</span> <span class="pre">/</span> <span class="pre">2)</span></code> in radians; return this builder.</p>
+<p><code class="docutils literal notranslate"><span class="pre">targets</span></code> / <code class="docutils literal notranslate"><span class="pre">paulis</span></code> follow <code class="docutils literal notranslate"><span class="pre">pauli</span></code>; <code class="docutils literal notranslate"><span class="pre">angle</span></code> is a finite real excluding
+<code class="docutils literal notranslate"><span class="pre">bool</span></code>. Invalid inputs raise <code class="docutils literal notranslate"><span class="pre">InvalidCircuitError</span></code>. See the
+<a class="reference external" href="https://github.com/uedakoki/qulomb/blob/22cabb90ba7c93c01d3289a107c54f41f3476047/docs/api_reference.md">builder contract</a>.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="qulomb.CircuitBuilder.u1">
+<span class="sig-name descname"><span class="pre">u1</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">target</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">lambda_</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#qulomb.CircuitBuilder" title="qulomb.CircuitBuilder"><span class="pre">CircuitBuilder</span></a></span></span><a class="headerlink" href="#qulomb.CircuitBuilder.u1" title="Link to this definition">#</a></dt>
+<dd><p>Append a <code class="docutils literal notranslate"><span class="pre">U1</span></code> gate and return this circuit.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="qulomb.CircuitBuilder.u2">
+<span class="sig-name descname"><span class="pre">u2</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">target</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">phi</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">lambda_</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#qulomb.CircuitBuilder" title="qulomb.CircuitBuilder"><span class="pre">CircuitBuilder</span></a></span></span><a class="headerlink" href="#qulomb.CircuitBuilder.u2" title="Link to this definition">#</a></dt>
+<dd><p>Append a <code class="docutils literal notranslate"><span class="pre">U2</span></code> gate and return this circuit.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="qulomb.CircuitBuilder.u3">
+<span class="sig-name descname"><span class="pre">u3</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">target</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">theta</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">phi</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">lambda_</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#qulomb.CircuitBuilder" title="qulomb.CircuitBuilder"><span class="pre">CircuitBuilder</span></a></span></span><a class="headerlink" href="#qulomb.CircuitBuilder.u3" title="Link to this definition">#</a></dt>
+<dd><p>Append a <code class="docutils literal notranslate"><span class="pre">U3</span></code> gate and return this circuit.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="qulomb.CircuitBuilder.cnot">
+<span class="sig-name descname"><span class="pre">cnot</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">control</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">target</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#qulomb.CircuitBuilder" title="qulomb.CircuitBuilder"><span class="pre">CircuitBuilder</span></a></span></span><a class="headerlink" href="#qulomb.CircuitBuilder.cnot" title="Link to this definition">#</a></dt>
+<dd><p>Append a <code class="docutils literal notranslate"><span class="pre">CNOT</span></code> gate and return this circuit.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="qulomb.CircuitBuilder.cz">
+<span class="sig-name descname"><span class="pre">cz</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">control</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">target</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#qulomb.CircuitBuilder" title="qulomb.CircuitBuilder"><span class="pre">CircuitBuilder</span></a></span></span><a class="headerlink" href="#qulomb.CircuitBuilder.cz" title="Link to this definition">#</a></dt>
+<dd><p>Append a <code class="docutils literal notranslate"><span class="pre">CZ</span></code> gate and return this circuit.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="qulomb.CircuitBuilder.swap">
+<span class="sig-name descname"><span class="pre">swap</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">target1</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">target2</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#qulomb.CircuitBuilder" title="qulomb.CircuitBuilder"><span class="pre">CircuitBuilder</span></a></span></span><a class="headerlink" href="#qulomb.CircuitBuilder.swap" title="Link to this definition">#</a></dt>
+<dd><p>Append a <code class="docutils literal notranslate"><span class="pre">SWAP</span></code> gate and return this circuit.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="qulomb.CircuitBuilder.toffoli">
+<span class="sig-name descname"><span class="pre">toffoli</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">control1</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">control2</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">target</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#qulomb.CircuitBuilder" title="qulomb.CircuitBuilder"><span class="pre">CircuitBuilder</span></a></span></span><a class="headerlink" href="#qulomb.CircuitBuilder.toffoli" title="Link to this definition">#</a></dt>
+<dd><p>Append a <code class="docutils literal notranslate"><span class="pre">TOFFOLI</span></code> gate and return this circuit.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="qulomb.CircuitBuilder.unitary_matrix">
+<span class="sig-name descname"><span class="pre">unitary_matrix</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">targets</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Sequence</span><span class="p"><span class="pre">[</span></span><span class="pre">int</span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">matrix</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#qulomb.CircuitBuilder" title="qulomb.CircuitBuilder"><span class="pre">CircuitBuilder</span></a></span></span><a class="headerlink" href="#qulomb.CircuitBuilder.unitary_matrix" title="Link to this definition">#</a></dt>
+<dd><p>Append an owned arbitrary-arity unitary; return this builder.</p>
+<p><code class="docutils literal notranslate"><span class="pre">targets</span></code> preserves local matrix bit order. The matrix must have exact
+shape <code class="docutils literal notranslate"><span class="pre">(2**len(targets),</span> <span class="pre">2**len(targets))</span></code>, finite values, and be nearly
+unitary; malformed inputs raise <code class="docutils literal notranslate"><span class="pre">InvalidCircuitError</span></code>. Caller mutation
+after append does not affect the circuit. See the
+<a class="reference external" href="https://github.com/uedakoki/qulomb/blob/22cabb90ba7c93c01d3289a107c54f41f3476047/docs/api_reference.md">matrix contract</a>.</p>
+</dd></dl>
+
+</dd></dl>
+
+</section>
+<section id="device">
+<h2><code class="docutils literal notranslate"><span class="pre">Device</span></code><a class="headerlink" href="#device" title="Link to this heading">#</a></h2>
+<dl class="py class">
+<dt class="sig sig-object py" id="qulomb.Device">
+<em class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">qulomb.</span></span><span class="sig-name descname"><span class="pre">Device</span></span><a class="headerlink" href="#qulomb.Device" title="Link to this definition">#</a></dt>
+<dd><p>Execution device identifiers accepted by the native bridge.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="qulomb.Device.CPU">
+<span class="sig-name descname"><span class="pre">CPU</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">cpu</span></em><a class="headerlink" href="#qulomb.Device.CPU" title="Link to this definition">#</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="qulomb.Device.METAL">
+<span class="sig-name descname"><span class="pre">METAL</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">metal</span></em><a class="headerlink" href="#qulomb.Device.METAL" title="Link to this definition">#</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="qulomb.Device.CUDA">
+<span class="sig-name descname"><span class="pre">CUDA</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">cuda</span></em><a class="headerlink" href="#qulomb.Device.CUDA" title="Link to this definition">#</a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+</section>
+<section id="deviceunavailableerror">
+<h2><code class="docutils literal notranslate"><span class="pre">DeviceUnavailableError</span></code><a class="headerlink" href="#deviceunavailableerror" title="Link to this heading">#</a></h2>
+<dl class="py exception">
+<dt class="sig sig-object py" id="qulomb.DeviceUnavailableError">
+<em class="property"><span class="k"><span class="pre">exception</span></span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">qulomb.</span></span><span class="sig-name descname"><span class="pre">DeviceUnavailableError</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">error_code</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">category</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">requested_bytes</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">limit_bytes</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">capability_code</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#qulomb.DeviceUnavailableError" title="Link to this definition">#</a></dt>
+<dd><p>Raised when a requested execution device is unavailable.</p>
+</dd></dl>
+
+</section>
+<section id="executionerror">
+<h2><code class="docutils literal notranslate"><span class="pre">ExecutionError</span></code><a class="headerlink" href="#executionerror" title="Link to this heading">#</a></h2>
+<dl class="py exception">
+<dt class="sig sig-object py" id="qulomb.ExecutionError">
+<em class="property"><span class="k"><span class="pre">exception</span></span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">qulomb.</span></span><span class="sig-name descname"><span class="pre">ExecutionError</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">error_code</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">category</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">requested_bytes</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">limit_bytes</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">capability_code</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#qulomb.ExecutionError" title="Link to this definition">#</a></dt>
+<dd><p>Raised when backend execution fails after validation succeeds.</p>
+</dd></dl>
+
+</section>
+<section id="invalidcircuiterror">
+<h2><code class="docutils literal notranslate"><span class="pre">InvalidCircuitError</span></code><a class="headerlink" href="#invalidcircuiterror" title="Link to this heading">#</a></h2>
+<dl class="py exception">
+<dt class="sig sig-object py" id="qulomb.InvalidCircuitError">
+<em class="property"><span class="k"><span class="pre">exception</span></span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">qulomb.</span></span><span class="sig-name descname"><span class="pre">InvalidCircuitError</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">error_code</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">category</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">requested_bytes</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">limit_bytes</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">capability_code</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#qulomb.InvalidCircuitError" title="Link to this definition">#</a></dt>
+<dd><p>Raised when a circuit violates the public API contract.</p>
+</dd></dl>
+
+</section>
+<section id="precision">
+<h2><code class="docutils literal notranslate"><span class="pre">Precision</span></code><a class="headerlink" href="#precision" title="Link to this heading">#</a></h2>
+<dl class="py class">
+<dt class="sig sig-object py" id="qulomb.Precision">
+<em class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">qulomb.</span></span><span class="sig-name descname"><span class="pre">Precision</span></span><a class="headerlink" href="#qulomb.Precision" title="Link to this definition">#</a></dt>
+<dd><p>Statevector precision identifiers accepted by the native bridge.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="qulomb.Precision.F32">
+<span class="sig-name descname"><span class="pre">F32</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">f32</span></em><a class="headerlink" href="#qulomb.Precision.F32" title="Link to this definition">#</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="qulomb.Precision.F64">
+<span class="sig-name descname"><span class="pre">F64</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">f64</span></em><a class="headerlink" href="#qulomb.Precision.F64" title="Link to this definition">#</a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+</section>
+<section id="simulator">
+<h2><code class="docutils literal notranslate"><span class="pre">Simulator</span></code><a class="headerlink" href="#simulator" title="Link to this heading">#</a></h2>
+<dl class="py class">
+<dt class="sig sig-object py" id="qulomb.Simulator">
+<em class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">qulomb.</span></span><span class="sig-name descname"><span class="pre">Simulator</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">device</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#qulomb.Device" title="qulomb.Device"><span class="pre">Device</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">precision</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#qulomb.Precision" title="qulomb.Precision"><span class="pre">Precision</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">Precision.F32</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#qulomb.Simulator" title="Link to this definition">#</a></dt>
+<dd><p>Simulator bound to an explicit device and precision, with no fallback.</p>
+<p>CPU / Metal <code class="docutils literal notranslate"><span class="pre">f32</span></code> are formal; CPU <code class="docutils literal notranslate"><span class="pre">f64</span></code> and feature-enabled CUDA <code class="docutils literal notranslate"><span class="pre">f32</span></code> are
+experimental. Metal / CUDA <code class="docutils literal notranslate"><span class="pre">f64</span></code> are unsupported. Availability is checked
+separately from support; see the
+<a class="reference external" href="https://github.com/uedakoki/qulomb/blob/22cabb90ba7c93c01d3289a107c54f41f3476047/docs/api_reference.md">backend contract</a>.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="qulomb.Simulator.run">
+<span class="sig-name descname"><span class="pre">run</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">circuit</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#qulomb.Circuit" title="qulomb.Circuit"><span class="pre">Circuit</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">initial_state</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#qulomb.StateVector" title="qulomb.StateVector"><span class="pre">StateVector</span></a></span></span><a class="headerlink" href="#qulomb.Simulator.run" title="Link to this definition">#</a></dt>
+<dd><p>Execute an immutable <code class="docutils literal notranslate"><span class="pre">Circuit</span></code> and return a host <code class="docutils literal notranslate"><span class="pre">StateVector</span></code>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">initial_state</span></code> is <code class="docutils literal notranslate"><span class="pre">None</span></code> (zero state), a little-endian basis index, or
+a finite normalized NumPy array of shape <code class="docutils literal notranslate"><span class="pre">(2**circuit.n_qubits,)</span></code>.
+Array dtype must match precision (<code class="docutils literal notranslate"><span class="pre">complex64</span></code> / <code class="docutils literal notranslate"><span class="pre">complex128</span></code>); readonly
+and strided views are accepted and copied for execution. Inputs are not
+retained between calls. Invalid shape/range/finite/norm raises
+<code class="docutils literal notranslate"><span class="pre">InvalidCircuitError</span></code>; a valid dtype mismatch raises
+<code class="docutils literal notranslate"><span class="pre">UnsupportedCapabilityError</span></code>. Measurement requires <code class="docutils literal notranslate"><span class="pre">run_shots</span></code>.
+See <a class="reference external" href="https://github.com/uedakoki/qulomb/blob/22cabb90ba7c93c01d3289a107c54f41f3476047/docs/user_guide.md#precision-and-initial-state">initial-state and error contracts</a>.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="qulomb.Simulator.run_shots">
+<span class="sig-name descname"><span class="pre">run_shots</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">circuit</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#qulomb.Circuit" title="qulomb.Circuit"><span class="pre">Circuit</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">shots</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">seed</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">int</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">int</span><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#qulomb.Simulator.run_shots" title="Link to this definition">#</a></dt>
+<dd><p>Execute native shots with collapse; return sparse classical counts.</p>
+<p>Each shot starts at zero; final classical integer keys use bit 0 as LSB
+and the last write to each bit. <code class="docutils literal notranslate"><span class="pre">shots</span></code> is in <code class="docutils literal notranslate"><span class="pre">[0,</span> <span class="pre">sys.maxsize]</span></code>, <code class="docutils literal notranslate"><span class="pre">seed</span></code>
+is <code class="docutils literal notranslate"><span class="pre">None</span></code> or uint64, and both exclude <code class="docutils literal notranslate"><span class="pre">bool</span></code>. Invalid requests raise
+<code class="docutils literal notranslate"><span class="pre">InvalidCircuitError</span></code>. Zero shots returns <code class="docutils literal notranslate"><span class="pre">{}</span></code>; no measurement returns
+<code class="docutils literal notranslate"><span class="pre">{0:</span> <span class="pre">shots}</span></code>. A fixed seed reproduces the same backend's call, with no
+cross-backend bit-for-bit guarantee. See the
+<a class="reference external" href="https://github.com/uedakoki/qulomb/blob/22cabb90ba7c93c01d3289a107c54f41f3476047/docs/user_guide.md#sampling-and-measurements">shot and backend error contract</a>.</p>
+</dd></dl>
+
+</dd></dl>
+
+</section>
+<section id="statevector">
+<h2><code class="docutils literal notranslate"><span class="pre">StateVector</span></code><a class="headerlink" href="#statevector" title="Link to this heading">#</a></h2>
+<dl class="py class">
+<dt class="sig sig-object py" id="qulomb.StateVector">
+<em class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">qulomb.</span></span><span class="sig-name descname"><span class="pre">StateVector</span></span><a class="headerlink" href="#qulomb.StateVector" title="Link to this definition">#</a></dt>
+<dd><p>Host-materialized result of <code class="docutils literal notranslate"><span class="pre">Simulator.run</span></code>, with no explicit close.</p>
+<p>GPU readback has completed before this object is returned. See the
+<a class="reference external" href="https://github.com/uedakoki/qulomb/blob/22cabb90ba7c93c01d3289a107c54f41f3476047/docs/api_reference.md">result ownership contract</a>.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="qulomb.StateVector.to_numpy">
+<span class="sig-name descname"><span class="pre">to_numpy</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">np.ndarray</span></span></span><a class="headerlink" href="#qulomb.StateVector.to_numpy" title="Link to this definition">#</a></dt>
+<dd><p>Return an independent writable amplitude copy, shape <code class="docutils literal notranslate"><span class="pre">(2**n,)</span></code>.</p>
+<p>Dtype is <code class="docutils literal notranslate"><span class="pre">complex64</span></code> / <code class="docutils literal notranslate"><span class="pre">complex128</span></code> for <code class="docutils literal notranslate"><span class="pre">f32</span></code> / <code class="docutils literal notranslate"><span class="pre">f64</span></code>; index bit 0 is
+qubit 0. Mutating the array leaves this state and its views unchanged.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="qulomb.StateVector.to_numpy_view">
+<span class="sig-name descname"><span class="pre">to_numpy_view</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">np.ndarray</span></span></span><a class="headerlink" href="#qulomb.StateVector.to_numpy_view" title="Link to this definition">#</a></dt>
+<dd><p>Return a readonly zero-copy view of host amplitude storage.</p>
+<p>Shape, dtype, and ordering match <code class="docutils literal notranslate"><span class="pre">to_numpy</span></code>. The view retains its native
+storage owner and stays valid after this <code class="docutils literal notranslate"><span class="pre">StateVector</span></code> is deleted.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="qulomb.StateVector.probabilities">
+<span class="sig-name descname"><span class="pre">probabilities</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">np.ndarray</span></span></span><a class="headerlink" href="#qulomb.StateVector.probabilities" title="Link to this definition">#</a></dt>
+<dd><p>Return independent basis probabilities, shape <code class="docutils literal notranslate"><span class="pre">(2**n,)</span></code>.</p>
+<p>Dtype is <code class="docutils literal notranslate"><span class="pre">float32</span></code> / <code class="docutils literal notranslate"><span class="pre">float64</span></code> for <code class="docutils literal notranslate"><span class="pre">f32</span></code> / <code class="docutils literal notranslate"><span class="pre">f64</span></code>; this is a host array.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="qulomb.StateVector.norm">
+<span class="sig-name descname"><span class="pre">norm</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">float</span></span></span><a class="headerlink" href="#qulomb.StateVector.norm" title="Link to this definition">#</a></dt>
+<dd><p>Return total probability mass <code class="docutils literal notranslate"><span class="pre">sum(abs(a)**2)</span></code>, the squared L2 norm.</p>
+</dd></dl>
+
+</dd></dl>
+
+</section>
+<section id="unsupportedcapabilityerror">
+<h2><code class="docutils literal notranslate"><span class="pre">UnsupportedCapabilityError</span></code><a class="headerlink" href="#unsupportedcapabilityerror" title="Link to this heading">#</a></h2>
+<dl class="py exception">
+<dt class="sig sig-object py" id="qulomb.UnsupportedCapabilityError">
+<em class="property"><span class="k"><span class="pre">exception</span></span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">qulomb.</span></span><span class="sig-name descname"><span class="pre">UnsupportedCapabilityError</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">error_code</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">category</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">requested_bytes</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">limit_bytes</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">capability_code</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#qulomb.UnsupportedCapabilityError" title="Link to this definition">#</a></dt>
+<dd><p>Raised when an input requests a capability outside the public contract.</p>
+</dd></dl>
+
+</section>
+<section id="unsupporteddeviceerror">
+<h2><code class="docutils literal notranslate"><span class="pre">UnsupportedDeviceError</span></code><a class="headerlink" href="#unsupporteddeviceerror" title="Link to this heading">#</a></h2>
+<dl class="py exception">
+<dt class="sig sig-object py" id="qulomb.UnsupportedDeviceError">
+<em class="property"><span class="k"><span class="pre">exception</span></span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">qulomb.</span></span><span class="sig-name descname"><span class="pre">UnsupportedDeviceError</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">error_code</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">category</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">requested_bytes</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">limit_bytes</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">capability_code</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#qulomb.UnsupportedDeviceError" title="Link to this definition">#</a></dt>
+<dd><p>Raised when a requested execution device is not supported.</p>
+</dd></dl>
+
+</section>
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="qulomb_quri.html"
+       title="前のページ">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">前へ</p>
+        <p class="prev-next-title"><code class="docutils literal notranslate"><span class="pre">qulomb_quri</span></code></p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="../compatibility.html"
+       title="次ページ">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">次へ</p>
+        <p class="prev-next-title">バックエンドとゲートの対応範囲</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> このページでは
+  </div>
+  <nav class="bd-toc-nav page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="visible nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#circuit"><code class="docutils literal notranslate"><span class="pre">Circuit</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb.Circuit"><code class="docutils literal notranslate"><span class="pre">Circuit</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb.Circuit.n_qubits"><code class="docutils literal notranslate"><span class="pre">Circuit.n_qubits</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb.Circuit.n_clbits"><code class="docutils literal notranslate"><span class="pre">Circuit.n_clbits</span></code></a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#circuitbuilder"><code class="docutils literal notranslate"><span class="pre">CircuitBuilder</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb.CircuitBuilder"><code class="docutils literal notranslate"><span class="pre">CircuitBuilder</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb.CircuitBuilder.n_clbits"><code class="docutils literal notranslate"><span class="pre">CircuitBuilder.n_clbits</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb.CircuitBuilder.measure"><code class="docutils literal notranslate"><span class="pre">CircuitBuilder.measure()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb.CircuitBuilder.build"><code class="docutils literal notranslate"><span class="pre">CircuitBuilder.build()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb.CircuitBuilder.x"><code class="docutils literal notranslate"><span class="pre">CircuitBuilder.x()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb.CircuitBuilder.y"><code class="docutils literal notranslate"><span class="pre">CircuitBuilder.y()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb.CircuitBuilder.z"><code class="docutils literal notranslate"><span class="pre">CircuitBuilder.z()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb.CircuitBuilder.h"><code class="docutils literal notranslate"><span class="pre">CircuitBuilder.h()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb.CircuitBuilder.s"><code class="docutils literal notranslate"><span class="pre">CircuitBuilder.s()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb.CircuitBuilder.sdag"><code class="docutils literal notranslate"><span class="pre">CircuitBuilder.sdag()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb.CircuitBuilder.t"><code class="docutils literal notranslate"><span class="pre">CircuitBuilder.t()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb.CircuitBuilder.tdag"><code class="docutils literal notranslate"><span class="pre">CircuitBuilder.tdag()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb.CircuitBuilder.rx"><code class="docutils literal notranslate"><span class="pre">CircuitBuilder.rx()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb.CircuitBuilder.ry"><code class="docutils literal notranslate"><span class="pre">CircuitBuilder.ry()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb.CircuitBuilder.rz"><code class="docutils literal notranslate"><span class="pre">CircuitBuilder.rz()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb.CircuitBuilder.sqrtx"><code class="docutils literal notranslate"><span class="pre">CircuitBuilder.sqrtx()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb.CircuitBuilder.sqrty"><code class="docutils literal notranslate"><span class="pre">CircuitBuilder.sqrty()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb.CircuitBuilder.sqrtxdag"><code class="docutils literal notranslate"><span class="pre">CircuitBuilder.sqrtxdag()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb.CircuitBuilder.sqrtydag"><code class="docutils literal notranslate"><span class="pre">CircuitBuilder.sqrtydag()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb.CircuitBuilder.global_phase"><code class="docutils literal notranslate"><span class="pre">CircuitBuilder.global_phase()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb.CircuitBuilder.pauli"><code class="docutils literal notranslate"><span class="pre">CircuitBuilder.pauli()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb.CircuitBuilder.pauli_rotation"><code class="docutils literal notranslate"><span class="pre">CircuitBuilder.pauli_rotation()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb.CircuitBuilder.u1"><code class="docutils literal notranslate"><span class="pre">CircuitBuilder.u1()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb.CircuitBuilder.u2"><code class="docutils literal notranslate"><span class="pre">CircuitBuilder.u2()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb.CircuitBuilder.u3"><code class="docutils literal notranslate"><span class="pre">CircuitBuilder.u3()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb.CircuitBuilder.cnot"><code class="docutils literal notranslate"><span class="pre">CircuitBuilder.cnot()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb.CircuitBuilder.cz"><code class="docutils literal notranslate"><span class="pre">CircuitBuilder.cz()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb.CircuitBuilder.swap"><code class="docutils literal notranslate"><span class="pre">CircuitBuilder.swap()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb.CircuitBuilder.toffoli"><code class="docutils literal notranslate"><span class="pre">CircuitBuilder.toffoli()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb.CircuitBuilder.unitary_matrix"><code class="docutils literal notranslate"><span class="pre">CircuitBuilder.unitary_matrix()</span></code></a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#device"><code class="docutils literal notranslate"><span class="pre">Device</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb.Device"><code class="docutils literal notranslate"><span class="pre">Device</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb.Device.CPU"><code class="docutils literal notranslate"><span class="pre">Device.CPU</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb.Device.METAL"><code class="docutils literal notranslate"><span class="pre">Device.METAL</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb.Device.CUDA"><code class="docutils literal notranslate"><span class="pre">Device.CUDA</span></code></a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#deviceunavailableerror"><code class="docutils literal notranslate"><span class="pre">DeviceUnavailableError</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb.DeviceUnavailableError"><code class="docutils literal notranslate"><span class="pre">DeviceUnavailableError</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#executionerror"><code class="docutils literal notranslate"><span class="pre">ExecutionError</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb.ExecutionError"><code class="docutils literal notranslate"><span class="pre">ExecutionError</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#invalidcircuiterror"><code class="docutils literal notranslate"><span class="pre">InvalidCircuitError</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb.InvalidCircuitError"><code class="docutils literal notranslate"><span class="pre">InvalidCircuitError</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#precision"><code class="docutils literal notranslate"><span class="pre">Precision</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb.Precision"><code class="docutils literal notranslate"><span class="pre">Precision</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb.Precision.F32"><code class="docutils literal notranslate"><span class="pre">Precision.F32</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb.Precision.F64"><code class="docutils literal notranslate"><span class="pre">Precision.F64</span></code></a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#simulator"><code class="docutils literal notranslate"><span class="pre">Simulator</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb.Simulator"><code class="docutils literal notranslate"><span class="pre">Simulator</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb.Simulator.run"><code class="docutils literal notranslate"><span class="pre">Simulator.run()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb.Simulator.run_shots"><code class="docutils literal notranslate"><span class="pre">Simulator.run_shots()</span></code></a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#statevector"><code class="docutils literal notranslate"><span class="pre">StateVector</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb.StateVector"><code class="docutils literal notranslate"><span class="pre">StateVector</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb.StateVector.to_numpy"><code class="docutils literal notranslate"><span class="pre">StateVector.to_numpy()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb.StateVector.to_numpy_view"><code class="docutils literal notranslate"><span class="pre">StateVector.to_numpy_view()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb.StateVector.probabilities"><code class="docutils literal notranslate"><span class="pre">StateVector.probabilities()</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb.StateVector.norm"><code class="docutils literal notranslate"><span class="pre">StateVector.norm()</span></code></a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#unsupportedcapabilityerror"><code class="docutils literal notranslate"><span class="pre">UnsupportedCapabilityError</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb.UnsupportedCapabilityError"><code class="docutils literal notranslate"><span class="pre">UnsupportedCapabilityError</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#unsupporteddeviceerror"><code class="docutils literal notranslate"><span class="pre">UnsupportedDeviceError</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb.UnsupportedDeviceError"><code class="docutils literal notranslate"><span class="pre">UnsupportedDeviceError</span></code></a></li>
+</ul>
+</li>
+</ul>
+  </nav></div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="../_static/scripts/bootstrap.js?digest=8878045cc6db502f8baf"></script>
+<script defer src="../_static/scripts/pydata-sphinx-theme.js?v=e1c0171c3bc4"></script>
+
+  <footer class="bd-footer">
+  </footer>
+  </body>
+</html>

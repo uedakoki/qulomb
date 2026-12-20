@@ -1,0 +1,429 @@
+
+<!DOCTYPE html>
+
+
+<html lang="ja" data-content_root="./" data-theme="light">
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Qulomb の Python API を直接使う &#8212; Qulomb 0.1.0a2</title>
+  
+  
+  
+  <script data-cfasync="false">
+    const qulombOptionalStorage = (area, operation, ...args) => {
+      try {
+        return window[area][operation](...args);
+      } catch (error) {
+        if (error instanceof DOMException) return null;
+        throw error;
+      }
+    };
+    document.documentElement.dataset.mode = qulombOptionalStorage("localStorage", "getItem", "mode") || "light";
+    document.documentElement.dataset.theme = qulombOptionalStorage("localStorage", "getItem", "theme") || "light";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="_static/styles/theme.css?digest=8878045cc6db502f8baf" rel="stylesheet" />
+<link href="_static/styles/pydata-sphinx-theme.css?digest=8878045cc6db502f8baf" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="_static/site.css?v=fa61c066" />
+  
+  <!-- So that users can add custom icons -->
+  <script src="_static/scripts/fontawesome.js?digest=8878045cc6db502f8baf"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=8878045cc6db502f8baf" />
+<link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?v=e1c0171c3bc4" />
+
+    <script src="_static/documentation_options.js?v=7963dfae"></script>
+    <script src="_static/doctools.js?v=9bcbadda"></script>
+    <script src="_static/sphinx_highlight.js?v=21b205211f30"></script>
+    <script src="_static/translations.js?v=4755f45a"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'guide';</script>
+    <script src="_static/site.js?v=4c1524f6"></script>
+    <link rel="search" title="検索" href="search.html" />
+    <link rel="next" title="Python API" href="api/index.html" />
+    <link rel="prev" title="VQE とノイズの計算例" href="workflows.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="docsearch:language" content="ja"/>
+  <meta name="docsearch:version" content="0.1.0a2" />
+  </head>
+  
+  
+  <body data-bs-spy="scroll" data-bs-target=".bd-toc-nav" data-offset="180" data-bs-root-margin="0px 0px -60%" data-default-mode="light">
+
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">本文へスキップ</a></div>
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>トップに戻る</button>
+
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="ドキュメントを検索"
+         aria-label="ドキュメントを検索"
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="バージョン警告"></aside>
+</div>
+
+  
+    <header class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button class="pst-navbar-icon sidebar-toggle primary-toggle pst-js-only" aria-label="サイトナビゲーション" aria-haspopup="dialog">
+    <span class="fa-solid fa-bars" aria-hidden="true"></span>
+  </button>
+  <a class="site-brand" href="index.html">
+    <svg viewBox="0 0 36 36" width="34" height="34" fill="none" stroke="currentColor" stroke-width="3.8" aria-hidden="true">
+      <circle cx="16.5" cy="16.5" r="12.8"/>
+      <path d="m21 21 11 11" stroke-linecap="round"/>
+      <circle cx="16.5" cy="16.5" r="3.8" fill="currentColor" stroke="none"/>
+    </svg>Qulomb
+  </a>
+  <button class="doc-search search-button__button pst-js-only" aria-label="検索" aria-haspopup="dialog">
+    <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+    <span>ドキュメントを検索</span>
+    <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd> K</span>
+  </button>
+  <a class="repo-link" href="https://github.com/uedakoki/qulomb" aria-label="GitHub">
+    <i class="fa-brands fa-github" aria-hidden="true"></i><span>GitHub</span>
+  </a>
+  
+<a class="language-link" lang="en" hreflang="en"
+   href="../en/guide.html">
+  <i class="fa-solid fa-globe" aria-hidden="true"></i>English
+</a>
+  
+
+<button class="btn btn-sm nav-link pst-navbar-icon theme-switch-button pst-js-only" aria-label="Color mode" data-bs-title="Color mode"  data-bs-placement="bottom" data-bs-toggle="tooltip">
+  <i class="theme-switch fa-solid fa-sun                fa-lg" data-mode="light" title="ライト"></i>
+  <i class="theme-switch fa-solid fa-moon               fa-lg" data-mode="dark"  title="ダーク"></i>
+  <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto"  title="System Settings"></i>
+</button>
+  
+    <details class="page-outline pst-js-only">
+      <summary>
+        <span class="outline-label">
+          <i class="fa-solid fa-list" aria-hidden="true"></i>
+          ページ内目次
+          <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+        </span>
+        <span class="reading-position"></span>
+      </summary>
+      <div class="outline-panel bd-toc"></div>
+    </details>
+  
+</div>
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+    
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item"><nav class="guide-nav" aria-label="ドキュメント">
+  <a class="guide-home" href="index.html">Qulomb</a>
+  <p aria-level="2" class="caption" role="heading"><span class="caption-text">はじめに</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="quickstart.html">クイックスタート</a></li>
+<li class="toctree-l1"><a class="reference internal" href="install.html">インストール</a></li>
+</ul>
+<p aria-level="2" class="caption" role="heading"><span class="caption-text">ガイド</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="quri.html">QURI Parts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="gpu.html">GPU で実行</a></li>
+<li class="toctree-l1"><a class="reference internal" href="workflows.html">VQE とノイズ</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Qulomb の直接利用</a></li>
+</ul>
+<p aria-level="2" class="caption" role="heading"><span class="caption-text">リファレンス</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="api/index.html">Python API</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="api/qulomb_quri.html"><code class="docutils literal notranslate"><span class="pre">qulomb_quri</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/qulomb.html"><code class="docutils literal notranslate"><span class="pre">qulomb</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="compatibility.html">対応環境とゲート</a></li>
+</ul>
+
+</nav>
+<div class="guide-version">Qulomb 0.1.0a2</div></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="パンくずリスト" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="index.html" class="nav-link" aria-label="ホーム">
+        <i class="fa-solid fa-home"></i>
+      </a>
+    </li>
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">Qulomb の Python API を直接使う</span></li>
+  </ul>
+</nav>
+</div>
+      
+        <div class="header-article-item"><noscript>
+  <p>
+    検索とメニューには JavaScript が必要です。
+    <a href="index.html">ガイド一覧</a> · <a href="api/index.html">API 一覧</a>
+  </p>
+</noscript></div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section id="build-a-cpu-circuit">
+<span id="qulomb-python-api"></span><h1>Qulomb の Python API を直接使う<a class="headerlink" href="#build-a-cpu-circuit" title="Link to this heading">#</a></h1>
+<p>QURI Parts を使わずに、<code class="docutils literal notranslate"><span class="pre">CircuitBuilder</span></code> で回路を組み、<code class="docutils literal notranslate"><span class="pre">Simulator</span></code> で実行します。
+このページの例は <a class="reference internal" href="install.html#install-standalone"><span class="std std-ref">Qulomb 単体</span></a> でも実行できます。</p>
+<p><a class="reference download internal" download="" href="_downloads/86ebd15a27337f95616b15cd9ee2630c/qulomb_example_guide.py"><code class="xref download docutils literal notranslate"><span class="pre">marimo</span> <span class="pre">ノートブックをダウンロード</span></code></a> · <a class="reference internal" href="install.html#marimo"><span class="std std-ref">実行方法</span></a></p>
+<p>まず、<code class="docutils literal notranslate"><span class="pre">00</span></code> から始めます。アダマールゲートで量子ビット 0 を 0 と 1 の等しい重ね合わせにします。
+続く制御 X ゲートは、量子ビット 0 が 1 のときだけ量子ビット 1 を反転します。
+できあがるのは、2 つの量子ビットの測定結果が必ず一致するベル状態です。</p>
+<p>以下の例は Apple Silicon 搭載 Mac で Metal を使います。CPU では <code class="docutils literal notranslate"><span class="pre">device=&quot;cpu&quot;</span></code>、<a class="reference internal" href="gpu.html#cuda"><span class="std std-ref">CUDA 対応ビルド</span></a>では <code class="docutils literal notranslate"><span class="pre">device=&quot;cuda&quot;</span></code> を指定します。</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">qulomb</span><span class="w"> </span><span class="kn">import</span> <span class="n">CircuitBuilder</span><span class="p">,</span> <span class="n">Simulator</span>
+
+<span class="n">circuit</span> <span class="o">=</span> <span class="n">CircuitBuilder</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span><span class="o">.</span><span class="n">h</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">cnot</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">build</span><span class="p">()</span>
+<span class="n">state</span> <span class="o">=</span> <span class="n">Simulator</span><span class="p">(</span><span class="n">device</span><span class="o">=</span><span class="s2">"metal"</span><span class="p">)</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="n">circuit</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">([</span><span class="nb">round</span><span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">p</span><span class="p">),</span> <span class="mi">5</span><span class="p">)</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">state</span><span class="o">.</span><span class="n">probabilities</span><span class="p">()])</span>
+</pre></div>
+</div>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>[0.5, 0.0, 0.0, 0.5]
+</pre></div>
+</div>
+<p>これは 4 回の測定結果ではなく、<code class="docutils literal notranslate"><span class="pre">00</span></code>、<code class="docutils literal notranslate"><span class="pre">01</span></code>、<code class="docutils literal notranslate"><span class="pre">10</span></code>、<code class="docutils literal notranslate"><span class="pre">11</span></code> の順に並べた確率です。
+<code class="docutils literal notranslate"><span class="pre">00</span></code> と <code class="docutils literal notranslate"><span class="pre">11</span></code> がそれぞれ確率 1/2 で現れます。丸めているのは表示するときだけです。</p>
+<p><a class="reference internal" href="api/qulomb.html#qulomb.CircuitBuilder" title="qulomb.CircuitBuilder"><code class="xref py py-obj docutils literal notranslate"><span class="pre">CircuitBuilder</span></code></a> にゲートを追加し、<code class="docutils literal notranslate"><span class="pre">build()</span></code> でその時点の回路を確定します。
+確定した回路は変更されず、何度でも実行できます。戻り値の <a class="reference internal" href="api/qulomb.html#qulomb.StateVector" title="qulomb.StateVector"><code class="xref py py-obj docutils literal notranslate"><span class="pre">StateVector</span></code></a> には
+複素振幅が入っています。書き換えられる独立したコピーは <code class="docutils literal notranslate"><span class="pre">to_numpy()</span></code>、読み取り専用のビューは
+<code class="docutils literal notranslate"><span class="pre">to_numpy_view()</span></code> で取得します。ほかのライブラリから移すときは<a class="reference internal" href="compatibility.html#gatekind-coverage"><span class="std std-ref">ゲート一覧</span></a>を参照してください。</p>
+<section id="sampling-and-measurements">
+<span id="id1"></span><h2>量子ビットを測定して回数を数える<a class="headerlink" href="#sampling-and-measurements" title="Link to this heading">#</a></h2>
+<p>全量子ビットが 0 の状態から始める 1 回の実行を <strong>ショット</strong> と呼びます。
+測定を含む回路には <code class="docutils literal notranslate"><span class="pre">run()</span></code> ではなく <code class="docutils literal notranslate"><span class="pre">run_shots()</span></code> を使います。回路の途中で測定すると、
+同じショット内の次のゲートは測定後の状態に作用します。
+ベル状態の量子ビット 0、1 をそれぞれ古典ビット 0、1 に測定します。</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">qulomb</span><span class="w"> </span><span class="kn">import</span> <span class="n">CircuitBuilder</span><span class="p">,</span> <span class="n">Simulator</span>
+
+<span class="n">builder</span> <span class="o">=</span> <span class="n">CircuitBuilder</span><span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="n">n_clbits</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span><span class="o">.</span><span class="n">h</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">cnot</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
+<span class="n">circuit</span> <span class="o">=</span> <span class="n">builder</span><span class="o">.</span><span class="n">measure</span><span class="p">([</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">],</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">])</span><span class="o">.</span><span class="n">build</span><span class="p">()</span>
+<span class="n">counts</span> <span class="o">=</span> <span class="n">Simulator</span><span class="p">(</span><span class="n">device</span><span class="o">=</span><span class="s2">"metal"</span><span class="p">)</span><span class="o">.</span><span class="n">run_shots</span><span class="p">(</span><span class="n">circuit</span><span class="p">,</span> <span class="n">shots</span><span class="o">=</span><span class="mi">1000</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">7</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">counts</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="n">counts</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="mi">3</span><span class="p">,</span> <span class="mi">0</span><span class="p">))</span>
+</pre></div>
+</div>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>516 484
+</pre></div>
+</div>
+<p>左は <code class="docutils literal notranslate"><span class="pre">00</span></code>（キー 0）、右は <code class="docutils literal notranslate"><span class="pre">11</span></code>（キー 3）の回数です。確率が等しくても、有限回の測定では回数にばらつきがあります。
+次は <code class="docutils literal notranslate"><span class="pre">x(0)</span></code> で <code class="docutils literal notranslate"><span class="pre">01</span></code> を作り、古典ビットの書き込み先を入れ替えます。</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">qulomb</span><span class="w"> </span><span class="kn">import</span> <span class="n">CircuitBuilder</span><span class="p">,</span> <span class="n">Simulator</span>
+
+<span class="n">builder</span> <span class="o">=</span> <span class="n">CircuitBuilder</span><span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="n">n_clbits</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
+<span class="n">circuit</span> <span class="o">=</span> <span class="n">builder</span><span class="o">.</span><span class="n">x</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">measure</span><span class="p">([</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">],</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">])</span><span class="o">.</span><span class="n">build</span><span class="p">()</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">Simulator</span><span class="p">(</span><span class="n">device</span><span class="o">=</span><span class="s2">"metal"</span><span class="p">)</span><span class="o">.</span><span class="n">run_shots</span><span class="p">(</span><span class="n">circuit</span><span class="p">,</span> <span class="n">shots</span><span class="o">=</span><span class="mi">8</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">7</span><span class="p">))</span>
+</pre></div>
+</div>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>{2: 8}
+</pre></div>
+</div>
+<p>辞書のキーは最終的な <strong>古典レジスタ</strong> を整数で表したもの、値はその出現回数です。
+一度も現れなかった結果は含まれません。シードを固定すると同じバックエンドで呼び出しを再現できますが、
+別のデバイスでも乱数列が一致するとは限りません。</p>
+</section>
+<section id="bit-order">
+<span id="id2"></span><h2>ビット順を読む<a class="headerlink" href="#bit-order" title="Link to this heading">#</a></h2>
+<p>ビット 0 が最下位ビットです。2 量子ビットは <code class="docutils literal notranslate"><span class="pre">q1</span> <span class="pre">q0</span></code>、2 古典ビットは <code class="docutils literal notranslate"><span class="pre">c1</span> <span class="pre">c0</span></code> の順に書きます。
+上の例では量子ビットは <code class="docutils literal notranslate"><span class="pre">01</span></code> ですが、書き込み先を入れ替えたので古典レジスタは <code class="docutils literal notranslate"><span class="pre">10</span></code> です。
+したがって 8 回ともキーは 2 になります。書き込まないビットは 0 のままです。
+同じ古典ビットに再び書き込むと、最後の測定結果が残ります。</p>
+<p>ショット数が 0 なら <code class="docutils literal notranslate"><span class="pre">{}</span></code> です。正のショット数を指定しても測定がなければ古典レジスタは 0 のままなので、
+<code class="docutils literal notranslate"><span class="pre">{0:</span> <span class="pre">shots}</span></code> になります。最終状態の量子ビットをサンプリングしたい場合は、
+<a class="reference internal" href="quri.html#standard-and-ideal"><span class="std std-ref">QURI のサンプラー</span></a>を使うか、各量子ビットを対応する古典ビットに測定します。</p>
+</section>
+<section id="precision-and-initial-state">
+<span id="id3"></span><h2>精度と初期状態を選ぶ<a class="headerlink" href="#precision-and-initial-state" title="Link to this heading">#</a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">run()</span></code> は全量子ビットが 0 の状態から始まります。<code class="docutils literal notranslate"><span class="pre">initial_state</span></code> を渡すと、その呼び出しだけ初期状態を変更できます。
+量子ビット数を <code class="docutils literal notranslate"><span class="pre">n</span></code> とすると、<code class="docutils literal notranslate"><span class="pre">0</span></code> から <code class="docutils literal notranslate"><span class="pre">2**n</span> <span class="pre">-</span> <span class="pre">1</span></code> の基底インデックスか、形状が <code class="docutils literal notranslate"><span class="pre">(2**n,)</span></code> で
+各要素が有限な正規化済みの NumPy 配列を指定します。既定の <code class="docutils literal notranslate"><span class="pre">f32</span></code> には <code class="docutils literal notranslate"><span class="pre">numpy.complex64</span></code>、
+CPU 限定の実験的な <code class="docutils literal notranslate"><span class="pre">f64</span></code> には <code class="docutils literal notranslate"><span class="pre">numpy.complex128</span></code> を使います。</p>
+<p>次の例の初期状態は <code class="docutils literal notranslate"><span class="pre">01</span></code> です。<code class="docutils literal notranslate"><span class="pre">initial_state=1</span></code> と指定しても同じです。
+量子ビット 1 を反転すると <code class="docutils literal notranslate"><span class="pre">11</span></code> になるので、確率が最大になるインデックスは 3 です。</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">qulomb</span><span class="w"> </span><span class="kn">import</span> <span class="n">CircuitBuilder</span><span class="p">,</span> <span class="n">Simulator</span>
+
+<span class="n">initial</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">([</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">],</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">complex64</span><span class="p">)</span>
+<span class="n">circuit</span> <span class="o">=</span> <span class="n">CircuitBuilder</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span><span class="o">.</span><span class="n">x</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">build</span><span class="p">()</span>
+<span class="n">sim</span> <span class="o">=</span> <span class="n">Simulator</span><span class="p">(</span><span class="n">device</span><span class="o">=</span><span class="s2">"metal"</span><span class="p">,</span> <span class="n">precision</span><span class="o">=</span><span class="s2">"f32"</span><span class="p">)</span>
+<span class="n">state</span> <span class="o">=</span> <span class="n">sim</span><span class="o">.</span><span class="n">run</span><span class="p">(</span><span class="n">circuit</span><span class="p">,</span> <span class="n">initial_state</span><span class="o">=</span><span class="n">initial</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="nb">int</span><span class="p">(</span><span class="n">state</span><span class="o">.</span><span class="n">probabilities</span><span class="p">()</span><span class="o">.</span><span class="n">argmax</span><span class="p">()))</span>
+</pre></div>
+</div>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>3
+</pre></div>
+</div>
+</section>
+<section id="selecting-a-backend">
+<span id="id4"></span><h2>バックエンドを選ぶ<a class="headerlink" href="#selecting-a-backend" title="Link to this heading">#</a></h2>
+<p><a class="reference internal" href="gpu.html"><span class="std std-doc">GPU で実行する</span></a>では、同じベル状態を Metal で計算します。</p>
+<p>対応する Apple Silicon 搭載 Mac で Metal を使うには、
+<code class="docutils literal notranslate"><span class="pre">Simulator(device=&quot;metal&quot;,</span> <span class="pre">precision=&quot;f32&quot;)</span></code> と指定します。CUDA には <a class="reference internal" href="gpu.html#cuda"><span class="std std-ref">ソースビルド</span></a>が必要です。
+どちらの GPU でも <code class="docutils literal notranslate"><span class="pre">f64</span></code> は使えません。CPU には自動で切り替わりません。</p>
+</section>
+<section id="where-to-look-next">
+<span id="id5"></span><h2>次に読むページ<a class="headerlink" href="#where-to-look-next" title="Link to this heading">#</a></h2>
+<ul class="simple">
+<li><p><a class="reference internal" href="quri.html#quri-parts"><span class="std std-ref">QURI Parts</span></a>：手元の回路を使い、観測量の期待値を求める。</p></li>
+<li><p><a class="reference internal" href="compatibility.html#quri-conversion"><span class="std std-ref">対応表</span></a>：変換できる QURI ゲートを確認する。</p></li>
+<li><p><a class="reference internal" href="api/qulomb.html#qulomb.Simulator" title="qulomb.Simulator"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Simulator</span> <span class="pre">API</span></code></a>：引数と例外を調べる。</p></li>
+</ul>
+</section>
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="workflows.html"
+       title="前のページ">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">前へ</p>
+        <p class="prev-next-title">VQE とノイズの計算例</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="api/index.html"
+       title="次ページ">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">次へ</p>
+        <p class="prev-next-title">Python API</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> このページでは
+  </div>
+  <nav class="bd-toc-nav page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="visible nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#sampling-and-measurements">量子ビットを測定して回数を数える</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#bit-order">ビット順を読む</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#precision-and-initial-state">精度と初期状態を選ぶ</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#selecting-a-backend">バックエンドを選ぶ</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#where-to-look-next">次に読むページ</a></li>
+</ul>
+  </nav></div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="_static/scripts/bootstrap.js?digest=8878045cc6db502f8baf"></script>
+<script defer src="_static/scripts/pydata-sphinx-theme.js?v=e1c0171c3bc4"></script>
+
+  <footer class="bd-footer">
+  </footer>
+  </body>
+</html>

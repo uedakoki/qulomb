@@ -1,0 +1,524 @@
+
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="./" data-theme="light">
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>Backend and gate support &#8212; Qulomb 0.1.0a2</title>
+  
+  
+  
+  <script data-cfasync="false">
+    const qulombOptionalStorage = (area, operation, ...args) => {
+      try {
+        return window[area][operation](...args);
+      } catch (error) {
+        if (error instanceof DOMException) return null;
+        throw error;
+      }
+    };
+    document.documentElement.dataset.mode = qulombOptionalStorage("localStorage", "getItem", "mode") || "light";
+    document.documentElement.dataset.theme = qulombOptionalStorage("localStorage", "getItem", "theme") || "light";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="_static/styles/theme.css?digest=8878045cc6db502f8baf" rel="stylesheet" />
+<link href="_static/styles/pydata-sphinx-theme.css?digest=8878045cc6db502f8baf" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="_static/site.css?v=fa61c066" />
+  
+  <!-- So that users can add custom icons -->
+  <script src="_static/scripts/fontawesome.js?digest=8878045cc6db502f8baf"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=8878045cc6db502f8baf" />
+<link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?v=e1c0171c3bc4" />
+
+    <script src="_static/documentation_options.js?v=1554bdd7"></script>
+    <script src="_static/doctools.js?v=9bcbadda"></script>
+    <script src="_static/sphinx_highlight.js?v=21b205211f30"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'compatibility';</script>
+    <script src="_static/site.js?v=4c1524f6"></script>
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="prev" title="qulomb" href="api/qulomb.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="0.1.0a2" />
+  </head>
+  
+  
+  <body data-bs-spy="scroll" data-bs-target=".bd-toc-nav" data-offset="180" data-bs-root-margin="0px 0px -60%" data-default-mode="light">
+
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search documentation"
+         aria-label="Search documentation"
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button class="pst-navbar-icon sidebar-toggle primary-toggle pst-js-only" aria-label="Site navigation" aria-haspopup="dialog">
+    <span class="fa-solid fa-bars" aria-hidden="true"></span>
+  </button>
+  <a class="site-brand" href="index.html">
+    <svg viewBox="0 0 36 36" width="34" height="34" fill="none" stroke="currentColor" stroke-width="3.8" aria-hidden="true">
+      <circle cx="16.5" cy="16.5" r="12.8"/>
+      <path d="m21 21 11 11" stroke-linecap="round"/>
+      <circle cx="16.5" cy="16.5" r="3.8" fill="currentColor" stroke="none"/>
+    </svg>Qulomb
+  </a>
+  <button class="doc-search search-button__button pst-js-only" aria-label="Search" aria-haspopup="dialog">
+    <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+    <span>Search documentation</span>
+    <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd> K</span>
+  </button>
+  <a class="repo-link" href="https://github.com/uedakoki/qulomb" aria-label="GitHub">
+    <i class="fa-brands fa-github" aria-hidden="true"></i><span>GitHub</span>
+  </a>
+  
+<a class="language-link" lang="ja" hreflang="ja"
+   href="../ja/compatibility.html">
+  <i class="fa-solid fa-globe" aria-hidden="true"></i>日本語
+</a>
+  
+
+<button class="btn btn-sm nav-link pst-navbar-icon theme-switch-button pst-js-only" aria-label="Color mode" data-bs-title="Color mode"  data-bs-placement="bottom" data-bs-toggle="tooltip">
+  <i class="theme-switch fa-solid fa-sun                fa-lg" data-mode="light" title="Light"></i>
+  <i class="theme-switch fa-solid fa-moon               fa-lg" data-mode="dark"  title="Dark"></i>
+  <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto"  title="System Settings"></i>
+</button>
+  
+    <details class="page-outline pst-js-only">
+      <summary>
+        <span class="outline-label">
+          <i class="fa-solid fa-list" aria-hidden="true"></i>
+          On this page
+          <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+        </span>
+        <span class="reading-position"></span>
+      </summary>
+      <div class="outline-panel bd-toc"></div>
+    </details>
+  
+</div>
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+    
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item"><nav class="guide-nav" aria-label="Documentation">
+  <a class="guide-home" href="index.html">Qulomb</a>
+  <p aria-level="2" class="caption" role="heading"><span class="caption-text">Get started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="install.html">Installation</a></li>
+</ul>
+<p aria-level="2" class="caption" role="heading"><span class="caption-text">Guides</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="quri.html">QURI Parts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="gpu.html">GPU execution</a></li>
+<li class="toctree-l1"><a class="reference internal" href="workflows.html">VQE and noise</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guide.html">Use Qulomb directly</a></li>
+</ul>
+<p aria-level="2" class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="api/index.html">Python API</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="api/qulomb_quri.html"><code class="docutils literal notranslate"><span class="pre">qulomb_quri</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/qulomb.html"><code class="docutils literal notranslate"><span class="pre">qulomb</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Platforms and gates</a></li>
+</ul>
+
+</nav>
+<div class="guide-version">Qulomb 0.1.0a2</div></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-home"></i>
+      </a>
+    </li>
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">Backend and gate support</span></li>
+  </ul>
+</nav>
+</div>
+      
+        <div class="header-article-item"><noscript>
+  <p>
+    Search and menus need JavaScript.
+    <a href="index.html">All guides</a> · <a href="api/index.html">API index</a>
+  </p>
+</noscript></div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section id="backends">
+<span id="backend-and-gate-support"></span><h1>Backend and gate support<a class="headerlink" href="#backends" title="Link to this heading">#</a></h1>
+<p>Qulomb 0.1.0a2 exposes several device choices. The
+<a class="reference internal" href="install.html#supported-environments"><span class="std std-ref">wheel for your platform</span></a> determines which
+ones you can request without building from source.</p>
+<p><a class="reference download internal" download="" href="_downloads/8c851f0a83334ae38b46d7dc5dccedf7/qulomb_example_compatibility.py"><code class="xref download docutils literal notranslate"><span class="pre">Download</span> <span class="pre">the</span> <span class="pre">marimo</span> <span class="pre">notebook</span></code></a> · <a class="reference internal" href="install.html#marimo"><span class="std std-ref">How to run it</span></a></p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Device</p></th>
+<th class="head"><p>Precision</p></th>
+<th class="head"><p>When to use it</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>CPU</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">f32</span></code></p></td>
+<td><p>Default precision. Start with this for portable examples.</p></td>
+</tr>
+<tr class="row-odd"><td><p>CPU</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">f64</span></code></p></td>
+<td><p>Experimental. Use <code class="docutils literal notranslate"><span class="pre">complex128</span></code> input when you need double precision.</p></td>
+</tr>
+<tr class="row-even"><td><p>Metal</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">f32</span></code></p></td>
+<td><p>Apple Silicon wheel with an available Apple GPU and Metal runtime.</p></td>
+</tr>
+<tr class="row-odd"><td><p>CUDA</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">f32</span></code></p></td>
+<td><p><a class="reference internal" href="gpu.html#cuda"><span class="std std-ref">Source build with CUDA enabled</span></a> and a compatible NVIDIA GPU and runtime. Not in a wheel.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Neither GPU accepts <code class="docutils literal notranslate"><span class="pre">f64</span></code>. If a backend is unavailable, the simulator
+reports an error instead of switching devices.</p>
+<section id="quri-conversion">
+<span id="quri-parts-gate-conversion"></span><h2>QURI Parts gate conversion<a class="headerlink" href="#quri-conversion" title="Link to this heading">#</a></h2>
+<p><strong>Conversion is not a list of Python methods.</strong> The adapter can accept
+QURI <code class="docutils literal notranslate"><span class="pre">Identity</span></code> or <code class="docutils literal notranslate"><span class="pre">MCX</span></code> even though the Python builder has no <code class="docutils literal notranslate"><span class="pre">identity</span></code> or
+<code class="docutils literal notranslate"><span class="pre">mcx</span></code> method. Conversely, <code class="docutils literal notranslate"><span class="pre">global_phase</span></code> is a Qulomb extension.</p>
+<p>In this example, a single-control <code class="docutils literal notranslate"><span class="pre">MCX</span></code> flips qubit 1 because qubit 0 is set.
+All eight shots give index 3 (<code class="docutils literal notranslate"><span class="pre">11</span></code>).</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">quri_parts.circuit</span><span class="w"> </span><span class="kn">import</span> <span class="n">QuantumCircuit</span><span class="p">,</span> <span class="n">gates</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">qulomb_quri</span><span class="w"> </span><span class="kn">import</span> <span class="n">create_vector_sampler</span>
+
+<span class="n">circuit</span> <span class="o">=</span> <span class="n">QuantumCircuit</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span>
+<span class="n">circuit</span><span class="o">.</span><span class="n">add_X_gate</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
+<span class="n">circuit</span><span class="o">.</span><span class="n">add_gate</span><span class="p">(</span><span class="n">gates</span><span class="o">.</span><span class="n">MCX</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="p">[</span><span class="mi">0</span><span class="p">]))</span>
+<span class="n">sampler</span> <span class="o">=</span> <span class="n">create_vector_sampler</span><span class="p">(</span><span class="n">device</span><span class="o">=</span><span class="s2">"metal"</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">sampler</span><span class="p">(</span><span class="n">circuit</span><span class="p">,</span> <span class="mi">8</span><span class="p">))</span>
+</pre></div>
+</div>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>{3: 8}
+</pre></div>
+</div>
+<p>This table groups the 47 names from the
+<a class="reference external" href="https://github.com/uedakoki/qulomb/blob/22cabb90ba7c93c01d3289a107c54f41f3476047/docs/quri_gate_compatibility.md">conversion catalog for QURI Parts 0.25.1</a>.
+It is a historical conversion reference, not a claim that all gates were tested
+with the 0.28.0 dependencies in the examples. The catalog’s “Builder” names
+are not the public Python method list.</p>
+<ul class="simple">
+<li><p><strong>Convert</strong> (42 names): use <a class="reference internal" href="api/qulomb_quri.html#qulomb_quri.convert_circuit" title="qulomb_quri.convert_circuit"><code class="xref py py-obj docutils literal notranslate"><span class="pre">convert_circuit</span></code></a> for a concrete circuit.</p></li>
+<li><p><strong>Bind first</strong> (4): <a class="reference internal" href="quri.html#parametric-and-sampling-helpers"><span class="std std-ref">supply parameter values</span></a> before execution.</p></li>
+<li><p><strong>Shot runner</strong> (1): generic conversion rejects <code class="docutils literal notranslate"><span class="pre">Measurement</span></code>. Use
+<a class="reference internal" href="quri.html#native-quri-shot-runner"><span class="std std-ref">the dedicated runner</span></a>.</p></li>
+</ul>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>QURI gate</p></th>
+<th class="head"><p>Route</p></th>
+<th class="head"><p>Targets</p></th>
+<th class="head"><p>Controls</p></th>
+<th class="head"><p>Parameters</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">Identity</span></code>, <code class="docutils literal notranslate"><span class="pre">X</span></code>, <code class="docutils literal notranslate"><span class="pre">Y</span></code>, <code class="docutils literal notranslate"><span class="pre">Z</span></code>, <code class="docutils literal notranslate"><span class="pre">H</span></code>, <code class="docutils literal notranslate"><span class="pre">S</span></code>, <code class="docutils literal notranslate"><span class="pre">Sdag</span></code>, <code class="docutils literal notranslate"><span class="pre">SqrtX</span></code>, <code class="docutils literal notranslate"><span class="pre">SqrtXdag</span></code>, <code class="docutils literal notranslate"><span class="pre">SqrtY</span></code>, <code class="docutils literal notranslate"><span class="pre">SqrtYdag</span></code>, <code class="docutils literal notranslate"><span class="pre">T</span></code>, <code class="docutils literal notranslate"><span class="pre">Tdag</span></code></p></td>
+<td><p>Convert</p></td>
+<td><p>1</p></td>
+<td><p>0</p></td>
+<td><p>—</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">RX</span></code>, <code class="docutils literal notranslate"><span class="pre">RY</span></code>, <code class="docutils literal notranslate"><span class="pre">RZ</span></code></p></td>
+<td><p>Convert</p></td>
+<td><p>1</p></td>
+<td><p>0</p></td>
+<td><p>angle</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">U1</span></code></p></td>
+<td><p>Convert</p></td>
+<td><p>1</p></td>
+<td><p>0</p></td>
+<td><p>lambda</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">U2</span></code></p></td>
+<td><p>Convert</p></td>
+<td><p>1</p></td>
+<td><p>0</p></td>
+<td><p>phi, lambda</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">U3</span></code></p></td>
+<td><p>Convert</p></td>
+<td><p>1</p></td>
+<td><p>0</p></td>
+<td><p>theta, phi, lambda</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">MCX</span></code>, <code class="docutils literal notranslate"><span class="pre">MCY</span></code>, <code class="docutils literal notranslate"><span class="pre">MCZ</span></code>, <code class="docutils literal notranslate"><span class="pre">MCH</span></code>, <code class="docutils literal notranslate"><span class="pre">MCS</span></code>, <code class="docutils literal notranslate"><span class="pre">MCSdag</span></code>, <code class="docutils literal notranslate"><span class="pre">MCT</span></code>, <code class="docutils literal notranslate"><span class="pre">MCTdag</span></code>, <code class="docutils literal notranslate"><span class="pre">MCSqrtX</span></code>, <code class="docutils literal notranslate"><span class="pre">MCSqrtXdag</span></code>, <code class="docutils literal notranslate"><span class="pre">MCSqrtY</span></code>, <code class="docutils literal notranslate"><span class="pre">MCSqrtYdag</span></code></p></td>
+<td><p>Convert</p></td>
+<td><p>1</p></td>
+<td><p>1+</p></td>
+<td><p>—</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">MCRX</span></code>, <code class="docutils literal notranslate"><span class="pre">MCRY</span></code>, <code class="docutils literal notranslate"><span class="pre">MCRZ</span></code></p></td>
+<td><p>Convert</p></td>
+<td><p>1</p></td>
+<td><p>1+</p></td>
+<td><p>angle</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">MCU1</span></code></p></td>
+<td><p>Convert</p></td>
+<td><p>1</p></td>
+<td><p>1+</p></td>
+<td><p>lambda</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">CNOT</span></code>, <code class="docutils literal notranslate"><span class="pre">CZ</span></code></p></td>
+<td><p>Convert</p></td>
+<td><p>1</p></td>
+<td><p>1</p></td>
+<td><p>—</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">SWAP</span></code></p></td>
+<td><p>Convert</p></td>
+<td><p>2</p></td>
+<td><p>0</p></td>
+<td><p>—</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">TOFFOLI</span></code></p></td>
+<td><p>Convert</p></td>
+<td><p>1</p></td>
+<td><p>2</p></td>
+<td><p>—</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">Pauli</span></code></p></td>
+<td><p>Convert</p></td>
+<td><p>1+</p></td>
+<td><p>0</p></td>
+<td><p>paulis</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">PauliRotation</span></code></p></td>
+<td><p>Convert</p></td>
+<td><p>1+</p></td>
+<td><p>0</p></td>
+<td><p>paulis, angle</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">UnitaryMatrix</span></code></p></td>
+<td><p>Convert</p></td>
+<td><p>1+</p></td>
+<td><p>0</p></td>
+<td><p>matrix</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">ParametricRX</span></code>, <code class="docutils literal notranslate"><span class="pre">ParametricRY</span></code>, <code class="docutils literal notranslate"><span class="pre">ParametricRZ</span></code></p></td>
+<td><p>Bind first</p></td>
+<td><p>1</p></td>
+<td><p>0</p></td>
+<td><p>angle</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">ParametricPauliRotation</span></code></p></td>
+<td><p>Bind first</p></td>
+<td><p>1+</p></td>
+<td><p>0</p></td>
+<td><p>paulis, angle</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">Measurement</span></code></p></td>
+<td><p>Shot runner</p></td>
+<td><p>1+</p></td>
+<td><p>0</p></td>
+<td><p>—</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="gatekind-coverage">
+<span id="gates-in-the-python-builder"></span><h2>Gates in the Python builder<a class="headerlink" href="#gatekind-coverage" title="Link to this heading">#</a></h2>
+<p>The 0.1.0a2 wheel exposes <strong>26 gate methods</strong> on
+<a class="reference internal" href="api/qulomb.html#qulomb.CircuitBuilder" title="qulomb.CircuitBuilder"><code class="xref py py-obj docutils literal notranslate"><span class="pre">CircuitBuilder</span></code></a>:</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Gate family</p></th>
+<th class="head"><p>Python methods</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Pauli and Hadamard</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">x</span></code>, <code class="docutils literal notranslate"><span class="pre">y</span></code>, <code class="docutils literal notranslate"><span class="pre">z</span></code>, <code class="docutils literal notranslate"><span class="pre">h</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Phase and square roots</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">s</span></code>, <code class="docutils literal notranslate"><span class="pre">sdag</span></code>, <code class="docutils literal notranslate"><span class="pre">t</span></code>, <code class="docutils literal notranslate"><span class="pre">tdag</span></code>, <code class="docutils literal notranslate"><span class="pre">sqrtx</span></code>, <code class="docutils literal notranslate"><span class="pre">sqrtxdag</span></code>, <code class="docutils literal notranslate"><span class="pre">sqrty</span></code>, <code class="docutils literal notranslate"><span class="pre">sqrtydag</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Rotations and U gates</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">rx</span></code>, <code class="docutils literal notranslate"><span class="pre">ry</span></code>, <code class="docutils literal notranslate"><span class="pre">rz</span></code>, <code class="docutils literal notranslate"><span class="pre">u1</span></code>, <code class="docutils literal notranslate"><span class="pre">u2</span></code>, <code class="docutils literal notranslate"><span class="pre">u3</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Controlled gates and swap</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">cnot</span></code>, <code class="docutils literal notranslate"><span class="pre">cz</span></code>, <code class="docutils literal notranslate"><span class="pre">toffoli</span></code>, <code class="docutils literal notranslate"><span class="pre">swap</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>Products, matrices and phase</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pauli</span></code>, <code class="docutils literal notranslate"><span class="pre">pauli_rotation</span></code>, <code class="docutils literal notranslate"><span class="pre">unitary_matrix</span></code>, <code class="docutils literal notranslate"><span class="pre">global_phase</span></code></p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><a class="reference internal" href="guide.html#sampling-and-measurements"><span class="std std-ref">measure</span></a> writes classical bits and
+<code class="docutils literal notranslate"><span class="pre">build</span></code> finishes the circuit. Neither is counted as a gate method.</p>
+</section>
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="api/qulomb.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title"><code class="docutils literal notranslate"><span class="pre">qulomb</span></code></p>
+      </div>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> On this page
+  </div>
+  <nav class="bd-toc-nav page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="visible nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#quri-conversion">QURI Parts gate conversion</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#gatekind-coverage">Gates in the Python builder</a></li>
+</ul>
+  </nav></div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="_static/scripts/bootstrap.js?digest=8878045cc6db502f8baf"></script>
+<script defer src="_static/scripts/pydata-sphinx-theme.js?v=e1c0171c3bc4"></script>
+
+  <footer class="bd-footer">
+  </footer>
+  </body>
+</html>

@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 174" fill="none">
+  <style>
+    :root { --wash: #f7f7f7; --muted: #606065; --accent: #576c00; --ink: #242426; --line: #dfdfdf; }
+    @media (prefers-color-scheme: dark) {
+      :root { --wash: #252525; --muted: #b1b2ae; --accent: #d2e86d; --ink: #f4f4f1; --line: #444443; }
+    }
+  </style>
+  <rect width="620" height="174" rx="14" fill="var(--wash)"/>
+  <g stroke="var(--muted)" stroke-width="2">
+    <path d="M78 54H272M78 120H272M211 54V120"/>
+    <path d="M311 24V150" opacity=".3"/>
+  </g>
+  <rect x="110" y="33" width="42" height="42" rx="7" fill="var(--accent)"/>
+  <circle cx="211" cy="54" r="7" fill="var(--accent)"/>
+  <g stroke="var(--accent)" stroke-width="3">
+    <circle cx="211" cy="120" r="16" fill="var(--wash)"/>
+    <path d="M211 104V136M195 120H227"/>
+  </g>
+  <g fill="var(--ink)" font-family="monospace" font-size="18">
+    <text x="9" y="60">q₀ |0⟩</text><text x="9" y="126">q₁ |0⟩</text>
+    <text x="131" y="61" text-anchor="middle" fill="var(--wash)" font-weight="bold">H</text>
+    <text x="345" y="42">00</text><text x="345" y="76">01</text>
+    <text x="345" y="110">10</text><text x="345" y="144">11</text>
+    <text x="586" y="42" text-anchor="end">50%</text><text x="586" y="76" text-anchor="end">0%</text>
+    <text x="586" y="110" text-anchor="end">0%</text><text x="586" y="144" text-anchor="end">50%</text>
+  </g>
+  <path stroke="var(--line)" stroke-width="13" d="M386 36h144M386 70h144M386 104h144M386 138h144"/>
+  <path stroke="var(--accent)" stroke-width="13" d="M386 36h72M386 138h72"/>
+</svg>

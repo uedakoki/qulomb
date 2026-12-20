@@ -1,0 +1,519 @@
+
+<!DOCTYPE html>
+
+
+<html lang="ja" data-content_root="./" data-theme="light">
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>バックエンドとゲートの対応範囲 &#8212; Qulomb 0.1.0a2</title>
+  
+  
+  
+  <script data-cfasync="false">
+    const qulombOptionalStorage = (area, operation, ...args) => {
+      try {
+        return window[area][operation](...args);
+      } catch (error) {
+        if (error instanceof DOMException) return null;
+        throw error;
+      }
+    };
+    document.documentElement.dataset.mode = qulombOptionalStorage("localStorage", "getItem", "mode") || "light";
+    document.documentElement.dataset.theme = qulombOptionalStorage("localStorage", "getItem", "theme") || "light";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="_static/styles/theme.css?digest=8878045cc6db502f8baf" rel="stylesheet" />
+<link href="_static/styles/pydata-sphinx-theme.css?digest=8878045cc6db502f8baf" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="_static/site.css?v=fa61c066" />
+  
+  <!-- So that users can add custom icons -->
+  <script src="_static/scripts/fontawesome.js?digest=8878045cc6db502f8baf"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=8878045cc6db502f8baf" />
+<link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?v=e1c0171c3bc4" />
+
+    <script src="_static/documentation_options.js?v=7963dfae"></script>
+    <script src="_static/doctools.js?v=9bcbadda"></script>
+    <script src="_static/sphinx_highlight.js?v=21b205211f30"></script>
+    <script src="_static/translations.js?v=4755f45a"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'compatibility';</script>
+    <script src="_static/site.js?v=4c1524f6"></script>
+    <link rel="search" title="検索" href="search.html" />
+    <link rel="prev" title="qulomb" href="api/qulomb.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="docsearch:language" content="ja"/>
+  <meta name="docsearch:version" content="0.1.0a2" />
+  </head>
+  
+  
+  <body data-bs-spy="scroll" data-bs-target=".bd-toc-nav" data-offset="180" data-bs-root-margin="0px 0px -60%" data-default-mode="light">
+
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">本文へスキップ</a></div>
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>トップに戻る</button>
+
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="ドキュメントを検索"
+         aria-label="ドキュメントを検索"
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="バージョン警告"></aside>
+</div>
+
+  
+    <header class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button class="pst-navbar-icon sidebar-toggle primary-toggle pst-js-only" aria-label="サイトナビゲーション" aria-haspopup="dialog">
+    <span class="fa-solid fa-bars" aria-hidden="true"></span>
+  </button>
+  <a class="site-brand" href="index.html">
+    <svg viewBox="0 0 36 36" width="34" height="34" fill="none" stroke="currentColor" stroke-width="3.8" aria-hidden="true">
+      <circle cx="16.5" cy="16.5" r="12.8"/>
+      <path d="m21 21 11 11" stroke-linecap="round"/>
+      <circle cx="16.5" cy="16.5" r="3.8" fill="currentColor" stroke="none"/>
+    </svg>Qulomb
+  </a>
+  <button class="doc-search search-button__button pst-js-only" aria-label="検索" aria-haspopup="dialog">
+    <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+    <span>ドキュメントを検索</span>
+    <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd> K</span>
+  </button>
+  <a class="repo-link" href="https://github.com/uedakoki/qulomb" aria-label="GitHub">
+    <i class="fa-brands fa-github" aria-hidden="true"></i><span>GitHub</span>
+  </a>
+  
+<a class="language-link" lang="en" hreflang="en"
+   href="../en/compatibility.html">
+  <i class="fa-solid fa-globe" aria-hidden="true"></i>English
+</a>
+  
+
+<button class="btn btn-sm nav-link pst-navbar-icon theme-switch-button pst-js-only" aria-label="Color mode" data-bs-title="Color mode"  data-bs-placement="bottom" data-bs-toggle="tooltip">
+  <i class="theme-switch fa-solid fa-sun                fa-lg" data-mode="light" title="ライト"></i>
+  <i class="theme-switch fa-solid fa-moon               fa-lg" data-mode="dark"  title="ダーク"></i>
+  <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto"  title="System Settings"></i>
+</button>
+  
+    <details class="page-outline pst-js-only">
+      <summary>
+        <span class="outline-label">
+          <i class="fa-solid fa-list" aria-hidden="true"></i>
+          ページ内目次
+          <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+        </span>
+        <span class="reading-position"></span>
+      </summary>
+      <div class="outline-panel bd-toc"></div>
+    </details>
+  
+</div>
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+    
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item"><nav class="guide-nav" aria-label="ドキュメント">
+  <a class="guide-home" href="index.html">Qulomb</a>
+  <p aria-level="2" class="caption" role="heading"><span class="caption-text">はじめに</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="quickstart.html">クイックスタート</a></li>
+<li class="toctree-l1"><a class="reference internal" href="install.html">インストール</a></li>
+</ul>
+<p aria-level="2" class="caption" role="heading"><span class="caption-text">ガイド</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="quri.html">QURI Parts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="gpu.html">GPU で実行</a></li>
+<li class="toctree-l1"><a class="reference internal" href="workflows.html">VQE とノイズ</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guide.html">Qulomb の直接利用</a></li>
+</ul>
+<p aria-level="2" class="caption" role="heading"><span class="caption-text">リファレンス</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="api/index.html">Python API</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="api/qulomb_quri.html"><code class="docutils literal notranslate"><span class="pre">qulomb_quri</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/qulomb.html"><code class="docutils literal notranslate"><span class="pre">qulomb</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">対応環境とゲート</a></li>
+</ul>
+
+</nav>
+<div class="guide-version">Qulomb 0.1.0a2</div></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="パンくずリスト" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="index.html" class="nav-link" aria-label="ホーム">
+        <i class="fa-solid fa-home"></i>
+      </a>
+    </li>
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">バックエンドとゲートの対応範囲</span></li>
+  </ul>
+</nav>
+</div>
+      
+        <div class="header-article-item"><noscript>
+  <p>
+    検索とメニューには JavaScript が必要です。
+    <a href="index.html">ガイド一覧</a> · <a href="api/index.html">API 一覧</a>
+  </p>
+</noscript></div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section id="backends">
+<span id="id1"></span><h1>バックエンドとゲートの対応範囲<a class="headerlink" href="#backends" title="Link to this heading">#</a></h1>
+<p>Qulomb 0.1.0a2 で指定できるデバイスのうち、ソースからビルドせずに使えるものは
+<a class="reference internal" href="install.html#supported-environments"><span class="std std-ref">環境ごとの wheel</span></a> によって異なります。</p>
+<p><a class="reference download internal" download="" href="_downloads/8c851f0a83334ae38b46d7dc5dccedf7/qulomb_example_compatibility.py"><code class="xref download docutils literal notranslate"><span class="pre">marimo</span> <span class="pre">ノートブックをダウンロード</span></code></a> · <a class="reference internal" href="install.html#marimo"><span class="std std-ref">実行方法</span></a></p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>デバイス</p></th>
+<th class="head"><p>精度</p></th>
+<th class="head"><p>利用条件と用途</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>CPU</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">f32</span></code></p></td>
+<td><p>既定の精度。最初の動作確認に使えます。</p></td>
+</tr>
+<tr class="row-odd"><td><p>CPU</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">f64</span></code></p></td>
+<td><p>実験的な倍精度の計算用。入力配列には <code class="docutils literal notranslate"><span class="pre">complex128</span></code> を使います。</p></td>
+</tr>
+<tr class="row-even"><td><p>Metal</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">f32</span></code></p></td>
+<td><p>Apple Silicon 用 wheel、利用可能な Apple GPU、Metal ランタイムが必要です。</p></td>
+</tr>
+<tr class="row-odd"><td><p>CUDA</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">f32</span></code></p></td>
+<td><p><a class="reference internal" href="gpu.html#cuda"><span class="std std-ref">CUDA を有効にしたソースビルド</span></a>と、対応する NVIDIA GPU・ランタイムが必要です。配布 wheel には含まれません。</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>どちらの GPU でも <code class="docutils literal notranslate"><span class="pre">f64</span></code> は使えません。指定したバックエンドを利用できない場合はエラーになり、別のデバイスに自動で切り替わることはありません。</p>
+<section id="quri-conversion">
+<span id="quri-parts"></span><h2>QURI Parts のゲート変換<a class="headerlink" href="#quri-conversion" title="Link to this heading">#</a></h2>
+<p><strong>変換できるゲート名と Python のメソッド名は別です。</strong> たとえば QURI の <code class="docutils literal notranslate"><span class="pre">Identity</span></code> や <code class="docutils literal notranslate"><span class="pre">MCX</span></code> は変換できても、
+Python のビルダーには <code class="docutils literal notranslate"><span class="pre">identity</span></code> や <code class="docutils literal notranslate"><span class="pre">mcx</span></code> というメソッドはありません。逆に、<code class="docutils literal notranslate"><span class="pre">global_phase</span></code> は Qulomb 独自の拡張です。</p>
+<p>次の例では制御ビットが 1 つの <code class="docutils literal notranslate"><span class="pre">MCX</span></code> を使います。量子ビット 0 が 1 なので量子ビット 1 が反転し、
+8 回ともインデックス 3（<code class="docutils literal notranslate"><span class="pre">11</span></code>）が得られます。</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">quri_parts.circuit</span><span class="w"> </span><span class="kn">import</span> <span class="n">QuantumCircuit</span><span class="p">,</span> <span class="n">gates</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">qulomb_quri</span><span class="w"> </span><span class="kn">import</span> <span class="n">create_vector_sampler</span>
+
+<span class="n">circuit</span> <span class="o">=</span> <span class="n">QuantumCircuit</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span>
+<span class="n">circuit</span><span class="o">.</span><span class="n">add_X_gate</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
+<span class="n">circuit</span><span class="o">.</span><span class="n">add_gate</span><span class="p">(</span><span class="n">gates</span><span class="o">.</span><span class="n">MCX</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="p">[</span><span class="mi">0</span><span class="p">]))</span>
+<span class="n">sampler</span> <span class="o">=</span> <span class="n">create_vector_sampler</span><span class="p">(</span><span class="n">device</span><span class="o">=</span><span class="s2">"metal"</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">sampler</span><span class="p">(</span><span class="n">circuit</span><span class="p">,</span> <span class="mi">8</span><span class="p">))</span>
+</pre></div>
+</div>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>{3: 8}
+</pre></div>
+</div>
+<p>次の表は <a class="reference external" href="https://github.com/uedakoki/qulomb/blob/22cabb90ba7c93c01d3289a107c54f41f3476047/docs/quri_gate_compatibility.md">QURI Parts 0.25.1 時点の変換表（英語）</a>
+にある 47 の名前をまとめたものです。このガイドの例で使う 0.28.0 ですべてのゲートを検証したという意味ではありません。
+元の表の「Builder」列は Python の公開メソッド一覧ではありません。</p>
+<ul class="simple">
+<li><p><strong>そのまま変換</strong>（42 種類）：値が確定した回路を <a class="reference internal" href="api/qulomb_quri.html#qulomb_quri.convert_circuit" title="qulomb_quri.convert_circuit"><code class="xref py py-obj docutils literal notranslate"><span class="pre">convert_circuit</span></code></a> に渡します。</p></li>
+<li><p><strong>値を確定</strong>（4 種類）：実行前に<a class="reference internal" href="quri.html#parametric-and-sampling-helpers"><span class="std std-ref">パラメータを指定</span></a>します。</p></li>
+<li><p><strong>ショット実行</strong>（1 種類）：通常の変換では <code class="docutils literal notranslate"><span class="pre">Measurement</span></code> は使えません。<a class="reference internal" href="quri.html#native-quri-shot-runner"><span class="std std-ref">専用のランナー</span></a>を使います。</p></li>
+</ul>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>QURI ゲート</p></th>
+<th class="head"><p>使い方</p></th>
+<th class="head"><p>対象数</p></th>
+<th class="head"><p>制御数</p></th>
+<th class="head"><p>パラメータ</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">Identity</span></code>, <code class="docutils literal notranslate"><span class="pre">X</span></code>, <code class="docutils literal notranslate"><span class="pre">Y</span></code>, <code class="docutils literal notranslate"><span class="pre">Z</span></code>, <code class="docutils literal notranslate"><span class="pre">H</span></code>, <code class="docutils literal notranslate"><span class="pre">S</span></code>, <code class="docutils literal notranslate"><span class="pre">Sdag</span></code>, <code class="docutils literal notranslate"><span class="pre">SqrtX</span></code>, <code class="docutils literal notranslate"><span class="pre">SqrtXdag</span></code>, <code class="docutils literal notranslate"><span class="pre">SqrtY</span></code>, <code class="docutils literal notranslate"><span class="pre">SqrtYdag</span></code>, <code class="docutils literal notranslate"><span class="pre">T</span></code>, <code class="docutils literal notranslate"><span class="pre">Tdag</span></code></p></td>
+<td><p>そのまま変換</p></td>
+<td><p>1</p></td>
+<td><p>0</p></td>
+<td><p>—</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">RX</span></code>, <code class="docutils literal notranslate"><span class="pre">RY</span></code>, <code class="docutils literal notranslate"><span class="pre">RZ</span></code></p></td>
+<td><p>そのまま変換</p></td>
+<td><p>1</p></td>
+<td><p>0</p></td>
+<td><p>angle</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">U1</span></code></p></td>
+<td><p>そのまま変換</p></td>
+<td><p>1</p></td>
+<td><p>0</p></td>
+<td><p>lambda</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">U2</span></code></p></td>
+<td><p>そのまま変換</p></td>
+<td><p>1</p></td>
+<td><p>0</p></td>
+<td><p>phi, lambda</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">U3</span></code></p></td>
+<td><p>そのまま変換</p></td>
+<td><p>1</p></td>
+<td><p>0</p></td>
+<td><p>theta, phi, lambda</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">MCX</span></code>, <code class="docutils literal notranslate"><span class="pre">MCY</span></code>, <code class="docutils literal notranslate"><span class="pre">MCZ</span></code>, <code class="docutils literal notranslate"><span class="pre">MCH</span></code>, <code class="docutils literal notranslate"><span class="pre">MCS</span></code>, <code class="docutils literal notranslate"><span class="pre">MCSdag</span></code>, <code class="docutils literal notranslate"><span class="pre">MCT</span></code>, <code class="docutils literal notranslate"><span class="pre">MCTdag</span></code>, <code class="docutils literal notranslate"><span class="pre">MCSqrtX</span></code>, <code class="docutils literal notranslate"><span class="pre">MCSqrtXdag</span></code>, <code class="docutils literal notranslate"><span class="pre">MCSqrtY</span></code>, <code class="docutils literal notranslate"><span class="pre">MCSqrtYdag</span></code></p></td>
+<td><p>そのまま変換</p></td>
+<td><p>1</p></td>
+<td><p>1 以上</p></td>
+<td><p>—</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">MCRX</span></code>, <code class="docutils literal notranslate"><span class="pre">MCRY</span></code>, <code class="docutils literal notranslate"><span class="pre">MCRZ</span></code></p></td>
+<td><p>そのまま変換</p></td>
+<td><p>1</p></td>
+<td><p>1 以上</p></td>
+<td><p>angle</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">MCU1</span></code></p></td>
+<td><p>そのまま変換</p></td>
+<td><p>1</p></td>
+<td><p>1 以上</p></td>
+<td><p>lambda</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">CNOT</span></code>, <code class="docutils literal notranslate"><span class="pre">CZ</span></code></p></td>
+<td><p>そのまま変換</p></td>
+<td><p>1</p></td>
+<td><p>1</p></td>
+<td><p>—</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">SWAP</span></code></p></td>
+<td><p>そのまま変換</p></td>
+<td><p>2</p></td>
+<td><p>0</p></td>
+<td><p>—</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">TOFFOLI</span></code></p></td>
+<td><p>そのまま変換</p></td>
+<td><p>1</p></td>
+<td><p>2</p></td>
+<td><p>—</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">Pauli</span></code></p></td>
+<td><p>そのまま変換</p></td>
+<td><p>1 以上</p></td>
+<td><p>0</p></td>
+<td><p>paulis</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">PauliRotation</span></code></p></td>
+<td><p>そのまま変換</p></td>
+<td><p>1 以上</p></td>
+<td><p>0</p></td>
+<td><p>paulis, angle</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">UnitaryMatrix</span></code></p></td>
+<td><p>そのまま変換</p></td>
+<td><p>1 以上</p></td>
+<td><p>0</p></td>
+<td><p>matrix</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">ParametricRX</span></code>, <code class="docutils literal notranslate"><span class="pre">ParametricRY</span></code>, <code class="docutils literal notranslate"><span class="pre">ParametricRZ</span></code></p></td>
+<td><p>値を確定</p></td>
+<td><p>1</p></td>
+<td><p>0</p></td>
+<td><p>angle</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">ParametricPauliRotation</span></code></p></td>
+<td><p>値を確定</p></td>
+<td><p>1 以上</p></td>
+<td><p>0</p></td>
+<td><p>paulis, angle</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">Measurement</span></code></p></td>
+<td><p>ショット実行</p></td>
+<td><p>1 以上</p></td>
+<td><p>0</p></td>
+<td><p>—</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section id="gatekind-coverage">
+<span id="python"></span><h2>Python で直接組めるゲート<a class="headerlink" href="#gatekind-coverage" title="Link to this heading">#</a></h2>
+<p>0.1.0a2 の wheel では、<a class="reference internal" href="api/qulomb.html#qulomb.CircuitBuilder" title="qulomb.CircuitBuilder"><code class="xref py py-obj docutils literal notranslate"><span class="pre">CircuitBuilder</span></code></a> に
+<strong>26 種類のゲートメソッド</strong> があります。</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>種類</p></th>
+<th class="head"><p>Python のメソッド</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>パウリとアダマール</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">x</span></code>, <code class="docutils literal notranslate"><span class="pre">y</span></code>, <code class="docutils literal notranslate"><span class="pre">z</span></code>, <code class="docutils literal notranslate"><span class="pre">h</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>位相と平方根</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">s</span></code>, <code class="docutils literal notranslate"><span class="pre">sdag</span></code>, <code class="docutils literal notranslate"><span class="pre">t</span></code>, <code class="docutils literal notranslate"><span class="pre">tdag</span></code>, <code class="docutils literal notranslate"><span class="pre">sqrtx</span></code>, <code class="docutils literal notranslate"><span class="pre">sqrtxdag</span></code>, <code class="docutils literal notranslate"><span class="pre">sqrty</span></code>, <code class="docutils literal notranslate"><span class="pre">sqrtydag</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>回転と U ゲート</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">rx</span></code>, <code class="docutils literal notranslate"><span class="pre">ry</span></code>, <code class="docutils literal notranslate"><span class="pre">rz</span></code>, <code class="docutils literal notranslate"><span class="pre">u1</span></code>, <code class="docutils literal notranslate"><span class="pre">u2</span></code>, <code class="docutils literal notranslate"><span class="pre">u3</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>制御ゲートと交換</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">cnot</span></code>, <code class="docutils literal notranslate"><span class="pre">cz</span></code>, <code class="docutils literal notranslate"><span class="pre">toffoli</span></code>, <code class="docutils literal notranslate"><span class="pre">swap</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p>積、行列、全体位相</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pauli</span></code>, <code class="docutils literal notranslate"><span class="pre">pauli_rotation</span></code>, <code class="docutils literal notranslate"><span class="pre">unitary_matrix</span></code>, <code class="docutils literal notranslate"><span class="pre">global_phase</span></code></p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>古典ビットに書き込む <a class="reference internal" href="guide.html#sampling-and-measurements"><span class="std std-ref">measure</span></a> と、
+回路を確定する <code class="docutils literal notranslate"><span class="pre">build</span></code> はゲートメソッドの数に含めていません。</p>
+</section>
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="api/qulomb.html"
+       title="前のページ">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">前へ</p>
+        <p class="prev-next-title"><code class="docutils literal notranslate"><span class="pre">qulomb</span></code></p>
+      </div>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> このページでは
+  </div>
+  <nav class="bd-toc-nav page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="visible nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#quri-conversion">QURI Parts のゲート変換</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#gatekind-coverage">Python で直接組めるゲート</a></li>
+</ul>
+  </nav></div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="_static/scripts/bootstrap.js?digest=8878045cc6db502f8baf"></script>
+<script defer src="_static/scripts/pydata-sphinx-theme.js?v=e1c0171c3bc4"></script>
+
+  <footer class="bd-footer">
+  </footer>
+  </body>
+</html>

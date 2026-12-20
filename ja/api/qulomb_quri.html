@@ -1,0 +1,876 @@
+
+<!DOCTYPE html>
+
+
+<html lang="ja" data-content_root="../" data-theme="light">
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>qulomb_quri &#8212; Qulomb 0.1.0a2</title>
+  
+  
+  
+  <script data-cfasync="false">
+    const qulombOptionalStorage = (area, operation, ...args) => {
+      try {
+        return window[area][operation](...args);
+      } catch (error) {
+        if (error instanceof DOMException) return null;
+        throw error;
+      }
+    };
+    document.documentElement.dataset.mode = qulombOptionalStorage("localStorage", "getItem", "mode") || "light";
+    document.documentElement.dataset.theme = qulombOptionalStorage("localStorage", "getItem", "theme") || "light";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="../_static/styles/theme.css?digest=8878045cc6db502f8baf" rel="stylesheet" />
+<link href="../_static/styles/pydata-sphinx-theme.css?digest=8878045cc6db502f8baf" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="../_static/site.css?v=fa61c066" />
+  
+  <!-- So that users can add custom icons -->
+  <script src="../_static/scripts/fontawesome.js?digest=8878045cc6db502f8baf"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=8878045cc6db502f8baf" />
+<link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?v=e1c0171c3bc4" />
+
+    <script src="../_static/documentation_options.js?v=7963dfae"></script>
+    <script src="../_static/doctools.js?v=9bcbadda"></script>
+    <script src="../_static/sphinx_highlight.js?v=21b205211f30"></script>
+    <script src="../_static/translations.js?v=4755f45a"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'api/qulomb_quri';</script>
+    <script src="../_static/site.js?v=4c1524f6"></script>
+    <link rel="search" title="検索" href="../search.html" />
+    <link rel="next" title="qulomb" href="qulomb.html" />
+    <link rel="prev" title="Python API" href="index.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="docsearch:language" content="ja"/>
+  <meta name="docsearch:version" content="0.1.0a2" />
+  </head>
+  
+  
+  <body data-bs-spy="scroll" data-bs-target=".bd-toc-nav" data-offset="180" data-bs-root-margin="0px 0px -60%" data-default-mode="light">
+
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">本文へスキップ</a></div>
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>トップに戻る</button>
+
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="../search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="ドキュメントを検索"
+         aria-label="ドキュメントを検索"
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="バージョン警告"></aside>
+</div>
+
+  
+    <header class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button class="pst-navbar-icon sidebar-toggle primary-toggle pst-js-only" aria-label="サイトナビゲーション" aria-haspopup="dialog">
+    <span class="fa-solid fa-bars" aria-hidden="true"></span>
+  </button>
+  <a class="site-brand" href="../index.html">
+    <svg viewBox="0 0 36 36" width="34" height="34" fill="none" stroke="currentColor" stroke-width="3.8" aria-hidden="true">
+      <circle cx="16.5" cy="16.5" r="12.8"/>
+      <path d="m21 21 11 11" stroke-linecap="round"/>
+      <circle cx="16.5" cy="16.5" r="3.8" fill="currentColor" stroke="none"/>
+    </svg>Qulomb
+  </a>
+  <button class="doc-search search-button__button pst-js-only" aria-label="検索" aria-haspopup="dialog">
+    <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+    <span>ドキュメントを検索</span>
+    <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd> K</span>
+  </button>
+  <a class="repo-link" href="https://github.com/uedakoki/qulomb" aria-label="GitHub">
+    <i class="fa-brands fa-github" aria-hidden="true"></i><span>GitHub</span>
+  </a>
+  
+<a class="language-link" lang="en" hreflang="en"
+   href="../../en/api/qulomb_quri.html">
+  <i class="fa-solid fa-globe" aria-hidden="true"></i>English
+</a>
+  
+
+<button class="btn btn-sm nav-link pst-navbar-icon theme-switch-button pst-js-only" aria-label="Color mode" data-bs-title="Color mode"  data-bs-placement="bottom" data-bs-toggle="tooltip">
+  <i class="theme-switch fa-solid fa-sun                fa-lg" data-mode="light" title="ライト"></i>
+  <i class="theme-switch fa-solid fa-moon               fa-lg" data-mode="dark"  title="ダーク"></i>
+  <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto"  title="System Settings"></i>
+</button>
+  
+    <details class="page-outline pst-js-only">
+      <summary>
+        <span class="outline-label">
+          <i class="fa-solid fa-list" aria-hidden="true"></i>
+          ページ内目次
+          <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+        </span>
+        <span class="reading-position"></span>
+      </summary>
+      <div class="outline-panel bd-toc"></div>
+    </details>
+  
+</div>
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+    
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item"><nav class="guide-nav" aria-label="ドキュメント">
+  <a class="guide-home" href="../index.html">Qulomb</a>
+  <p aria-level="2" class="caption" role="heading"><span class="caption-text">はじめに</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../quickstart.html">クイックスタート</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../install.html">インストール</a></li>
+</ul>
+<p aria-level="2" class="caption" role="heading"><span class="caption-text">ガイド</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../quri.html">QURI Parts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../gpu.html">GPU で実行</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../workflows.html">VQE とノイズ</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../guide.html">Qulomb の直接利用</a></li>
+</ul>
+<p aria-level="2" class="caption" role="heading"><span class="caption-text">リファレンス</span></p>
+<ul class="current">
+<li class="toctree-l1 current"><a class="reference internal" href="index.html">Python API</a><ul class="current">
+<li class="toctree-l2 current"><a class="current reference internal" href="#"><code class="docutils literal notranslate"><span class="pre">qulomb_quri</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="qulomb.html"><code class="docutils literal notranslate"><span class="pre">qulomb</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../compatibility.html">対応環境とゲート</a></li>
+</ul>
+
+</nav>
+<div class="guide-version">Qulomb 0.1.0a2</div></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="パンくずリスト" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="../index.html" class="nav-link" aria-label="ホーム">
+        <i class="fa-solid fa-home"></i>
+      </a>
+    </li>
+    
+    <li class="breadcrumb-item"><a href="index.html" class="nav-link">Python API</a></li>
+    
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis"><code class="docutils literal notranslate"><span class="pre">qulomb_quri</span></code></span></li>
+  </ul>
+</nav>
+</div>
+      
+        <div class="header-article-item"><noscript>
+  <p>
+    検索とメニューには JavaScript が必要です。
+    <a href="../index.html">ガイド一覧</a> · <a href="index.html">API 一覧</a>
+  </p>
+</noscript></div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section id="qulomb-quri">
+<h1><code class="docutils literal notranslate"><span class="pre">qulomb_quri</span></code><a class="headerlink" href="#qulomb-quri" title="Link to this heading">#</a></h1>
+<p>以下は配布版の英語の API 説明です。<a class="reference internal" href="index.html"><span class="std std-doc">日本語の API 一覧に戻る</span></a>。</p>
+<section id="backendcontracterror">
+<span id="module-qulomb_quri"></span><h2><code class="docutils literal notranslate"><span class="pre">BackendContractError</span></code><a class="headerlink" href="#backendcontracterror" title="Link to this heading">#</a></h2>
+<dl class="py exception">
+<dt class="sig sig-object py" id="qulomb_quri.BackendContractError">
+<em class="property"><span class="k"><span class="pre">exception</span></span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">qulomb_quri.</span></span><span class="sig-name descname"><span class="pre">BackendContractError</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">error_code</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">category</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">requested_bytes</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">limit_bytes</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">capability_code</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#qulomb_quri.BackendContractError" title="Link to this definition">#</a></dt>
+<dd><p>Raised when a backend violates an adapter-facing execution contract.</p>
+</dd></dl>
+
+</section>
+<section id="circuitconversionerror">
+<h2><code class="docutils literal notranslate"><span class="pre">CircuitConversionError</span></code><a class="headerlink" href="#circuitconversionerror" title="Link to this heading">#</a></h2>
+<dl class="py exception">
+<dt class="sig sig-object py" id="qulomb_quri.CircuitConversionError">
+<em class="property"><span class="k"><span class="pre">exception</span></span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">qulomb_quri.</span></span><span class="sig-name descname"><span class="pre">CircuitConversionError</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">error_code</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">category</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">requested_bytes</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">limit_bytes</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">capability_code</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#qulomb_quri.CircuitConversionError" title="Link to this definition">#</a></dt>
+<dd><p>Base class for QURI circuit conversion failures.</p>
+</dd></dl>
+
+</section>
+<section id="exactestimate">
+<h2><code class="docutils literal notranslate"><span class="pre">ExactEstimate</span></code><a class="headerlink" href="#exactestimate" title="Link to this heading">#</a></h2>
+<dl class="py class">
+<dt class="sig sig-object py" id="qulomb_quri.ExactEstimate">
+<em class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">qulomb_quri.</span></span><span class="sig-name descname"><span class="pre">ExactEstimate</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">value</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">complex</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">error</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0.0</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#qulomb_quri.ExactEstimate" title="Link to this definition">#</a></dt>
+<dd><p>Exact expectation-value estimate with zero statistical error.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="qulomb_quri.ExactEstimate.value">
+<span class="sig-name descname"><span class="pre">value</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">complex</span></em><a class="headerlink" href="#qulomb_quri.ExactEstimate.value" title="Link to this definition">#</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="qulomb_quri.ExactEstimate.error">
+<span class="sig-name descname"><span class="pre">error</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">float</span></em><a class="headerlink" href="#qulomb_quri.ExactEstimate.error" title="Link to this definition">#</a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+</section>
+<section id="operatorconversionerror">
+<h2><code class="docutils literal notranslate"><span class="pre">OperatorConversionError</span></code><a class="headerlink" href="#operatorconversionerror" title="Link to this heading">#</a></h2>
+<dl class="py exception">
+<dt class="sig sig-object py" id="qulomb_quri.OperatorConversionError">
+<em class="property"><span class="k"><span class="pre">exception</span></span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">qulomb_quri.</span></span><span class="sig-name descname"><span class="pre">OperatorConversionError</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">error_code</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">category</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">requested_bytes</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">limit_bytes</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">capability_code</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#qulomb_quri.OperatorConversionError" title="Link to this definition">#</a></dt>
+<dd><p>Base class for QURI operator conversion failures.</p>
+</dd></dl>
+
+</section>
+<section id="paulioperator">
+<h2><code class="docutils literal notranslate"><span class="pre">PauliOperator</span></code><a class="headerlink" href="#paulioperator" title="Link to this heading">#</a></h2>
+<dl class="py class">
+<dt class="sig sig-object py" id="qulomb_quri.PauliOperator">
+<em class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">qulomb_quri.</span></span><span class="sig-name descname"><span class="pre">PauliOperator</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">terms</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">int</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="p"><span class="pre">...</span></span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">complex</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="p"><span class="pre">...</span></span><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#qulomb_quri.PauliOperator" title="Link to this definition">#</a></dt>
+<dd><p>Normalized sparse Pauli operator used by the adapter layer.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="qulomb_quri.PauliOperator.terms">
+<span class="sig-name descname"><span class="pre">terms</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">int</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="p"><span class="pre">...</span></span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">complex</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="p"><span class="pre">...</span></span><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#qulomb_quri.PauliOperator.terms" title="Link to this definition">#</a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+</section>
+<section id="samplerinputerror">
+<h2><code class="docutils literal notranslate"><span class="pre">SamplerInputError</span></code><a class="headerlink" href="#samplerinputerror" title="Link to this heading">#</a></h2>
+<dl class="py exception">
+<dt class="sig sig-object py" id="qulomb_quri.SamplerInputError">
+<em class="property"><span class="k"><span class="pre">exception</span></span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">qulomb_quri.</span></span><span class="sig-name descname"><span class="pre">SamplerInputError</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">error_code</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">category</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">requested_bytes</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">limit_bytes</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">capability_code</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#qulomb_quri.SamplerInputError" title="Link to this definition">#</a></dt>
+<dd><p>Raised when a QURI sampler input violates the public contract.</p>
+</dd></dl>
+
+</section>
+<section id="shotresult">
+<h2><code class="docutils literal notranslate"><span class="pre">ShotResult</span></code><a class="headerlink" href="#shotresult" title="Link to this heading">#</a></h2>
+<dl class="py class">
+<dt class="sig sig-object py" id="qulomb_quri.ShotResult">
+<em class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">qulomb_quri.</span></span><span class="sig-name descname"><span class="pre">ShotResult</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">classical_counts</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">int</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">int</span><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#qulomb_quri.ShotResult" title="Link to this definition">#</a></dt>
+<dd><p>Native shot result; <code class="docutils literal notranslate"><span class="pre">classical_counts</span></code> maps final register integers to counts.</p>
+<p>Classical bit 0 is LSB; repeated writes retain the last value. Count totals
+equal positive shots, zero shots is <code class="docutils literal notranslate"><span class="pre">{}</span></code>, and no measurement is <code class="docutils literal notranslate"><span class="pre">{0:</span> <span class="pre">shots}</span></code>.
+The host result needs no close. See <code class="docutils literal notranslate"><span class="pre">create_shot_runner</span></code> for invocation.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="qulomb_quri.ShotResult.classical_counts">
+<span class="sig-name descname"><span class="pre">classical_counts</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">int</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">int</span><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#qulomb_quri.ShotResult.classical_counts" title="Link to this definition">#</a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+</section>
+<section id="unsupportedgateerror">
+<h2><code class="docutils literal notranslate"><span class="pre">UnsupportedGateError</span></code><a class="headerlink" href="#unsupportedgateerror" title="Link to this heading">#</a></h2>
+<dl class="py exception">
+<dt class="sig sig-object py" id="qulomb_quri.UnsupportedGateError">
+<em class="property"><span class="k"><span class="pre">exception</span></span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">qulomb_quri.</span></span><span class="sig-name descname"><span class="pre">UnsupportedGateError</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">error_code</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">category</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">requested_bytes</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">limit_bytes</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">capability_code</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#qulomb_quri.UnsupportedGateError" title="Link to this definition">#</a></dt>
+<dd><p>Raised when a QURI circuit contains an unsupported gate.</p>
+</dd></dl>
+
+</section>
+<section id="unsupportedoperatorerror">
+<h2><code class="docutils literal notranslate"><span class="pre">UnsupportedOperatorError</span></code><a class="headerlink" href="#unsupportedoperatorerror" title="Link to this heading">#</a></h2>
+<dl class="py exception">
+<dt class="sig sig-object py" id="qulomb_quri.UnsupportedOperatorError">
+<em class="property"><span class="k"><span class="pre">exception</span></span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">qulomb_quri.</span></span><span class="sig-name descname"><span class="pre">UnsupportedOperatorError</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">error_code</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">category</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">requested_bytes</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">limit_bytes</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">capability_code</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#qulomb_quri.UnsupportedOperatorError" title="Link to this definition">#</a></dt>
+<dd><p>Raised when an operator input cannot be converted.</p>
+</dd></dl>
+
+</section>
+<section id="unsupportedstateerror">
+<h2><code class="docutils literal notranslate"><span class="pre">UnsupportedStateError</span></code><a class="headerlink" href="#unsupportedstateerror" title="Link to this heading">#</a></h2>
+<dl class="py exception">
+<dt class="sig sig-object py" id="qulomb_quri.UnsupportedStateError">
+<em class="property"><span class="k"><span class="pre">exception</span></span><span class="w"> </span></em><span class="sig-prename descclassname"><span class="pre">qulomb_quri.</span></span><span class="sig-name descname"><span class="pre">UnsupportedStateError</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">error_code</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">category</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">requested_bytes</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">limit_bytes</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">capability_code</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#qulomb_quri.UnsupportedStateError" title="Link to this definition">#</a></dt>
+<dd><p>Raised when an estimator state is outside the MVP contract.</p>
+</dd></dl>
+
+</section>
+<section id="convert-circuit">
+<h2><code class="docutils literal notranslate"><span class="pre">convert_circuit</span></code><a class="headerlink" href="#convert-circuit" title="Link to this heading">#</a></h2>
+<dl class="py function">
+<dt class="sig sig-object py" id="qulomb_quri.convert_circuit">
+<span class="sig-prename descclassname"><span class="pre">qulomb_quri.</span></span><span class="sig-name descname"><span class="pre">convert_circuit</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">quri_circuit</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">CircuitLike</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="qulomb.html#qulomb.Circuit" title="qulomb.Circuit"><span class="pre">Circuit</span></a></span></span><a class="headerlink" href="#qulomb_quri.convert_circuit" title="Link to this definition">#</a></dt>
+<dd><p>Return an independent immutable Qulomb <code class="docutils literal notranslate"><span class="pre">Circuit</span></code> from a QURI circuit.</p>
+<p>Unsupported gates raise <code class="docutils literal notranslate"><span class="pre">UnsupportedGateError</span></code>; malformed indices, scalar
+parameters, or matrix payloads raise <code class="docutils literal notranslate"><span class="pre">CircuitConversionError</span></code>. Measurement
+uses the separate <code class="docutils literal notranslate"><span class="pre">create_shot_runner</span></code> route. See the
+<a class="reference external" href="https://github.com/uedakoki/qulomb/blob/22cabb90ba7c93c01d3289a107c54f41f3476047/docs/user_guide.md#quri-parts">conversion contract</a>
+and its generated gate catalog.</p>
+</dd></dl>
+
+</section>
+<section id="convert-operator">
+<h2><code class="docutils literal notranslate"><span class="pre">convert_operator</span></code><a class="headerlink" href="#convert-operator" title="Link to this heading">#</a></h2>
+<dl class="py function">
+<dt class="sig sig-object py" id="qulomb_quri.convert_operator">
+<span class="sig-prename descclassname"><span class="pre">qulomb_quri.</span></span><span class="sig-name descname"><span class="pre">convert_operator</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">operator</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">object</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#qulomb_quri.PauliOperator" title="qulomb_quri.PauliOperator"><span class="pre">PauliOperator</span></a></span></span><a class="headerlink" href="#qulomb_quri.convert_operator" title="Link to this definition">#</a></dt>
+<dd><p>Convert a QURI <code class="docutils literal notranslate"><span class="pre">PauliLabel</span></code> / <code class="docutils literal notranslate"><span class="pre">Operator</span></code> into an immutable <code class="docutils literal notranslate"><span class="pre">PauliOperator</span></code>.</p>
+<p>Malformed indices or nonfinite coefficients raise <code class="docutils literal notranslate"><span class="pre">OperatorConversionError</span></code>;
+unsupported operator forms raise <code class="docutils literal notranslate"><span class="pre">UnsupportedOperatorError</span></code>. No backend
+resource is created. See the
+<a class="reference external" href="https://github.com/uedakoki/qulomb/blob/22cabb90ba7c93c01d3289a107c54f41f3476047/docs/user_guide.md#quri-parts">operator contract</a>.</p>
+</dd></dl>
+
+</section>
+<section id="convert-parametric-circuit">
+<h2><code class="docutils literal notranslate"><span class="pre">convert_parametric_circuit</span></code><a class="headerlink" href="#convert-parametric-circuit" title="Link to this heading">#</a></h2>
+<dl class="py function">
+<dt class="sig sig-object py" id="qulomb_quri.convert_parametric_circuit">
+<span class="sig-prename descclassname"><span class="pre">qulomb_quri.</span></span><span class="sig-name descname"><span class="pre">convert_parametric_circuit</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">quri_circuit</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">ParametricCircuitLike</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">parameter_values</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Sequence</span><span class="p"><span class="pre">[</span></span><span class="pre">float</span><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="qulomb.html#qulomb.Circuit" title="qulomb.Circuit"><span class="pre">Circuit</span></a></span></span><a class="headerlink" href="#qulomb_quri.convert_parametric_circuit" title="Link to this definition">#</a></dt>
+<dd><p>Bind once in QURI positional order and return an immutable Qulomb <code class="docutils literal notranslate"><span class="pre">Circuit</span></code>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">parameter_values</span></code> must match parameter count and contain finite real values
+excluding <code class="docutils literal notranslate"><span class="pre">bool</span></code>. Invalid input/binding raises <code class="docutils literal notranslate"><span class="pre">CircuitConversionError</span></code>;
+unsupported gate families raise <code class="docutils literal notranslate"><span class="pre">UnsupportedGateError</span></code>. No backend executes
+during conversion. See the
+<a class="reference external" href="https://github.com/uedakoki/qulomb/blob/22cabb90ba7c93c01d3289a107c54f41f3476047/docs/user_guide.md#quri-parts">binding contract</a>.</p>
+</dd></dl>
+
+</section>
+<section id="create-concurrent-vector-sampler">
+<h2><code class="docutils literal notranslate"><span class="pre">create_concurrent_vector_sampler</span></code><a class="headerlink" href="#create-concurrent-vector-sampler" title="Link to this heading">#</a></h2>
+<dl class="py function">
+<dt class="sig sig-object py" id="qulomb_quri.create_concurrent_vector_sampler">
+<span class="sig-prename descclassname"><span class="pre">qulomb_quri.</span></span><span class="sig-name descname"><span class="pre">create_concurrent_vector_sampler</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">device</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">seed</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">precision</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="qulomb.html#qulomb.Precision" title="qulomb.Precision"><span class="pre">Precision</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'f32'</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">ConcurrentSampler</span></span></span><a class="headerlink" href="#qulomb_quri.create_concurrent_vector_sampler" title="Link to this definition">#</a></dt>
+<dd><p>Return <code class="docutils literal notranslate"><span class="pre">sampler(circuit_shots)</span></code> for an iterable of <code class="docutils literal notranslate"><span class="pre">(circuit,</span> <span class="pre">shots)</span></code>.</p>
+<p>Eagerly returns an ordered list of counts by sequentially invoking one
+<code class="docutils literal notranslate"><span class="pre">create_vector_sampler</span></code>; empty input returns <code class="docutils literal notranslate"><span class="pre">[]</span></code>. No parallel execution or
+additional resource owner is created. See the
+<a class="reference external" href="https://github.com/uedakoki/qulomb/blob/22cabb90ba7c93c01d3289a107c54f41f3476047/docs/user_guide.md#quri-parts">concurrent contract</a>.</p>
+</dd></dl>
+
+</section>
+<section id="create-concurrent-vector-state-sampler">
+<h2><code class="docutils literal notranslate"><span class="pre">create_concurrent_vector_state_sampler</span></code><a class="headerlink" href="#create-concurrent-vector-state-sampler" title="Link to this heading">#</a></h2>
+<dl class="py function">
+<dt class="sig sig-object py" id="qulomb_quri.create_concurrent_vector_state_sampler">
+<span class="sig-prename descclassname"><span class="pre">qulomb_quri.</span></span><span class="sig-name descname"><span class="pre">create_concurrent_vector_state_sampler</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">device</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">seed</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">precision</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="qulomb.html#qulomb.Precision" title="qulomb.Precision"><span class="pre">Precision</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'f32'</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">ConcurrentStateSampler</span><span class="p"><span class="pre">[</span></span><span class="pre">CircuitQuantumState</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">QuantumStateVector</span><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#qulomb_quri.create_concurrent_vector_state_sampler" title="Link to this definition">#</a></dt>
+<dd><p>Return <code class="docutils literal notranslate"><span class="pre">sampler(state_shots)</span></code> for an iterable of <code class="docutils literal notranslate"><span class="pre">(state,</span> <span class="pre">shots)</span></code>.</p>
+<p>Eagerly returns counts in input order through one <code class="docutils literal notranslate"><span class="pre">create_vector_state_sampler</span></code>,
+with its RNG, errors, and call-scoped resources; empty input returns <code class="docutils literal notranslate"><span class="pre">[]</span></code>.
+See the <a class="reference external" href="https://github.com/uedakoki/qulomb/blob/22cabb90ba7c93c01d3289a107c54f41f3476047/docs/user_guide.md#quri-parts">state sampler contract</a>.</p>
+</dd></dl>
+
+</section>
+<section id="create-density-matrix-estimator">
+<h2><code class="docutils literal notranslate"><span class="pre">create_density_matrix_estimator</span></code><a class="headerlink" href="#create-density-matrix-estimator" title="Link to this heading">#</a></h2>
+<dl class="py function">
+<dt class="sig sig-object py" id="qulomb_quri.create_density_matrix_estimator">
+<span class="sig-prename descclassname"><span class="pre">qulomb_quri.</span></span><span class="sig-name descname"><span class="pre">create_density_matrix_estimator</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">noise_model</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">NoiseModel</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">device</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">precision</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="qulomb.html#qulomb.Precision" title="qulomb.Precision"><span class="pre">Precision</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'f32'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_memory_bytes</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Callable</span><span class="p"><span class="pre">[</span></span><span class="p"><span class="pre">[</span></span><span class="pre">object</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">CircuitQuantumState</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">QuantumStateVector</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference internal" href="#qulomb_quri.ExactEstimate" title="qulomb_quri.ExactEstimate"><span class="pre">ExactEstimate</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#qulomb_quri.create_density_matrix_estimator" title="Link to this definition">#</a></dt>
+<dd><p>Return <code class="docutils literal notranslate"><span class="pre">estimator(operator,</span> <span class="pre">state)</span> <span class="pre">-&gt;</span> <span class="pre">ExactEstimate</span></code> for a fixed NoiseModel.</p>
+<p>Accepts QURI Pauli operators and <code class="docutils literal notranslate"><span class="pre">CircuitQuantumState</span></code> / <code class="docutils literal notranslate"><span class="pre">QuantumStateVector</span></code>;
+<code class="docutils literal notranslate"><span class="pre">.error</span></code> is zero. Native resources are call-scoped. Invalid/unsupported input,
+resource-limit, and backend errors propagate. See the
+<a class="reference external" href="https://github.com/uedakoki/qulomb/blob/22cabb90ba7c93c01d3289a107c54f41f3476047/docs/user_guide.md#state-evaluation-overlap-and-noise">density contract</a>
+for channels, precision, and <code class="docutils literal notranslate"><span class="pre">max_memory_bytes</span></code> peak accounting.</p>
+</dd></dl>
+
+</section>
+<section id="create-density-matrix-ideal-sampler">
+<h2><code class="docutils literal notranslate"><span class="pre">create_density_matrix_ideal_sampler</span></code><a class="headerlink" href="#create-density-matrix-ideal-sampler" title="Link to this heading">#</a></h2>
+<dl class="py function">
+<dt class="sig sig-object py" id="qulomb_quri.create_density_matrix_ideal_sampler">
+<span class="sig-prename descclassname"><span class="pre">qulomb_quri.</span></span><span class="sig-name descname"><span class="pre">create_density_matrix_ideal_sampler</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">noise_model</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">NoiseModel</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">device</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">precision</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="qulomb.html#qulomb.Precision" title="qulomb.Precision"><span class="pre">Precision</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'f32'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_memory_bytes</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Callable</span><span class="p"><span class="pre">[</span></span><span class="p"><span class="pre">[</span></span><span class="pre">CircuitLike</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">int</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">IdealSamplerResult</span><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#qulomb_quri.create_density_matrix_ideal_sampler" title="Link to this definition">#</a></dt>
+<dd><p>Return <code class="docutils literal notranslate"><span class="pre">sampler(circuit,</span> <span class="pre">shots)</span> <span class="pre">-&gt;</span> <span class="pre">dict[int,</span> <span class="pre">float]</span></code> for a fixed NoiseModel.</p>
+<p>Weights are deterministic probabilities scaled by shots; no RNG or backend
+resource is retained. Shot validation and errors follow
+<code class="docutils literal notranslate"><span class="pre">create_density_matrix_sampler</span></code>. See the
+<a class="reference external" href="https://github.com/uedakoki/qulomb/blob/22cabb90ba7c93c01d3289a107c54f41f3476047/docs/user_guide.md#state-evaluation-overlap-and-noise">density contract</a>.</p>
+</dd></dl>
+
+</section>
+<section id="create-density-matrix-ideal-state-sampler">
+<h2><code class="docutils literal notranslate"><span class="pre">create_density_matrix_ideal_state_sampler</span></code><a class="headerlink" href="#create-density-matrix-ideal-state-sampler" title="Link to this heading">#</a></h2>
+<dl class="py function">
+<dt class="sig sig-object py" id="qulomb_quri.create_density_matrix_ideal_state_sampler">
+<span class="sig-prename descclassname"><span class="pre">qulomb_quri.</span></span><span class="sig-name descname"><span class="pre">create_density_matrix_ideal_state_sampler</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">noise_model</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">NoiseModel</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">device</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">precision</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="qulomb.html#qulomb.Precision" title="qulomb.Precision"><span class="pre">Precision</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'f32'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_memory_bytes</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Callable</span><span class="p"><span class="pre">[</span></span><span class="p"><span class="pre">[</span></span><span class="pre">CircuitQuantumState</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">QuantumStateVector</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">int</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">IdealSamplerResult</span><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#qulomb_quri.create_density_matrix_ideal_state_sampler" title="Link to this definition">#</a></dt>
+<dd><p>Return <code class="docutils literal notranslate"><span class="pre">sampler(state,</span> <span class="pre">shots)</span> <span class="pre">-&gt;</span> <span class="pre">dict[int,</span> <span class="pre">float]</span></code> for QURI circuit/vector states.</p>
+<p>Input ownership follows <code class="docutils literal notranslate"><span class="pre">create_density_matrix_state_sampler</span></code>; deterministic
+weights/errors follow <code class="docutils literal notranslate"><span class="pre">create_density_matrix_ideal_sampler</span></code>. No backend
+resource is retained. See the
+<a class="reference external" href="https://github.com/uedakoki/qulomb/blob/22cabb90ba7c93c01d3289a107c54f41f3476047/docs/user_guide.md#state-evaluation-overlap-and-noise">density contract</a>.</p>
+</dd></dl>
+
+</section>
+<section id="create-density-matrix-sampler">
+<h2><code class="docutils literal notranslate"><span class="pre">create_density_matrix_sampler</span></code><a class="headerlink" href="#create-density-matrix-sampler" title="Link to this heading">#</a></h2>
+<dl class="py function">
+<dt class="sig sig-object py" id="qulomb_quri.create_density_matrix_sampler">
+<span class="sig-prename descclassname"><span class="pre">qulomb_quri.</span></span><span class="sig-name descname"><span class="pre">create_density_matrix_sampler</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">noise_model</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">NoiseModel</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">device</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">seed</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">precision</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="qulomb.html#qulomb.Precision" title="qulomb.Precision"><span class="pre">Precision</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'f32'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_memory_bytes</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Callable</span><span class="p"><span class="pre">[</span></span><span class="p"><span class="pre">[</span></span><span class="pre">CircuitLike</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">int</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">SamplerResult</span><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#qulomb_quri.create_density_matrix_sampler" title="Link to this definition">#</a></dt>
+<dd><p>Return <code class="docutils literal notranslate"><span class="pre">sampler(circuit,</span> <span class="pre">shots)</span> <span class="pre">-&gt;</span> <span class="pre">dict[int,</span> <span class="pre">int]</span></code> for a fixed NoiseModel.</p>
+<p>Retains only factory configuration/RNG; execution resources are call-scoped.
+Invalid shots raise <code class="docutils literal notranslate"><span class="pre">SamplerInputError</span></code>; zero shots returns <code class="docutils literal notranslate"><span class="pre">{}</span></code> before work.
+See the <a class="reference external" href="https://github.com/uedakoki/qulomb/blob/22cabb90ba7c93c01d3289a107c54f41f3476047/docs/user_guide.md#state-evaluation-overlap-and-noise">density contract</a>
+for supported inputs, resource limits, and propagated errors.</p>
+</dd></dl>
+
+</section>
+<section id="create-density-matrix-state-sampler">
+<h2><code class="docutils literal notranslate"><span class="pre">create_density_matrix_state_sampler</span></code><a class="headerlink" href="#create-density-matrix-state-sampler" title="Link to this heading">#</a></h2>
+<dl class="py function">
+<dt class="sig sig-object py" id="qulomb_quri.create_density_matrix_state_sampler">
+<span class="sig-prename descclassname"><span class="pre">qulomb_quri.</span></span><span class="sig-name descname"><span class="pre">create_density_matrix_state_sampler</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">noise_model</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">NoiseModel</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">device</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">seed</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">precision</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="qulomb.html#qulomb.Precision" title="qulomb.Precision"><span class="pre">Precision</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'f32'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">max_memory_bytes</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Callable</span><span class="p"><span class="pre">[</span></span><span class="p"><span class="pre">[</span></span><span class="pre">CircuitQuantumState</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">QuantumStateVector</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">int</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">SamplerResult</span><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#qulomb_quri.create_density_matrix_state_sampler" title="Link to this definition">#</a></dt>
+<dd><p>Return <code class="docutils literal notranslate"><span class="pre">sampler(state,</span> <span class="pre">shots)</span> <span class="pre">-&gt;</span> <span class="pre">dict[int,</span> <span class="pre">int]</span></code> for QURI circuit/vector states.</p>
+<p>The fixed NoiseModel and attached circuit are applied once without mutating
+input. RNG/errors follow <code class="docutils literal notranslate"><span class="pre">create_density_matrix_sampler</span></code>; no state or backend
+resource is retained. See the
+<a class="reference external" href="https://github.com/uedakoki/qulomb/blob/22cabb90ba7c93c01d3289a107c54f41f3476047/docs/user_guide.md#state-evaluation-overlap-and-noise">density contract</a>.</p>
+</dd></dl>
+
+</section>
+<section id="create-shot-runner">
+<h2><code class="docutils literal notranslate"><span class="pre">create_shot_runner</span></code><a class="headerlink" href="#create-shot-runner" title="Link to this heading">#</a></h2>
+<dl class="py function">
+<dt class="sig sig-object py" id="qulomb_quri.create_shot_runner">
+<span class="sig-prename descclassname"><span class="pre">qulomb_quri.</span></span><span class="sig-name descname"><span class="pre">create_shot_runner</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">device</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">precision</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="qulomb.html#qulomb.Precision" title="qulomb.Precision"><span class="pre">Precision</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'f32'</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Callable</span><span class="p"><span class="pre">[</span></span><span class="p"><span class="pre">...</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference internal" href="#qulomb_quri.ShotResult" title="qulomb_quri.ShotResult"><span class="pre">ShotResult</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#qulomb_quri.create_shot_runner" title="Link to this definition">#</a></dt>
+<dd><p>Return <code class="docutils literal notranslate"><span class="pre">runner(circuit,</span> <span class="pre">shots,</span> <span class="pre">*,</span> <span class="pre">seed=None)</span> <span class="pre">-&gt;</span> <span class="pre">ShotResult</span></code>.</p>
+<p>QURI <code class="docutils literal notranslate"><span class="pre">Measurement</span></code> pairs source-order targets and classical indices within
+the circuit's declared <code class="docutils literal notranslate"><span class="pre">cbit_count</span></code>. <code class="docutils literal notranslate"><span class="pre">result.classical_counts</span></code> maps final
+classical integers (bit 0 is LSB) to counts after native collapse. Invalid
+shots/uint64 seed raises <code class="docutils literal notranslate"><span class="pre">SamplerInputError</span></code>; malformed measurement raises
+<code class="docutils literal notranslate"><span class="pre">CircuitConversionError</span></code>. Zero shots returns empty counts before conversion
+or backend work. Resources are call-scoped and backend errors propagate.
+See the <a class="reference external" href="https://github.com/uedakoki/qulomb/blob/22cabb90ba7c93c01d3289a107c54f41f3476047/docs/user_guide.md#native-quri-shot-runner">shot runner contract</a>.</p>
+</dd></dl>
+
+</section>
+<section id="create-stochastic-vector-sampler">
+<h2><code class="docutils literal notranslate"><span class="pre">create_stochastic_vector_sampler</span></code><a class="headerlink" href="#create-stochastic-vector-sampler" title="Link to this heading">#</a></h2>
+<dl class="py function">
+<dt class="sig sig-object py" id="qulomb_quri.create_stochastic_vector_sampler">
+<span class="sig-prename descclassname"><span class="pre">qulomb_quri.</span></span><span class="sig-name descname"><span class="pre">create_stochastic_vector_sampler</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">noise_model</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">NoiseModel</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">device</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">seed</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">precision</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="qulomb.html#qulomb.Precision" title="qulomb.Precision"><span class="pre">Precision</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'f32'</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Callable</span><span class="p"><span class="pre">[</span></span><span class="p"><span class="pre">[</span></span><span class="pre">CircuitLike</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">int</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">SamplerResult</span><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#qulomb_quri.create_stochastic_vector_sampler" title="Link to this definition">#</a></dt>
+<dd><p>Return <code class="docutils literal notranslate"><span class="pre">sampler(circuit,</span> <span class="pre">shots)</span> <span class="pre">-&gt;</span> <span class="pre">dict[int,</span> <span class="pre">int]</span></code> for a fixed NoiseModel.</p>
+<p>Retains its RNG with the sequential seed semantics of <code class="docutils literal notranslate"><span class="pre">create_vector_sampler</span></code>;
+trajectories and resources are call-scoped. Invalid shots raise
+<code class="docutils literal notranslate"><span class="pre">SamplerInputError</span></code>; zero shots returns <code class="docutils literal notranslate"><span class="pre">{}</span></code> before conversion/backend/RNG work.
+See the <a class="reference external" href="https://github.com/uedakoki/qulomb/blob/22cabb90ba7c93c01d3289a107c54f41f3476047/docs/user_guide.md#quri-parts">noise and error contract</a>.</p>
+</dd></dl>
+
+</section>
+<section id="create-stochastic-vector-state-sampler">
+<h2><code class="docutils literal notranslate"><span class="pre">create_stochastic_vector_state_sampler</span></code><a class="headerlink" href="#create-stochastic-vector-state-sampler" title="Link to this heading">#</a></h2>
+<dl class="py function">
+<dt class="sig sig-object py" id="qulomb_quri.create_stochastic_vector_state_sampler">
+<span class="sig-prename descclassname"><span class="pre">qulomb_quri.</span></span><span class="sig-name descname"><span class="pre">create_stochastic_vector_state_sampler</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">noise_model</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">NoiseModel</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">device</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">seed</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">precision</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="qulomb.html#qulomb.Precision" title="qulomb.Precision"><span class="pre">Precision</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'f32'</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">StateSampler</span><span class="p"><span class="pre">[</span></span><span class="pre">CircuitQuantumState</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">QuantumStateVector</span><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#qulomb_quri.create_stochastic_vector_state_sampler" title="Link to this definition">#</a></dt>
+<dd><p>Return <code class="docutils literal notranslate"><span class="pre">sampler(state,</span> <span class="pre">shots)</span> <span class="pre">-&gt;</span> <span class="pre">dict[int,</span> <span class="pre">int]</span></code> for QURI circuit/vector states.</p>
+<p>Copy/application follows <code class="docutils literal notranslate"><span class="pre">create_vector_state_sampler</span></code>; RNG, zero-shot, and
+error semantics follow <code class="docutils literal notranslate"><span class="pre">create_stochastic_vector_sampler</span></code>. No state/backend
+resource is retained. See the
+<a class="reference external" href="https://github.com/uedakoki/qulomb/blob/22cabb90ba7c93c01d3289a107c54f41f3476047/docs/user_guide.md#quri-parts">noise contract</a>.</p>
+</dd></dl>
+
+</section>
+<section id="create-vector-estimator">
+<h2><code class="docutils literal notranslate"><span class="pre">create_vector_estimator</span></code><a class="headerlink" href="#create-vector-estimator" title="Link to this heading">#</a></h2>
+<dl class="py function">
+<dt class="sig sig-object py" id="qulomb_quri.create_vector_estimator">
+<span class="sig-prename descclassname"><span class="pre">qulomb_quri.</span></span><span class="sig-name descname"><span class="pre">create_vector_estimator</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">device</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">precision</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="qulomb.html#qulomb.Precision" title="qulomb.Precision"><span class="pre">Precision</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'f32'</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Callable</span><span class="p"><span class="pre">[</span></span><span class="p"><span class="pre">[</span></span><span class="pre">object</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">CircuitStateLike</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference internal" href="#qulomb_quri.ExactEstimate" title="qulomb_quri.ExactEstimate"><span class="pre">ExactEstimate</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#qulomb_quri.create_vector_estimator" title="Link to this definition">#</a></dt>
+<dd><p>Return <code class="docutils literal notranslate"><span class="pre">estimator(operator,</span> <span class="pre">state)</span> <span class="pre">-&gt;</span> <span class="pre">ExactEstimate</span></code> with zero error.</p>
+<p>Pass a QURI <code class="docutils literal notranslate"><span class="pre">PauliLabel</span></code> / <code class="docutils literal notranslate"><span class="pre">Operator</span></code> and <code class="docutils literal notranslate"><span class="pre">CircuitQuantumState</span></code> /
+<code class="docutils literal notranslate"><span class="pre">QuantumStateVector</span></code>. Backend/precision validation is lazy. The callable
+retains one prepared state for consecutive calls with the same state
+object; changing state or execution failure releases it. Use idempotent
+<code class="docutils literal notranslate"><span class="pre">estimator.close()</span></code> or <code class="docutils literal notranslate"><span class="pre">with</span> <span class="pre">create_vector_estimator(...)</span> <span class="pre">as</span> <span class="pre">estimator:</span></code>
+to release it; calling after close raises <code class="docutils literal notranslate"><span class="pre">BackendContractError</span></code> with
+<code class="docutils literal notranslate"><span class="pre">error_code=&quot;invalid_input&quot;</span></code>. Invalid/unsupported input and backend errors
+propagate. See the <a class="reference external" href="https://github.com/uedakoki/qulomb/blob/22cabb90ba7c93c01d3289a107c54f41f3476047/docs/user_guide.md#quri-parts">estimator contract</a>.</p>
+</dd></dl>
+
+</section>
+<section id="create-vector-ideal-sampler">
+<h2><code class="docutils literal notranslate"><span class="pre">create_vector_ideal_sampler</span></code><a class="headerlink" href="#create-vector-ideal-sampler" title="Link to this heading">#</a></h2>
+<dl class="py function">
+<dt class="sig sig-object py" id="qulomb_quri.create_vector_ideal_sampler">
+<span class="sig-prename descclassname"><span class="pre">qulomb_quri.</span></span><span class="sig-name descname"><span class="pre">create_vector_ideal_sampler</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">device</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">precision</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="qulomb.html#qulomb.Precision" title="qulomb.Precision"><span class="pre">Precision</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'f32'</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Callable</span><span class="p"><span class="pre">[</span></span><span class="p"><span class="pre">[</span></span><span class="pre">CircuitLike</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">int</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">IdealSamplerResult</span><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#qulomb_quri.create_vector_ideal_sampler" title="Link to this definition">#</a></dt>
+<dd><p>Return <code class="docutils literal notranslate"><span class="pre">sampler(circuit,</span> <span class="pre">shots)</span> <span class="pre">-&gt;</span> <span class="pre">dict[int,</span> <span class="pre">float]</span></code> for QURI circuits.</p>
+<p>Values are deterministic probability weights scaled by shots, with no RNG
+or retained backend resource. Invalid shots raise <code class="docutils literal notranslate"><span class="pre">SamplerInputError</span></code>; zero
+shots returns <code class="docutils literal notranslate"><span class="pre">{}</span></code> before conversion/backend work. See the
+<a class="reference external" href="https://github.com/uedakoki/qulomb/blob/22cabb90ba7c93c01d3289a107c54f41f3476047/docs/user_guide.md#quri-parts">ideal sampler contract</a>.</p>
+</dd></dl>
+
+</section>
+<section id="create-vector-ideal-state-sampler">
+<h2><code class="docutils literal notranslate"><span class="pre">create_vector_ideal_state_sampler</span></code><a class="headerlink" href="#create-vector-ideal-state-sampler" title="Link to this heading">#</a></h2>
+<dl class="py function">
+<dt class="sig sig-object py" id="qulomb_quri.create_vector_ideal_state_sampler">
+<span class="sig-prename descclassname"><span class="pre">qulomb_quri.</span></span><span class="sig-name descname"><span class="pre">create_vector_ideal_state_sampler</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">device</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">precision</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="qulomb.html#qulomb.Precision" title="qulomb.Precision"><span class="pre">Precision</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'f32'</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">StateSampler</span><span class="p"><span class="pre">[</span></span><span class="pre">CircuitQuantumState</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">QuantumStateVector</span><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#qulomb_quri.create_vector_ideal_state_sampler" title="Link to this definition">#</a></dt>
+<dd><p>Return <code class="docutils literal notranslate"><span class="pre">sampler(state,</span> <span class="pre">shots)</span> <span class="pre">-&gt;</span> <span class="pre">dict[int,</span> <span class="pre">float]</span></code> for QURI states.</p>
+<p>Accepts <code class="docutils literal notranslate"><span class="pre">CircuitQuantumState</span></code> / <code class="docutils literal notranslate"><span class="pre">QuantumStateVector</span></code> with the copy/application
+contract of <code class="docutils literal notranslate"><span class="pre">create_vector_state_sampler</span></code> and weights/errors of
+<code class="docutils literal notranslate"><span class="pre">create_vector_ideal_sampler</span></code>. No state/resource is retained. See the
+<a class="reference external" href="https://github.com/uedakoki/qulomb/blob/22cabb90ba7c93c01d3289a107c54f41f3476047/docs/user_guide.md#quri-parts">ideal state contract</a>.</p>
+</dd></dl>
+
+</section>
+<section id="create-vector-overlap-estimator">
+<h2><code class="docutils literal notranslate"><span class="pre">create_vector_overlap_estimator</span></code><a class="headerlink" href="#create-vector-overlap-estimator" title="Link to this heading">#</a></h2>
+<dl class="py function">
+<dt class="sig sig-object py" id="qulomb_quri.create_vector_overlap_estimator">
+<span class="sig-prename descclassname"><span class="pre">qulomb_quri.</span></span><span class="sig-name descname"><span class="pre">create_vector_overlap_estimator</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">device</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">precision</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="qulomb.html#qulomb.Precision" title="qulomb.Precision"><span class="pre">Precision</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'f32'</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Callable</span><span class="p"><span class="pre">[</span></span><span class="p"><span class="pre">[</span></span><span class="pre">CircuitQuantumState</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">QuantumStateVector</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">CircuitQuantumState</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">QuantumStateVector</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Estimate</span><span class="p"><span class="pre">[</span></span><span class="pre">float</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#qulomb_quri.create_vector_overlap_estimator" title="Link to this definition">#</a></dt>
+<dd><p>Create an exact magnitude-squared state overlap estimator.</p>
+<p>Call <code class="docutils literal notranslate"><span class="pre">estimator(ket,</span> <span class="pre">bra)</span></code> with <code class="docutils literal notranslate"><span class="pre">CircuitQuantumState</span></code> / <code class="docutils literal notranslate"><span class="pre">QuantumStateVector</span></code>
+of equal qubit counts; mismatch raises <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>, unsupported state raises
+<code class="docutils literal notranslate"><span class="pre">UnsupportedStateError</span></code>. Each input is evaluated once on the selected backend.
+Full host vectors are used without retaining backend resources. The returned
+estimate is <code class="docutils literal notranslate"><span class="pre">abs(vdot(bra,</span> <span class="pre">ket))</span> <span class="pre">**</span> <span class="pre">2</span></code> with zero statistical error.
+See the <a class="reference external" href="https://github.com/uedakoki/qulomb/blob/22cabb90ba7c93c01d3289a107c54f41f3476047/docs/user_guide.md#state-evaluation-overlap-and-noise">overlap contract</a>.</p>
+</dd></dl>
+
+</section>
+<section id="create-vector-overlap-weighted-sum-estimator">
+<h2><code class="docutils literal notranslate"><span class="pre">create_vector_overlap_weighted_sum_estimator</span></code><a class="headerlink" href="#create-vector-overlap-weighted-sum-estimator" title="Link to this heading">#</a></h2>
+<dl class="py function">
+<dt class="sig sig-object py" id="qulomb_quri.create_vector_overlap_weighted_sum_estimator">
+<span class="sig-prename descclassname"><span class="pre">qulomb_quri.</span></span><span class="sig-name descname"><span class="pre">create_vector_overlap_weighted_sum_estimator</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">device</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">precision</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="qulomb.html#qulomb.Precision" title="qulomb.Precision"><span class="pre">Precision</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'f32'</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Callable</span><span class="p"><span class="pre">[</span></span><span class="p"><span class="pre">[</span></span><span class="pre">Sequence</span><span class="p"><span class="pre">[</span></span><span class="pre">CircuitQuantumState</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">QuantumStateVector</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Sequence</span><span class="p"><span class="pre">[</span></span><span class="pre">CircuitQuantumState</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">QuantumStateVector</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Sequence</span><span class="p"><span class="pre">[</span></span><span class="pre">complex</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">Estimate</span><span class="p"><span class="pre">[</span></span><span class="pre">complex</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#qulomb_quri.create_vector_overlap_weighted_sum_estimator" title="Link to this definition">#</a></dt>
+<dd><p>Create an exact weighted sum of magnitude-squared state overlaps.</p>
+<p>Call <code class="docutils literal notranslate"><span class="pre">estimator(kets,</span> <span class="pre">bras,</span> <span class="pre">weights)</span></code> with QURI circuit/vector states and
+complex weights. The three input sequences must have equal lengths; otherwise
+<code class="docutils literal notranslate"><span class="pre">ValueError</span></code> is raised. Each ket/bra pair must
+have equal qubit counts, and each state is evaluated once on the selected
+backend. The empty input returns zero with zero statistical error.
+No backend resources are retained between calls. See the
+<a class="reference external" href="https://github.com/uedakoki/qulomb/blob/22cabb90ba7c93c01d3289a107c54f41f3476047/docs/user_guide.md#state-evaluation-overlap-and-noise">overlap contract</a>.</p>
+</dd></dl>
+
+</section>
+<section id="create-vector-sampler">
+<h2><code class="docutils literal notranslate"><span class="pre">create_vector_sampler</span></code><a class="headerlink" href="#create-vector-sampler" title="Link to this heading">#</a></h2>
+<dl class="py function">
+<dt class="sig sig-object py" id="qulomb_quri.create_vector_sampler">
+<span class="sig-prename descclassname"><span class="pre">qulomb_quri.</span></span><span class="sig-name descname"><span class="pre">create_vector_sampler</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">device</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">seed</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">precision</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="qulomb.html#qulomb.Precision" title="qulomb.Precision"><span class="pre">Precision</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'f32'</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Callable</span><span class="p"><span class="pre">[</span></span><span class="p"><span class="pre">[</span></span><span class="pre">CircuitLike</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">int</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">SamplerResult</span><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#qulomb_quri.create_vector_sampler" title="Link to this definition">#</a></dt>
+<dd><p>Return <code class="docutils literal notranslate"><span class="pre">sampler(circuit,</span> <span class="pre">shots)</span> <span class="pre">-&gt;</span> <span class="pre">dict[int,</span> <span class="pre">int]</span></code> for QURI circuits.</p>
+<p>Basis keys use qubit 0 as LSB. The callable retains its RNG, but no backend
+resource; the same seed and sequential call sequence reproduce results.
+Invalid shots raise <code class="docutils literal notranslate"><span class="pre">SamplerInputError</span></code>; zero shots returns <code class="docutils literal notranslate"><span class="pre">{}</span></code> before
+conversion/backend/RNG work. Conversion and backend errors propagate.
+See the <a class="reference external" href="https://github.com/uedakoki/qulomb/blob/22cabb90ba7c93c01d3289a107c54f41f3476047/docs/user_guide.md#quri-parts">sampler contract</a>.</p>
+</dd></dl>
+
+</section>
+<section id="create-vector-state-sampler">
+<h2><code class="docutils literal notranslate"><span class="pre">create_vector_state_sampler</span></code><a class="headerlink" href="#create-vector-state-sampler" title="Link to this heading">#</a></h2>
+<dl class="py function">
+<dt class="sig sig-object py" id="qulomb_quri.create_vector_state_sampler">
+<span class="sig-prename descclassname"><span class="pre">qulomb_quri.</span></span><span class="sig-name descname"><span class="pre">create_vector_state_sampler</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">device</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">seed</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">precision</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="qulomb.html#qulomb.Precision" title="qulomb.Precision"><span class="pre">Precision</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'f32'</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">StateSampler</span><span class="p"><span class="pre">[</span></span><span class="pre">CircuitQuantumState</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">QuantumStateVector</span><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#qulomb_quri.create_vector_state_sampler" title="Link to this definition">#</a></dt>
+<dd><p>Return <code class="docutils literal notranslate"><span class="pre">sampler(state,</span> <span class="pre">shots)</span> <span class="pre">-&gt;</span> <span class="pre">dict[int,</span> <span class="pre">int]</span></code> for QURI states.</p>
+<p>Accepts <code class="docutils literal notranslate"><span class="pre">CircuitQuantumState</span></code> / <code class="docutils literal notranslate"><span class="pre">QuantumStateVector</span></code>; the latter is copied
+at selected precision and its circuit is applied once. RNG/zero-shot/error
+semantics follow <code class="docutils literal notranslate"><span class="pre">create_vector_sampler</span></code>, without retaining state/resources.
+See the <a class="reference external" href="https://github.com/uedakoki/qulomb/blob/22cabb90ba7c93c01d3289a107c54f41f3476047/docs/user_guide.md#quri-parts">state sampler contract</a>.</p>
+</dd></dl>
+
+</section>
+<section id="evaluate-state-to-vector">
+<h2><code class="docutils literal notranslate"><span class="pre">evaluate_state_to_vector</span></code><a class="headerlink" href="#evaluate-state-to-vector" title="Link to this heading">#</a></h2>
+<dl class="py function">
+<dt class="sig sig-object py" id="qulomb_quri.evaluate_state_to_vector">
+<span class="sig-prename descclassname"><span class="pre">qulomb_quri.</span></span><span class="sig-name descname"><span class="pre">evaluate_state_to_vector</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">state</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">CircuitQuantumState</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">QuantumStateVector</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">device</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">precision</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="qulomb.html#qulomb.Precision" title="qulomb.Precision"><span class="pre">Precision</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'f32'</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">QuantumStateVector</span></span></span><a class="headerlink" href="#qulomb_quri.evaluate_state_to_vector" title="Link to this definition">#</a></dt>
+<dd><p>Evaluate a supported QURI state with Qulomb.</p>
+<p><strong>Args</strong></p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">state</span></code>: A circuit-backed state or a state vector with an optional circuit.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">device</span></code>: Qulomb execution device, such as <code class="docutils literal notranslate"><span class="pre">&quot;cpu&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;metal&quot;</span></code>, or <code class="docutils literal notranslate"><span class="pre">&quot;cuda&quot;</span></code>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">precision</span></code>: Native statevector precision. Defaults to <code class="docutils literal notranslate"><span class="pre">&quot;f32&quot;</span></code>.
+CUDA supports only <code class="docutils literal notranslate"><span class="pre">&quot;f32&quot;</span></code> when the backend is available.</p></li>
+</ul>
+<p><strong>Returns</strong></p>
+<p>A QURI <code class="docutils literal notranslate"><span class="pre">QuantumStateVector</span></code> containing the evaluated amplitudes and
+an empty associated circuit. Its complex128 vector is independent of
+the input, whose attached circuit is applied once without mutation.</p>
+<p><strong>Raises</strong></p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">UnsupportedStateError</span></code>: If <code class="docutils literal notranslate"><span class="pre">state</span></code> is outside the supported QURI
+state boundary.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">InvalidCircuitError</span></code>: If the native initial-state validation fails.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">UnsupportedCapabilityError</span></code>: If precision/capability is unsupported.</p></li>
+</ul>
+<p>Backend errors propagate without fallback; no backend resource is retained.
+See the <a class="reference external" href="https://github.com/uedakoki/qulomb/blob/22cabb90ba7c93c01d3289a107c54f41f3476047/docs/user_guide.md#quri-parts">state contract</a>.</p>
+</dd></dl>
+
+</section>
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="index.html"
+       title="前のページ">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">前へ</p>
+        <p class="prev-next-title">Python API</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="qulomb.html"
+       title="次ページ">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">次へ</p>
+        <p class="prev-next-title"><code class="docutils literal notranslate"><span class="pre">qulomb</span></code></p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> このページでは
+  </div>
+  <nav class="bd-toc-nav page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="visible nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#backendcontracterror"><code class="docutils literal notranslate"><span class="pre">BackendContractError</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb_quri.BackendContractError"><code class="docutils literal notranslate"><span class="pre">BackendContractError</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#circuitconversionerror"><code class="docutils literal notranslate"><span class="pre">CircuitConversionError</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb_quri.CircuitConversionError"><code class="docutils literal notranslate"><span class="pre">CircuitConversionError</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#exactestimate"><code class="docutils literal notranslate"><span class="pre">ExactEstimate</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb_quri.ExactEstimate"><code class="docutils literal notranslate"><span class="pre">ExactEstimate</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb_quri.ExactEstimate.value"><code class="docutils literal notranslate"><span class="pre">ExactEstimate.value</span></code></a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb_quri.ExactEstimate.error"><code class="docutils literal notranslate"><span class="pre">ExactEstimate.error</span></code></a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#operatorconversionerror"><code class="docutils literal notranslate"><span class="pre">OperatorConversionError</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb_quri.OperatorConversionError"><code class="docutils literal notranslate"><span class="pre">OperatorConversionError</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#paulioperator"><code class="docutils literal notranslate"><span class="pre">PauliOperator</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb_quri.PauliOperator"><code class="docutils literal notranslate"><span class="pre">PauliOperator</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb_quri.PauliOperator.terms"><code class="docutils literal notranslate"><span class="pre">PauliOperator.terms</span></code></a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#samplerinputerror"><code class="docutils literal notranslate"><span class="pre">SamplerInputError</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb_quri.SamplerInputError"><code class="docutils literal notranslate"><span class="pre">SamplerInputError</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#shotresult"><code class="docutils literal notranslate"><span class="pre">ShotResult</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb_quri.ShotResult"><code class="docutils literal notranslate"><span class="pre">ShotResult</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb_quri.ShotResult.classical_counts"><code class="docutils literal notranslate"><span class="pre">ShotResult.classical_counts</span></code></a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#unsupportedgateerror"><code class="docutils literal notranslate"><span class="pre">UnsupportedGateError</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb_quri.UnsupportedGateError"><code class="docutils literal notranslate"><span class="pre">UnsupportedGateError</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#unsupportedoperatorerror"><code class="docutils literal notranslate"><span class="pre">UnsupportedOperatorError</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb_quri.UnsupportedOperatorError"><code class="docutils literal notranslate"><span class="pre">UnsupportedOperatorError</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#unsupportedstateerror"><code class="docutils literal notranslate"><span class="pre">UnsupportedStateError</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb_quri.UnsupportedStateError"><code class="docutils literal notranslate"><span class="pre">UnsupportedStateError</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#convert-circuit"><code class="docutils literal notranslate"><span class="pre">convert_circuit</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb_quri.convert_circuit"><code class="docutils literal notranslate"><span class="pre">convert_circuit()</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#convert-operator"><code class="docutils literal notranslate"><span class="pre">convert_operator</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb_quri.convert_operator"><code class="docutils literal notranslate"><span class="pre">convert_operator()</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#convert-parametric-circuit"><code class="docutils literal notranslate"><span class="pre">convert_parametric_circuit</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb_quri.convert_parametric_circuit"><code class="docutils literal notranslate"><span class="pre">convert_parametric_circuit()</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#create-concurrent-vector-sampler"><code class="docutils literal notranslate"><span class="pre">create_concurrent_vector_sampler</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb_quri.create_concurrent_vector_sampler"><code class="docutils literal notranslate"><span class="pre">create_concurrent_vector_sampler()</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#create-concurrent-vector-state-sampler"><code class="docutils literal notranslate"><span class="pre">create_concurrent_vector_state_sampler</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb_quri.create_concurrent_vector_state_sampler"><code class="docutils literal notranslate"><span class="pre">create_concurrent_vector_state_sampler()</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#create-density-matrix-estimator"><code class="docutils literal notranslate"><span class="pre">create_density_matrix_estimator</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb_quri.create_density_matrix_estimator"><code class="docutils literal notranslate"><span class="pre">create_density_matrix_estimator()</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#create-density-matrix-ideal-sampler"><code class="docutils literal notranslate"><span class="pre">create_density_matrix_ideal_sampler</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb_quri.create_density_matrix_ideal_sampler"><code class="docutils literal notranslate"><span class="pre">create_density_matrix_ideal_sampler()</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#create-density-matrix-ideal-state-sampler"><code class="docutils literal notranslate"><span class="pre">create_density_matrix_ideal_state_sampler</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb_quri.create_density_matrix_ideal_state_sampler"><code class="docutils literal notranslate"><span class="pre">create_density_matrix_ideal_state_sampler()</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#create-density-matrix-sampler"><code class="docutils literal notranslate"><span class="pre">create_density_matrix_sampler</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb_quri.create_density_matrix_sampler"><code class="docutils literal notranslate"><span class="pre">create_density_matrix_sampler()</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#create-density-matrix-state-sampler"><code class="docutils literal notranslate"><span class="pre">create_density_matrix_state_sampler</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb_quri.create_density_matrix_state_sampler"><code class="docutils literal notranslate"><span class="pre">create_density_matrix_state_sampler()</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#create-shot-runner"><code class="docutils literal notranslate"><span class="pre">create_shot_runner</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb_quri.create_shot_runner"><code class="docutils literal notranslate"><span class="pre">create_shot_runner()</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#create-stochastic-vector-sampler"><code class="docutils literal notranslate"><span class="pre">create_stochastic_vector_sampler</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb_quri.create_stochastic_vector_sampler"><code class="docutils literal notranslate"><span class="pre">create_stochastic_vector_sampler()</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#create-stochastic-vector-state-sampler"><code class="docutils literal notranslate"><span class="pre">create_stochastic_vector_state_sampler</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb_quri.create_stochastic_vector_state_sampler"><code class="docutils literal notranslate"><span class="pre">create_stochastic_vector_state_sampler()</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#create-vector-estimator"><code class="docutils literal notranslate"><span class="pre">create_vector_estimator</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb_quri.create_vector_estimator"><code class="docutils literal notranslate"><span class="pre">create_vector_estimator()</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#create-vector-ideal-sampler"><code class="docutils literal notranslate"><span class="pre">create_vector_ideal_sampler</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb_quri.create_vector_ideal_sampler"><code class="docutils literal notranslate"><span class="pre">create_vector_ideal_sampler()</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#create-vector-ideal-state-sampler"><code class="docutils literal notranslate"><span class="pre">create_vector_ideal_state_sampler</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb_quri.create_vector_ideal_state_sampler"><code class="docutils literal notranslate"><span class="pre">create_vector_ideal_state_sampler()</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#create-vector-overlap-estimator"><code class="docutils literal notranslate"><span class="pre">create_vector_overlap_estimator</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb_quri.create_vector_overlap_estimator"><code class="docutils literal notranslate"><span class="pre">create_vector_overlap_estimator()</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#create-vector-overlap-weighted-sum-estimator"><code class="docutils literal notranslate"><span class="pre">create_vector_overlap_weighted_sum_estimator</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb_quri.create_vector_overlap_weighted_sum_estimator"><code class="docutils literal notranslate"><span class="pre">create_vector_overlap_weighted_sum_estimator()</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#create-vector-sampler"><code class="docutils literal notranslate"><span class="pre">create_vector_sampler</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb_quri.create_vector_sampler"><code class="docutils literal notranslate"><span class="pre">create_vector_sampler()</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#create-vector-state-sampler"><code class="docutils literal notranslate"><span class="pre">create_vector_state_sampler</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb_quri.create_vector_state_sampler"><code class="docutils literal notranslate"><span class="pre">create_vector_state_sampler()</span></code></a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#evaluate-state-to-vector"><code class="docutils literal notranslate"><span class="pre">evaluate_state_to_vector</span></code></a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#qulomb_quri.evaluate_state_to_vector"><code class="docutils literal notranslate"><span class="pre">evaluate_state_to_vector()</span></code></a></li>
+</ul>
+</li>
+</ul>
+  </nav></div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="../_static/scripts/bootstrap.js?digest=8878045cc6db502f8baf"></script>
+<script defer src="../_static/scripts/pydata-sphinx-theme.js?v=e1c0171c3bc4"></script>
+
+  <footer class="bd-footer">
+  </footer>
+  </body>
+</html>
