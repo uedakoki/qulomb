@@ -39,6 +39,10 @@ use crate::{
         },
     },
     simulator::{
+        resource::{
+            checked_metal_shot_elements, measurement_outcome_words, MetalShotGrid, MetalShotLayout,
+        },
+        wide_measurement::{WideShot, WideTree},
         DeviceAllocationMember, ExecutionPlan, InitialState, PlanBackendKind, PlanReadback,
         RunOptions,
     },
@@ -133,15 +137,39 @@ pub(super) fn run_shots_with_metrics(
         layout.probability_bytes,
         layout.row_bytes,
         layout.shot_u32_bytes,
+        layout.outcome_bytes,
         16,
     ] {
         preflight_allocation(bytes, limits)?;
     }
+    // The largest active shot grid and all backing operands are checked after
+    // byte/resource preflight, before creating buffers. Individual launches
+    // also check their actual rounded grid and bound independently.
+    let max_work = (layout.state_bytes / size_of::<f32>())
+        .max(layout.classical_bytes / size_of::<u32>())
+        .max(layout.probability_bytes / size_of::<f32>())
+        .max(shots);
+    let max_operand = max_work
+        .max(layout.row_bytes / size_of::<u32>())
+        .max(layout.outcome_bytes / size_of::<u32>());
+    shot_launch_geometry(&client, max_work, max_operand)?;
+    let max_outcomes = layout.probability_bytes / size_of::<f32>() / shots;
+    let largest_wide = WideTree::checked(shots, max_outcomes)?;
+    if let Some(tree) = &largest_wide {
+        preflight_allocation(tree.bytes(), limits)?;
+        tree.check_launch_sizes(|work, operands| {
+            shot_launch_geometry(&client, work, operands.max(max_operand)).map(|_| ())
+        })?;
+    }
+    let wide_storage = largest_wide
+        .as_ref()
+        .map(|tree| create_empty_buffer(&client, tree.bytes()))
+        .transpose()?;
     let mut state_re = create_zero_buffer(&client, layout.state_bytes)?;
     let mut state_im = create_zero_buffer(&client, layout.state_bytes)?;
     let classical = create_zero_buffer(&client, layout.classical_bytes.max(4))?;
     let status = create_zero_buffer(&client, layout.shot_u32_bytes)?;
-    let outcomes_handle = create_zero_buffer(&client, layout.shot_u32_bytes)?;
+    let outcomes_handle = create_zero_buffer(&client, layout.outcome_bytes)?;
     let probabilities = create_empty_buffer(&client, layout.probability_bytes.max(4))?;
     let rows = create_empty_buffer(&client, layout.row_bytes.max(4))?;
     let metadata = create_zero_buffer(&client, 16)?;
@@ -168,7 +196,11 @@ pub(super) fn run_shots_with_metrics(
     for gate in plan.circuit().gates() {
         if let Gate::Measurement { targets, cbits } = gate {
             let target_values: Vec<u32> = targets.iter().map(|v| *v as u32).collect();
-            let cbit_values: Vec<u32> = cbits.iter().map(|v| *v as u32).collect();
+            let cbit_values = cbits
+                .iter()
+                .copied()
+                .map(MetalShotLayout::classical_descriptor)
+                .collect::<Result<Vec<_>, _>>()?;
             let descriptor_bytes =
                 targets
                     .len()
@@ -184,34 +216,66 @@ pub(super) fn run_shots_with_metrics(
                     operation: "measurement outcome count",
                 },
             )?;
-            launch_measurement_probabilities(
-                &client,
-                &state_re,
-                &state_im,
-                &probabilities,
-                &target_handle,
-                shots,
-                layout.stride_elems,
-                layout.state_len,
-                targets.len(),
-                outcome_count,
-            )?;
-            launch_measurement_sample_write(
-                &client,
-                &probabilities,
-                &outcomes_handle,
-                &classical,
-                &status,
-                &target_handle,
-                &cbit_handle,
-                shots,
-                targets.len(),
-                outcome_count,
-                layout.classical_words.max(1),
-                actual_seed,
-                0,
-                measurement_ordinal,
-            )?;
+            if let Some(tree) = WideTree::checked(shots, outcome_count)? {
+                let ordinal = u32::try_from(measurement_ordinal).map_err(|_| {
+                    CoreError::ResourceSizeOverflow {
+                        operation: "measurement ordinal conversion",
+                    }
+                })?;
+                let tree_handle = wide_storage.as_ref().ok_or_else(|| {
+                    CoreError::BackendExecutionFailed("Metal wide shot storage missing".to_owned())
+                })?;
+                WideShot {
+                    real: &state_re,
+                    imaginary: &state_im,
+                    bins: &probabilities,
+                    tree_handle,
+                    selected: &outcomes_handle,
+                    classical: &classical,
+                    status: &status,
+                    targets: &target_handle,
+                    cbits: &cbit_handle,
+                    row_stride: layout.stride_elems,
+                    state_len: layout.state_len,
+                    target_count: targets.len(),
+                    outcomes: outcome_count,
+                    classical_words: layout.classical_words.max(1),
+                    seed: actual_seed,
+                    shot_offset: 0,
+                    ordinal,
+                }
+                .enqueue(&client, &tree, |work, operands| {
+                    shot_launch_geometry(&client, work, operands)
+                })?;
+            } else {
+                launch_measurement_probabilities(
+                    &client,
+                    &state_re,
+                    &state_im,
+                    &probabilities,
+                    &target_handle,
+                    shots,
+                    layout.stride_elems,
+                    layout.state_len,
+                    targets.len(),
+                    outcome_count,
+                )?;
+                launch_measurement_sample_write(
+                    &client,
+                    &probabilities,
+                    &outcomes_handle,
+                    &classical,
+                    &status,
+                    &target_handle,
+                    &cbit_handle,
+                    shots,
+                    targets.len(),
+                    outcome_count,
+                    layout.classical_words.max(1),
+                    actual_seed,
+                    measurement_ordinal,
+                )?;
+            }
             launch_measurement_collapse(
                 &client,
                 &state_re,
@@ -223,6 +287,7 @@ pub(super) fn run_shots_with_metrics(
                 layout.stride_elems,
                 layout.state_len,
                 targets.len(),
+                outcome_count,
             )?;
             measurement_ordinal =
                 measurement_ordinal
@@ -807,6 +872,30 @@ fn launch_ideal_counts(
         );
     })
 }
+// CubeCL's generic elementwise helper narrows ceil(work / cube units) to u32.
+// This path uses one grid axis, so use the validated x extent without that cast.
+// The width also represents the padding invocations and every bound passed
+// to the pointer/index metadata, not just the launch's active invocation count.
+fn shot_launch_geometry(
+    client: &Client,
+    work: usize,
+    operand_len: usize,
+) -> Result<(CubeCount, CubeDim, AddressType), CoreError> {
+    let cube_dim = CubeDim::new(client, work.min(u32::MAX as usize));
+    let grid = MetalShotGrid::checked(
+        work,
+        cube_dim.num_elems(),
+        client.properties().hardware.max_cube_count.0,
+    )?;
+    let address_type = shot_address_type(work, operand_len, grid.last_index);
+    validate_address_type(client, address_type)?;
+    Ok((CubeCount::new_1d(grid.cubes), cube_dim, address_type))
+}
+
+fn shot_address_type(work: usize, operand_len: usize, last_index: usize) -> AddressType {
+    required_address_type(work.max(operand_len).max(last_index), &[])
+}
+
 #[allow(dead_code, clippy::too_many_arguments)]
 fn launch_initialize_shots(
     client: &Client,
@@ -818,15 +907,15 @@ fn launch_initialize_shots(
     row_stride: usize,
     classical_words: usize,
 ) -> Result<(), CoreError> {
-    let work = shots
-        .checked_mul(row_stride.max(classical_words).max(1))
-        .ok_or(CoreError::ResourceSizeOverflow {
-            operation: "shot initialization dispatch size",
-        })?;
-    let cube_dim = CubeDim::new(client, work);
-    let cube_count = calculate_cube_count_elemwise(client, work, cube_dim);
-    let address_type = required_address_type(work, &[]);
-    validate_address_type(client, address_type)?;
+    let state_elements =
+        checked_metal_shot_elements(shots, row_stride, "shot initialization state elements")?;
+    let classical_elements = checked_metal_shot_elements(
+        shots,
+        classical_words,
+        "shot initialization classical elements",
+    )?;
+    let work = state_elements.max(classical_elements).max(shots);
+    let (cube_count, cube_dim, address_type) = shot_launch_geometry(client, work, work)?;
     // SAFETY: Every handle is allocated for the element count supplied below;
     // the checked dispatch size covers only those state, classical, and status buffers.
     launch_kernel("metal shot initialization launch failed", || unsafe {
@@ -835,9 +924,9 @@ fn launch_initialize_shots(
             cube_count,
             cube_dim,
             address_type,
-            BufferArg::from_raw_parts(state_re.clone(), shots * row_stride),
-            BufferArg::from_raw_parts(state_im.clone(), shots * row_stride),
-            BufferArg::from_raw_parts(classical.clone(), shots * classical_words),
+            BufferArg::from_raw_parts(state_re.clone(), state_elements),
+            BufferArg::from_raw_parts(state_im.clone(), state_elements),
+            BufferArg::from_raw_parts(classical.clone(), classical_elements),
             BufferArg::from_raw_parts(status.clone(), shots),
             shots,
             row_stride,
@@ -859,15 +948,22 @@ fn launch_measurement_probabilities(
     target_count: usize,
     outcome_count: usize,
 ) -> Result<(), CoreError> {
-    let work = shots
-        .checked_mul(outcome_count)
-        .ok_or(CoreError::ResourceSizeOverflow {
-            operation: "measurement probability dispatch size",
-        })?;
-    let cube_dim = CubeDim::new(client, work);
-    let cube_count = calculate_cube_count_elemwise(client, work, cube_dim);
-    let address_type = required_address_type(work.max(state_len), &[]);
-    validate_address_type(client, address_type)?;
+    let work = checked_metal_shot_elements(
+        shots,
+        outcome_count,
+        "measurement probability dispatch size",
+    )?;
+    let state_elements =
+        checked_metal_shot_elements(shots, row_stride, "measurement probability state elements")?;
+    let (cube_count, cube_dim, address_type) = shot_launch_geometry(
+        client,
+        work,
+        state_elements
+            .max(target_count)
+            .max(row_stride)
+            .max(state_len)
+            .max(shots),
+    )?;
     // SAFETY: State rows, probability output, and target descriptors are
     // allocated for the exact checked lengths passed to the launch.
     launch_kernel("metal measurement probability launch failed", || unsafe {
@@ -876,8 +972,8 @@ fn launch_measurement_probabilities(
             cube_count,
             cube_dim,
             address_type,
-            BufferArg::from_raw_parts(state_re.clone(), shots * row_stride),
-            BufferArg::from_raw_parts(state_im.clone(), shots * row_stride),
+            BufferArg::from_raw_parts(state_re.clone(), state_elements),
+            BufferArg::from_raw_parts(state_im.clone(), state_elements),
             BufferArg::from_raw_parts(probabilities.clone(), work),
             BufferArg::from_raw_parts(targets.clone(), target_count),
             shots,
@@ -903,22 +999,36 @@ fn launch_measurement_sample_write(
     outcome_count: usize,
     classical_words: usize,
     seed: u64,
-    global_shot_offset: usize,
     ordinal: usize,
 ) -> Result<(), CoreError> {
-    let cube_dim = CubeDim::new(client, shots);
-    let cube_count = calculate_cube_count_elemwise(client, shots, cube_dim);
-    let address_type = required_address_type(shots.max(outcome_count), &[]);
-    validate_address_type(client, address_type)?;
+    let probability_elements = checked_metal_shot_elements(
+        shots,
+        outcome_count,
+        "measurement sample probability elements",
+    )?;
+    let classical_elements = checked_metal_shot_elements(
+        shots,
+        classical_words,
+        "measurement sample classical elements",
+    )?;
+    let outcome_words = measurement_outcome_words(outcome_count);
+    let outcome_elements =
+        checked_metal_shot_elements(shots, outcome_words, "measurement sample outcome elements")?;
+    let (cube_count, cube_dim, address_type) = shot_launch_geometry(
+        client,
+        shots,
+        probability_elements
+            .max(classical_elements)
+            .max(outcome_elements)
+            .max(target_count)
+            .max(classical_words)
+            .max(outcome_count),
+    )?;
     let seed_low = seed as u32;
     let seed_high = (seed >> 32) as u32;
     let ordinal = u32::try_from(ordinal).map_err(|_| CoreError::ResourceSizeOverflow {
         operation: "measurement ordinal conversion",
     })?;
-    let global_shot_offset =
-        u32::try_from(global_shot_offset).map_err(|_| CoreError::ResourceSizeOverflow {
-            operation: "measurement shot offset conversion",
-        })?;
     // SAFETY: All handles are sized for the checked shot, outcome, classical,
     // status, and target/cbit lengths supplied to the generated launcher.
     launch_kernel("metal measurement sample launch failed", || unsafe {
@@ -927,9 +1037,9 @@ fn launch_measurement_sample_write(
             cube_count,
             cube_dim,
             address_type,
-            BufferArg::from_raw_parts(probabilities.clone(), shots * outcome_count),
-            BufferArg::from_raw_parts(outcomes.clone(), shots),
-            BufferArg::from_raw_parts(classical.clone(), shots * classical_words),
+            BufferArg::from_raw_parts(probabilities.clone(), probability_elements),
+            BufferArg::from_raw_parts(outcomes.clone(), outcome_elements),
+            BufferArg::from_raw_parts(classical.clone(), classical_elements),
             BufferArg::from_raw_parts(status.clone(), shots),
             BufferArg::from_raw_parts(targets.clone(), target_count),
             BufferArg::from_raw_parts(cbits.clone(), target_count),
@@ -939,8 +1049,9 @@ fn launch_measurement_sample_write(
             classical_words,
             seed_low,
             seed_high,
-            global_shot_offset,
+            0,
             ordinal,
+            outcome_words == 2,
         );
     })
 }
@@ -957,16 +1068,33 @@ fn launch_measurement_collapse(
     row_stride: usize,
     state_len: usize,
     target_count: usize,
+    outcome_count: usize,
 ) -> Result<(), CoreError> {
-    let work = shots
-        .checked_mul(state_len)
-        .ok_or(CoreError::ResourceSizeOverflow {
-            operation: "measurement collapse dispatch size",
-        })?;
-    let cube_dim = CubeDim::new(client, work);
-    let cube_count = calculate_cube_count_elemwise(client, work, cube_dim);
-    let address_type = required_address_type(work, &[]);
-    validate_address_type(client, address_type)?;
+    let work = checked_metal_shot_elements(shots, state_len, "measurement collapse dispatch size")?;
+    let state_elements =
+        checked_metal_shot_elements(shots, row_stride, "measurement collapse state elements")?;
+    let probability_elements = checked_metal_shot_elements(
+        shots,
+        outcome_count,
+        "measurement collapse probability elements",
+    )?;
+    let outcome_words = measurement_outcome_words(outcome_count);
+    let outcome_elements = checked_metal_shot_elements(
+        shots,
+        outcome_words,
+        "measurement collapse outcome elements",
+    )?;
+    let (cube_count, cube_dim, address_type) = shot_launch_geometry(
+        client,
+        work,
+        state_elements
+            .max(probability_elements)
+            .max(outcome_elements)
+            .max(target_count)
+            .max(state_len)
+            .max(row_stride)
+            .max(shots),
+    )?;
     // SAFETY: The checked launch covers exactly the allocated shot state rows;
     // outcomes, probabilities, and target descriptors use their planned lengths.
     launch_kernel("metal measurement collapse launch failed", || unsafe {
@@ -975,15 +1103,16 @@ fn launch_measurement_collapse(
             cube_count,
             cube_dim,
             address_type,
-            BufferArg::from_raw_parts(state_re.clone(), shots * row_stride),
-            BufferArg::from_raw_parts(state_im.clone(), shots * row_stride),
-            BufferArg::from_raw_parts(outcomes.clone(), shots),
-            BufferArg::from_raw_parts(probabilities.clone(), shots * (1usize << target_count)),
+            BufferArg::from_raw_parts(state_re.clone(), state_elements),
+            BufferArg::from_raw_parts(state_im.clone(), state_elements),
+            BufferArg::from_raw_parts(outcomes.clone(), outcome_elements),
+            BufferArg::from_raw_parts(probabilities.clone(), probability_elements),
             BufferArg::from_raw_parts(targets.clone(), target_count),
             shots,
             row_stride,
             state_len,
             target_count,
+            outcome_words == 2,
         );
     })
 }
@@ -999,10 +1128,23 @@ fn launch_sparse_aggregation(
     classical_words: usize,
     row_words: usize,
 ) -> Result<(), CoreError> {
-    let cube_dim = CubeDim::new(client, 1);
-    let cube_count = calculate_cube_count_elemwise(client, 1, cube_dim);
-    let address_type = required_address_type(shots.max(row_words), &[]);
-    validate_address_type(client, address_type)?;
+    let classical_elements = checked_metal_shot_elements(
+        shots,
+        classical_words,
+        "shot aggregation classical elements",
+    )?;
+    let row_elements =
+        checked_metal_shot_elements(shots, row_words, "shot aggregation row elements")?;
+    let (cube_count, cube_dim, address_type) = shot_launch_geometry(
+        client,
+        1,
+        classical_elements
+            .max(row_elements)
+            .max(shots)
+            .max(classical_words)
+            .max(row_words)
+            .max(4),
+    )?;
     // SAFETY: Classical/status inputs and sparse row/metadata outputs are
     // allocated for the exact checked lengths passed to the launcher.
     launch_kernel("metal sparse aggregation launch failed", || unsafe {
@@ -1011,13 +1153,249 @@ fn launch_sparse_aggregation(
             cube_count,
             cube_dim,
             address_type,
-            BufferArg::from_raw_parts(classical.clone(), shots * classical_words),
+            BufferArg::from_raw_parts(classical.clone(), classical_elements),
             BufferArg::from_raw_parts(status.clone(), shots),
-            BufferArg::from_raw_parts(rows.clone(), shots * row_words),
+            BufferArg::from_raw_parts(rows.clone(), row_elements),
             BufferArg::from_raw_parts(metadata.clone(), 4),
             shots,
             classical_words,
             row_words,
         );
     })
+}
+
+#[test]
+#[cfg(target_pointer_width = "64")]
+fn metal_shot_address_uses_both_operand_extent_and_idle_grid_index() {
+    let u32_max = u32::MAX as usize;
+    assert_eq!(shot_address_type(u32_max, 8, u32_max), AddressType::U32);
+    assert_eq!(shot_address_type(1, u32_max + 1, 31), AddressType::U64);
+    assert_eq!(
+        shot_address_type(u32_max, 8, u32_max + 32),
+        AddressType::U64
+    );
+    assert_eq!(shot_address_type(u32_max + 1, 8, u32_max), AddressType::U64);
+}
+
+#[test]
+#[ignore = "requires Apple Silicon Metal runtime"]
+fn metal_shot_shader_widths_preserve_projection_writes_and_errors() -> Result<(), CoreError> {
+    let client = metal_client()?;
+    let shots = 4usize;
+    let classical_words = 4usize;
+    let row_words = classical_words + 2;
+    let probabilities = [0.0f32, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0];
+    let initial = [0x1234_5678u32, 1, 2, 0];
+    let clear = [0x1234_5678u32, 1, 0, 0];
+    let targets = create_buffer(&client, u32::as_bytes(&[0u32]))?;
+    let cbits = create_buffer(&client, u32::as_bytes(&[65u32]))?;
+    let probability = create_buffer(&client, f32::as_bytes(&probabilities))?;
+    let (grid, dim, _) = shot_launch_geometry(&client, shots, shots * classical_words)?;
+
+    for address_type in [AddressType::U32, AddressType::U64] {
+        // Force each address representation on a *small* fixture. This does
+        // not request a large allocation or a wide grid.
+        validate_address_type(&client, address_type)?;
+        let classical = create_buffer(&client, u32::as_bytes(&initial.repeat(shots)))?;
+        let status = create_buffer(&client, u32::as_bytes(&[0u32, 0, 0, 7]))?;
+        let outcomes = create_zero_buffer(&client, shots * size_of::<u32>())?;
+        // SAFETY: The descriptor has one target at bit 0 and destination 65;
+        // the buffers cover four shots, two outcomes and four words per shot.
+        launch_kernel("metal measurement sample test launch failed", || unsafe {
+            measurement_sample_write_kernel::launch_unchecked(
+                &client,
+                grid.clone(),
+                dim,
+                address_type,
+                BufferArg::from_raw_parts(probability.clone(), probabilities.len()),
+                BufferArg::from_raw_parts(outcomes.clone(), shots),
+                BufferArg::from_raw_parts(classical.clone(), shots * classical_words),
+                BufferArg::from_raw_parts(status.clone(), shots),
+                BufferArg::from_raw_parts(targets.clone(), 1),
+                BufferArg::from_raw_parts(cbits.clone(), 1),
+                shots,
+                1,
+                2,
+                classical_words,
+                u32::MAX,
+                u32::MAX,
+                0,
+                0,
+                false,
+            );
+        })?;
+        sync_client(&client, &[&outcomes, &classical, &status])?;
+        let outcome_bytes = read_buffer(&client, outcomes.clone())?;
+        let classical_bytes = read_buffer(&client, classical.clone())?;
+        let status_bytes = read_buffer(&client, status.clone())?;
+        assert_eq!(
+            checked_readback::<u32>(&outcome_bytes, shots, "test outcomes")?,
+            [1, 0, 0, 0]
+        );
+        assert_eq!(
+            checked_readback::<u32>(&status_bytes, shots, "test statuses")?,
+            [0, 0, 5, 7]
+        );
+        assert_eq!(
+            checked_readback::<u32>(&classical_bytes, shots * classical_words, "test classical")?,
+            [initial, clear, clear, clear].as_flattened(),
+        );
+
+        let state_len = 2;
+        let row_stride = 4;
+        let copy = |lanes: &[f32]| create_buffer(&client, f32::as_bytes(lanes));
+        // Exercise the collapse leaf independently: selected amplitudes have
+        // exact norm 1, and the discarded finite sentinels and padding differ.
+        let re = copy(&[
+            3., -1., 9., 8., 0., 3., 9., 8., 5., 7., 9., 8., 5., 7., 9., 8.,
+        ])?;
+        let im = copy(&[
+            0., 0., 0., 0., 1., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0.,
+        ])?;
+        let state_elements = shots * row_stride;
+        let (grid, dim, _) = shot_launch_geometry(&client, shots * state_len, state_elements)?;
+        // SAFETY: State rows have two active plus two padding lanes; all
+        // provided results and descriptors are in range for the same four shots.
+        launch_kernel("metal measurement collapse test launch failed", || unsafe {
+            measurement_collapse_kernel::launch_unchecked(
+                &client,
+                grid,
+                dim,
+                address_type,
+                BufferArg::from_raw_parts(re.clone(), state_elements),
+                BufferArg::from_raw_parts(im.clone(), state_elements),
+                BufferArg::from_raw_parts(outcomes.clone(), shots),
+                BufferArg::from_raw_parts(probability.clone(), probabilities.len()),
+                BufferArg::from_raw_parts(targets.clone(), 1),
+                shots,
+                row_stride,
+                state_len,
+                1,
+                false,
+            );
+        })?;
+        sync_client(&client, &[&re, &im])?;
+        let re = read_buffer(&client, re)?;
+        let im = read_buffer(&client, im)?;
+        assert_eq!(
+            checked_readback::<f32>(&re, state_elements, "test real projection")?,
+            [0., -1., 9., 8., 0., 0., 9., 8., 0., 0., 9., 8., 0., 0., 9., 8.]
+        );
+        assert_eq!(
+            checked_readback::<f32>(&im, state_elements, "test imaginary projection")?,
+            [0., 0., 0., 0., 1., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0.]
+        );
+
+        let row_elements = shots * row_words;
+        let rows = create_zero_buffer(&client, row_elements * size_of::<u32>())?;
+        let metadata = create_zero_buffer(&client, 4 * size_of::<u32>())?;
+        let (grid, dim, _) = shot_launch_geometry(&client, 1, row_elements)?;
+        launch_kernel(
+            "metal measurement aggregate test launch failed",
+            // SAFETY: The allocation holds one possible row per shot, plus fixed
+            // aggregate metadata. Its two count lanes follow the four key lanes.
+            || unsafe {
+                aggregate_sparse_counts_kernel::launch_unchecked(
+                    &client,
+                    grid,
+                    dim,
+                    address_type,
+                    BufferArg::from_raw_parts(classical.clone(), shots * classical_words),
+                    BufferArg::from_raw_parts(status.clone(), shots),
+                    BufferArg::from_raw_parts(rows.clone(), row_elements),
+                    BufferArg::from_raw_parts(metadata.clone(), 4),
+                    shots,
+                    classical_words,
+                    row_words,
+                );
+            },
+        )?;
+        sync_client(&client, &[&rows, &metadata])?;
+        let row_bytes = read_buffer(&client, rows)?;
+        let words = checked_readback::<u32>(&row_bytes, row_elements, "test aggregate rows")?;
+        assert_eq!(
+            words[..2 * row_words],
+            [initial[0], 1, 2, 0, 1, 0, clear[0], 1, 0, 0, 3, 0]
+        );
+        let metadata_bytes = read_buffer(&client, metadata)?;
+        let meta = checked_readback::<u32>(&metadata_bytes, 4, "test metadata")?;
+        assert_eq!(meta, [5, 2, 0, 0]);
+        assert!(matches!(
+            decode_shot_metadata(meta, shots),
+            Err(CoreError::BackendExecutionFailed(_))
+        ));
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires Apple Silicon Metal runtime"]
+fn metal_compact_sample_counts_capacity() -> Result<(), CoreError> {
+    let client = metal_client()?;
+    let counts = [0u32, 3, 0, 1, 0, 4, 0, 0];
+    let dense = create_buffer(&client, u32::as_bytes(&counts))?;
+
+    // Check device output both at capacity and with one row truncated.
+    let ordered = [1u32, 3, 3, 1, 5, 4];
+    for (capacity, expected_metadata) in [(3, [0u32, 3, 0, 0]), (2, [1, 2, 0, 0])] {
+        let expected_rows = &ordered[..2 * capacity];
+        let rows = create_zero_buffer(&client, std::mem::size_of_val(expected_rows))?;
+        let metadata = create_buffer(&client, u32::as_bytes(&[u32::MAX; 4]))?;
+        launch_compact_sample_counts(&client, &dense, &rows, &metadata, counts.len(), capacity)?;
+        sync_client(&client, &[&metadata, &rows])?;
+
+        let metadata = read_buffer(&client, metadata)?;
+        assert_eq!(
+            checked_readback::<u32>(&metadata, 4, "compact sample metadata")?,
+            expected_metadata,
+            "capacity {capacity}"
+        );
+        let rows = read_buffer(&client, rows)?;
+        assert_eq!(
+            checked_readback::<u32>(&rows, expected_rows.len(), "compact sample rows")?,
+            expected_rows,
+            "capacity {capacity}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires Apple Silicon Metal runtime"]
+fn metal_sparse_counts_compare_high_limb() -> Result<(), CoreError> {
+    let client = metal_client()?;
+    // M-008: 66 classical bits, identical low 64 bits, different high limbs.
+    let a = [1u32, 0, 2, 0];
+    let b = [1u32, 0, 1, 0];
+    let keys = [a, b, a, b, a];
+    let shots = keys.len();
+    let row_words = a.len() + 2;
+    let classical = create_buffer(&client, u32::as_bytes(keys.as_flattened()))?;
+    let status = create_zero_buffer(&client, shots * size_of::<u32>())?;
+    let rows = create_zero_buffer(&client, shots * row_words * size_of::<u32>())?;
+    let metadata = create_buffer(&client, u32::as_bytes(&[u32::MAX; 4]))?;
+    launch_sparse_aggregation(
+        &client,
+        &classical,
+        &status,
+        &rows,
+        &metadata,
+        shots,
+        a.len(),
+        row_words,
+    )?;
+    sync_client(&client, &[&metadata, &rows])?;
+
+    // Check first-seen keys and counts in low-word-first order.
+    let metadata = read_buffer(&client, metadata)?;
+    let metadata = checked_readback::<u32>(&metadata, 4, "shot metadata")?;
+    let rows = read_buffer(&client, rows)?;
+    let rows = checked_readback::<u32>(&rows, shots * row_words, "shot aggregation rows")?;
+    assert_eq!(
+        &rows[..2 * row_words],
+        [1, 0, 2, 0, 3, 0, 1, 0, 1, 0, 2, 0],
+        "metadata {metadata:?}"
+    );
+    assert_eq!(metadata, [0, 2, 0, 0]);
+    Ok(())
 }

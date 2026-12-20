@@ -289,24 +289,8 @@ fn checked_sizing(
             },
         )?);
     }
-    let mut max_unitary_resources = 0usize;
-    for gate in request.circuit.gates() {
-        if let crate::gate::Gate::UnitaryMatrix(matrix) = gate {
-            if matrix.targets().len() >= 2 {
-                let mut gate_bytes = 0usize;
-                for bytes in resource::unitary_resource_allocation_bytes(matrix.targets().len())? {
-                    gate_bytes =
-                        checked_add(gate_bytes, bytes, "CUDA trajectory gate allocation total")?;
-                }
-                max_unitary_resources = max_unitary_resources.max(gate_bytes);
-            }
-        }
-    }
-    device_bytes = checked_add(
-        device_bytes,
-        max_unitary_resources,
-        "CUDA trajectory peak device allocation total",
-    )?;
+    let unitary_upload_peak =
+        crate::simulator::resource::cuda_unitary_upload_peak(request.circuit.gates(), 0)?;
     let retained_host_bytes = count_bytes
         .checked_add(branch_bytes)
         .and_then(|bytes| bytes.checked_add(target_host_bytes))
@@ -324,10 +308,17 @@ fn checked_sizing(
         .ok_or(CoreError::ResourceSizeOverflow {
             operation: "CUDA trajectory upload host allocation total",
         })?;
-    let host_bytes = initialization_host_bytes.max(channel_upload_host_bytes);
+    let gate_peak = checked_add(
+        retained_host_bytes,
+        unitary_upload_peak,
+        "CUDA trajectory gate upload peak",
+    )?;
+    let phase_peak = initialization_host_bytes
+        .max(channel_upload_host_bytes)
+        .max(gate_peak);
     let _checked_peak_bytes =
         device_bytes
-            .checked_add(host_bytes)
+            .checked_add(phase_peak)
             .ok_or(CoreError::ResourceSizeOverflow {
                 operation: "CUDA trajectory peak allocation total",
             })?;

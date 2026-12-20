@@ -170,34 +170,33 @@ def collect(run_id: int) -> None:
         "GITHUB_RUN_ID": origin["run_id"],
         "GITHUB_RUN_ATTEMPT": origin["run_attempt"],
     }
-    # Preserve the source-level checks that could not run on the hosted VM.
-    if receipt["quality_run"]:
-        for command in (
-            ["just", "test-metal"],
-            [
-                "uv",
-                "run",
-                "--locked",
-                "--no-sync",
-                "cargo",
-                "test",
-                "-p",
-                "qulomb-core",
-                "--features",
-                "metal",
-                "--test",
-                "metal_simulator",
-                "metal_native_sample_counts_do_not_reject_statevectors_over_retired_state_size_cap",
-                "--",
-                "--ignored",
-                "--exact",
-                "--test-threads=1",
-            ],
-        ):
-            subprocess.run(
-                ["nix", "develop", "--command", *command], check=True, env=clean_env, stdout=2
-            )
-        receipt["source_metal"] = ["suite", "large-state"]
+    # Hosted builds do not exercise the GPU. Require both checks for every candidate.
+    for command in (
+        ["just", "test-metal"],
+        [
+            "uv",
+            "run",
+            "--locked",
+            "--no-sync",
+            "cargo",
+            "test",
+            "-p",
+            "qulomb-core",
+            "--features",
+            "metal",
+            "--test",
+            "metal_simulator",
+            "metal_native_sample_counts_do_not_reject_statevectors_over_retired_state_size_cap",
+            "--",
+            "--ignored",
+            "--exact",
+            "--test-threads=1",
+        ],
+    ):
+        subprocess.run(
+            ["nix", "develop", "--command", *command], check=True, env=clean_env, stdout=2
+        )
+    receipt["source_metal"] = ["suite", "large-state"]
     with tempfile.TemporaryDirectory(prefix="qulomb-candidate-inputs-") as tmp:
         for target in MAC:
             directory = Path(tmp) / target
@@ -249,16 +248,15 @@ def finalize(raw: str) -> None:
         and set(receipt["mac"]) == set(MAC),
         "receipt source/tree/run/quality/targets mismatch",
     )
-    if receipt["quality_run"]:
-        require(
-            receipt.get("source_metal") == ["suite", "large-state"],
-            "physical Mac source Metal suite and large-state check required",
-        )
+    require(
+        receipt.get("source_metal") == ["suite", "large-state"],
+        "physical Mac source Metal suite and large-state check required",
+    )
     custody = {
         "origin": origin,
         "quality_run": receipt["quality_run"],
         "artifacts": {},
-        "source_metal": receipt.get("source_metal", []),
+        "source_metal": receipt["source_metal"],
     }
     with tempfile.TemporaryDirectory(prefix="qulomb-candidate-freeze-") as tmp:
         directory = Path(tmp)

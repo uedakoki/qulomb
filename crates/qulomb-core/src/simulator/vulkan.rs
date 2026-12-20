@@ -38,6 +38,15 @@ fn backend_work<T>(operation: &str, work: impl FnOnce() -> T) -> Result<T, CoreE
         .map_err(|_| CoreError::BackendExecutionFailed(format!("vulkan {operation} panicked")))
 }
 
+fn allocate<T>(requested_bytes: usize, work: impl FnOnce(usize) -> T) -> Result<T, CoreError> {
+    catch_unwind(AssertUnwindSafe(|| work(requested_bytes))).map_err(|_| {
+        CoreError::ResourceAllocationFailed {
+            requested_bytes,
+            message: "vulkan buffer allocation panicked".to_owned(),
+        }
+    })
+}
+
 impl VulkanContext {
     // Select an exact adapter name rather than accepting an implicit CPU adapter.
     pub(crate) fn new(adapter_name: &str) -> Result<Self, CoreError> {
@@ -167,7 +176,9 @@ fn request_plan<'a>(
         PlanBackendKind::VulkanDirect,
         &[
             DeviceAllocationMember::Output(bytes),
-            DeviceAllocationMember::Contribution(bytes),
+            // The in-place Z reduction buffer is allocated before dispatch and
+            // retained through readback, just like the probability output.
+            DeviceAllocationMember::Output(bytes),
             DeviceAllocationMember::Output(4),
         ],
         PlanReadback::Buffer {
@@ -283,14 +294,10 @@ impl VulkanContext {
         z_target: usize,
     ) -> Result<VulkanResult, CoreError> {
         let plan = request_plan(circuit, options, z_target)?;
-        self.execute(&plan, z_target)
+        self.execute(plan, z_target)
     }
 
-    fn execute(
-        &self,
-        plan: &ExecutionPlan<'_>,
-        z_target: usize,
-    ) -> Result<VulkanResult, CoreError> {
+    fn execute(&self, plan: ExecutionPlan<'_>, z_target: usize) -> Result<VulkanResult, CoreError> {
         let client = &self.client;
         if !client.properties().supports_address(AddressType::U32) {
             return Err(CoreError::UnsupportedCapability(
@@ -298,7 +305,7 @@ impl VulkanContext {
             ));
         }
         let memory = &client.properties().memory;
-        preflight(plan, &self.limits, memory.max_page_size, memory.alignment)?;
+        preflight(&plan, &self.limits, memory.max_page_size, memory.alignment)?;
         let len = state_len(plan.circuit().n_qubits())?;
         let bytes = checked_bytes(len)?;
         let mut state = plan.initial_state().materialize(len, Precision::F32)?;
@@ -308,20 +315,11 @@ impl VulkanContext {
             ));
         };
         // Keep buffer allocation panics separate from launch/sync/readback failures.
-        let (re_handle, im_handle, probabilities, contributions, scalar) =
-            catch_unwind(AssertUnwindSafe(|| {
-                (
-                    client.create_from_slice(f32::as_bytes(re)),
-                    client.create_from_slice(f32::as_bytes(im)),
-                    client.empty(bytes),
-                    client.empty(bytes),
-                    client.empty(4),
-                )
-            }))
-            .map_err(|_| CoreError::ResourceAllocationFailed {
-                requested_bytes: bytes,
-                message: "vulkan buffer allocation panicked".to_owned(),
-            })?;
+        let re_handle = allocate(bytes, |_| client.create_from_slice(f32::as_bytes(re)))?;
+        let im_handle = allocate(bytes, |_| client.create_from_slice(f32::as_bytes(im)))?;
+        let probabilities = allocate(bytes, |size| client.empty(size))?;
+        let contributions = allocate(bytes, |size| client.empty(size))?;
+        let scalar = allocate(4, |size| client.empty(size))?;
         // SAFETY: This closure is used only for the preflighted len-element f32 buffers.
         let arg = |handle: &cubecl::server::Handle| unsafe {
             BufferArg::from_raw_parts(handle.clone(), len)
@@ -329,6 +327,7 @@ impl VulkanContext {
         backend_work("kernel dispatch", || {
             for gate in plan.circuit().gates() {
                 if let Some((target, matrix)) = gate.single_qubit_matrix() {
+                    let [r00, i00, r01, i01, r10, i10, r11, i11] = matrix.kernel_entries();
                     let (count, dim) = dimensions(len / 2);
                     // SAFETY: Validated gate target gives disjoint pairs within two len-element buffers.
                     unsafe {
@@ -342,14 +341,14 @@ impl VulkanContext {
                             1u32 << target,
                             0,
                             len / 2,
-                            matrix.re[0],
-                            matrix.im[0],
-                            matrix.re[1],
-                            matrix.im[1],
-                            matrix.re[2],
-                            matrix.im[2],
-                            matrix.re[3],
-                            matrix.im[3],
+                            r00,
+                            i00,
+                            r01,
+                            i01,
+                            r10,
+                            i10,
+                            r11,
+                            i11,
                         );
                     }
                 } else if let Gate::Cnot { control, target } = gate {
@@ -419,6 +418,7 @@ impl VulkanContext {
                 );
             }
         })?;
+        drop(plan);
         backend_work("sync", || cubecl::future::block_on(client.sync()))?.map_err(|error| {
             CoreError::BackendExecutionFailed(format!("vulkan synchronization failed: {error}"))
         })?;
@@ -528,6 +528,14 @@ mod tests {
                 "vulkan prototype supports H/X/Rx/Ry/Rz/CNOT only"
             ))
         ));
+        let mut unsupported = CircuitBuilder::new(1).unwrap();
+        unsupported.u1(0, 1e40).unwrap();
+        assert!(matches!(
+            request_plan(&unsupported.build().unwrap(), zero_options(), 0),
+            Err(CoreError::UnsupportedCapability(
+                "vulkan prototype supports H/X/Rx/Ry/Rz/CNOT only"
+            ))
+        ));
         let wide = CircuitBuilder::new(32).unwrap().build().unwrap();
         assert!(matches!(
             request_plan(&wide, zero_options(), 0),
@@ -554,6 +562,19 @@ mod tests {
         assert!(
             admit_features(wgpu::Features::SHADER_INT64 | wgpu::Features::PASSTHROUGH_SHADERS)
                 .is_ok()
+        );
+    }
+
+    #[test]
+    fn readback_peak_includes_the_retained_reduction_buffer() {
+        let circuit = CircuitBuilder::new(10).unwrap().build().unwrap();
+        let plan = request_plan(&circuit, zero_options(), 0).unwrap();
+        let plane = 1024 * size_of::<f32>();
+        let device = 4 * plane + 4;
+        let raw = 3 * plane + 4;
+        assert_eq!(
+            plan.resource_estimate().temporary_bytes(),
+            device + raw + plane
         );
     }
 
@@ -626,6 +647,14 @@ mod tests {
 
     #[test]
     fn readback_and_backend_errors_keep_their_categories() {
+        for bytes in [4, 32] {
+            assert_eq!(allocate(bytes, |size| size).unwrap(), bytes);
+            assert!(matches!(
+                allocate(bytes, |_| panic!("injected allocation failure")),
+                Err(CoreError::ResourceAllocationFailed { requested_bytes, .. })
+                    if requested_bytes == bytes
+            ));
+        }
         let values = [1.0f32, 2.0];
         assert_eq!(decode(f32::as_bytes(&values), 2).unwrap(), values);
         assert!(matches!(
@@ -645,6 +674,169 @@ mod tests {
             backend_work("injected runtime failure", || panic!("injection")),
             Err(CoreError::BackendExecutionFailed(_))
         ));
+    }
+
+    #[cfg(target_pointer_width = "64")]
+    #[test]
+    fn width_cutoff_and_preflight_precedence_need_no_state_allocation() {
+        let circuit = CircuitBuilder::new(31).unwrap().build().unwrap();
+        let mut wrong_gate = CircuitBuilder::new(32).unwrap();
+        wrong_gate.z(0).unwrap();
+        let wrong_gate = wrong_gate.build().unwrap();
+        let wide = CircuitBuilder::new(32).unwrap().build().unwrap();
+        assert!(matches!(
+            request_plan(&wide, zero_options(), 32),
+            Err(CoreError::QubitOutOfRange(32))
+        ));
+        assert!(matches!(
+            request_plan(&wrong_gate, zero_options(), 0),
+            Err(CoreError::UnsupportedCapability(
+                "vulkan prototype supports H/X/Rx/Ry/Rz/CNOT only"
+            ))
+        ));
+        assert!(matches!(
+            request_plan(&wide, zero_options(), 0),
+            Err(CoreError::UnsupportedCapability(
+                "vulkan prototype requires U32 addresses"
+            ))
+        ));
+        assert!(matches!(
+            request_plan(
+                &wrong_gate,
+                RunOptions {
+                    precision: Precision::F64,
+                    initial_state: InitialState::Zero,
+                },
+                32,
+            ),
+            Err(CoreError::UnsupportedCapability(
+                "vulkan prototype supports only f32"
+            ))
+        ));
+        // The plan contains sizes, not 2^31-element arrays.
+        let plan = request_plan(&circuit, zero_options(), 30).unwrap();
+        let limits = wgpu::Limits {
+            max_buffer_size: u64::MAX,
+            max_storage_buffer_binding_size: u64::MAX,
+            max_compute_workgroups_per_dimension: 65_535,
+            ..wgpu::Limits::default()
+        };
+        assert_eq!(
+            preflight(&plan, &limits, u64::MAX, 256),
+            Err(CoreError::ResourceLimitExceeded {
+                requested_bytes: 1usize << 33,
+                limit_bytes: 65_535 * 64 * 4,
+            })
+        );
+    }
+
+    #[test]
+    fn plan_handoff_keeps_all_gates_and_f32_plane_order() {
+        let mut circuit = CircuitBuilder::new(1).unwrap();
+        for _ in 0..64 {
+            circuit.h(0).unwrap();
+        }
+        circuit.x(0).unwrap();
+        let circuit = circuit.build().unwrap();
+        let plan = request_plan(
+            &circuit,
+            RunOptions {
+                precision: Precision::F32,
+                initial_state: InitialState::F32StateVector {
+                    re: &[0.0, -1.0],
+                    im: &[0.0, 0.0],
+                },
+            },
+            0,
+        )
+        .unwrap();
+        assert_eq!(plan.circuit().gates().len(), 65);
+        assert!(matches!(plan.circuit().gates()[64], Gate::X { target: 0 }));
+        let mut state = plan.initial_state().materialize(2, Precision::F32).unwrap();
+        let StateVectorPartsMut::F32 { re, im } = state.parts_mut() else {
+            panic!("Vulkan input plan must contain f32");
+        };
+        assert_eq!(re, [0.0, -1.0]);
+        assert_eq!(im, [0.0, 0.0]);
+        re.copy_from_slice(&[0.5, 0.0]);
+        im.copy_from_slice(&[0.0, -0.25]);
+        let StateVectorParts::F32 { re, im } = state.parts() else {
+            panic!("Vulkan output plan must contain f32");
+        };
+        assert_eq!(re, [0.5, 0.0]);
+        assert_eq!(im, [0.0, -0.25]);
+    }
+
+    #[test]
+    #[ignore = "requires an explicitly named physical Vulkan GPU"]
+    fn hardware_analytic_state_and_z() {
+        let adapter =
+            std::env::var("QULOMB_VULKAN_ADAPTER").expect("set exact Vulkan adapter name");
+        let context = VulkanContext::new(&adapter).expect("Vulkan/SPIR-V initialization");
+        assert!(matches!(
+            context.info.device_type,
+            wgpu::DeviceType::DiscreteGpu | wgpu::DeviceType::IntegratedGpu
+        ));
+        let check = |circuit: Circuit,
+                     initial_state,
+                     z_target,
+                     re: [f32; 4],
+                     im: [f32; 4],
+                     probabilities: [f32; 4],
+                     z| {
+            let options = RunOptions {
+                initial_state,
+                ..zero_options()
+            };
+            let actual = context.run(&circuit, options, z_target).unwrap();
+            let StateVectorParts::F32 {
+                re: actual_re,
+                im: actual_im,
+            } = actual.state.parts()
+            else {
+                panic!("Vulkan must return f32");
+            };
+            let test = |actual: &[f32], expected: &[f32]| {
+                assert_eq!(actual.len(), expected.len());
+                for (a, b) in actual.iter().zip(expected) {
+                    assert!((a - b).abs() <= 1e-5, "{a} != {b}");
+                }
+            };
+            test(actual_re, &re);
+            test(actual_im, &im);
+            test(&actual.probabilities, &probabilities);
+            test(&[actual.z_expectation], &[z]);
+        };
+        use std::f64::consts::PI;
+        let u = 0.5 * std::f32::consts::FRAC_1_SQRT_2;
+        let v = 3.0f32.sqrt() * u;
+        let mut phase = CircuitBuilder::new(2).unwrap();
+        phase.x(1).unwrap();
+        phase.ry(0, PI / 3.0).unwrap();
+        phase.cnot(0, 1).unwrap();
+        phase.rz(0, PI / 2.0).unwrap();
+        check(
+            phase.build().unwrap(),
+            InitialState::Zero,
+            1,
+            [0.0, u, v, 0.0],
+            [0.0, u, -v, 0.0],
+            [0.0, 0.25, 0.75, 0.0],
+            -0.5,
+        );
+
+        let mut pair = CircuitBuilder::new(2).unwrap();
+        pair.h(1).unwrap();
+        pair.rx(0, PI / 3.0).unwrap();
+        check(
+            pair.build().unwrap(),
+            InitialState::Basis(2),
+            0,
+            [v, 0.0, -v, 0.0],
+            [0.0, -u, 0.0, u],
+            [0.375, 0.125, 0.375, 0.125],
+            0.5,
+        );
     }
 
     fn assert_parity(
@@ -826,6 +1018,47 @@ mod tests {
             },
             0,
         );
+        // Independent MPFR factors + dense little-endian tensor action, not
+        // parity against the now-shared CPU coefficient path.
+        let mut wide_angles = CircuitBuilder::new(3).unwrap();
+        wide_angles.rx(2, 1e40).unwrap();
+        wide_angles.ry(0, 1e30).unwrap();
+        wide_angles.rz(0, 1e40).unwrap();
+        wide_angles.cnot(0, 2).unwrap();
+        wide_angles.rx(0, 1e40).unwrap();
+        let actual = context
+            .run(
+                &wide_angles.build().unwrap(),
+                RunOptions {
+                    precision: Precision::F32,
+                    initial_state: InitialState::F32StateVector {
+                        re: &[0.0, 0.0, 0.5, 0.0, 0.0, 0.0, 0.0, -0.5],
+                        im: &[0.0, 0.0, 0.5, 0.0, 0.0, 0.0, 0.0, 0.5],
+                    },
+                },
+                0,
+            )
+            .unwrap();
+        let StateVectorParts::F32 { re, im } = actual.state.parts() else {
+            panic!("f32 state")
+        };
+        let want = [
+            (0x3fabcdb83ee2cd7a, 0xbfddfd5c157ca226),
+            (0x3fddfd5c157ca226, 0x3fe52274963d3f05),
+            (0x3fc65398ceb6d853, 0x3f94b2f595e1699f),
+            (0xbfcf77e3d050a7ff, 0x3fc65398ceb6d853),
+        ];
+        for i in 0..8 {
+            let (r, j) = if i & 2 == 0 {
+                (0.0, 0.0)
+            } else {
+                let (r, j) = want[(i >> 2) * 2 + (i & 1)];
+                (f64::from_bits(r), f64::from_bits(j))
+            };
+            assert!((f64::from(re[i]) - r).abs() <= 1e-5);
+            assert!((f64::from(im[i]) - j).abs() <= 1e-5);
+            assert!((f64::from(actual.probabilities[i]) - (r * r + j * j)).abs() <= 1e-5);
+        }
         let after_runs = DEVICE_REGISTRATIONS.load(std::sync::atomic::Ordering::Relaxed);
         assert_eq!(
             after_runs, initialized,

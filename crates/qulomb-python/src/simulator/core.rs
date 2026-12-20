@@ -21,6 +21,7 @@ pub(super) const CUDA_UNSUPPORTED_OPERATION: &str =
 
 /// Core output for a statevector execution before Python materialization.
 pub(super) struct StateVectorCoreResult {
+    pub(super) device: Device,
     pub(super) state: StateVector,
     pub(super) host_device_transfer_seconds: f64,
     pub(super) kernel_dispatch_count: Option<usize>,
@@ -125,6 +126,7 @@ pub(super) fn run_statevector(
         }
     };
     Ok(StateVectorCoreResult {
+        device,
         state,
         host_device_transfer_seconds,
         kernel_dispatch_count,

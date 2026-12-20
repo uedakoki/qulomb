@@ -10,7 +10,63 @@ use crate::error::CoreError;
 mod cuda;
 
 #[cfg(feature = "cuda")]
+pub use cuda::cuda_f32_norm_accepted;
+#[cfg(feature = "cuda")]
 pub(crate) use cuda::PreparedCudaState;
+
+#[cfg(any(feature = "metal", feature = "cuda"))]
+use cubecl::prelude::{AddressType, Client, CubeCount, CubeDim};
+
+/// Split the wide group count before narrowing individual axes. Gate work is
+/// a nonzero power of two (a full state or its pairs). Rounding the last
+/// occupied axis adds less than one preceding slab of idle lanes.
+#[cfg(any(feature = "metal", feature = "cuda", test))]
+fn gate_axes(work: usize, units: u32, limits: (u32, u32, u32)) -> Option<([u32; 3], u64)> {
+    let (mx, my, mz) = limits;
+    if work == 0 || units == 0 || mx == 0 || my == 0 {
+        return None;
+    }
+    let groups = work.div_ceil(units as usize);
+    let x = groups.min(mx as usize);
+    let rows = groups.div_ceil(x);
+    let y = rows.min(my as usize);
+    let z = rows.div_ceil(y);
+    if z > mz as usize {
+        return None;
+    }
+    // Each factor fits u32. Even the last lane of a 2^64-lane grid fits u64.
+    let last = (x as u128) * (y as u128) * (z as u128) * u128::from(units) - 1;
+    Some(([x as u32, y as u32, z as u32], u64::try_from(last).ok()?))
+}
+
+#[cfg(any(feature = "metal", feature = "cuda"))]
+pub(super) fn gate_grid(
+    client: &Client,
+    work: usize,
+    address: AddressType,
+) -> Result<(CubeCount, CubeDim, AddressType), String> {
+    let properties = client.properties();
+    let hardware = &properties.hardware;
+    if hardware.plane_size_max == 0 || hardware.plane_size_max > hardware.max_units_per_cube {
+        return Err("invalid gate plane size".to_owned());
+    }
+    let dim = CubeDim::new(client, work);
+    let (x, y, z) = hardware.max_cube_dim;
+    if dim.x > x || dim.y > y || dim.z > z {
+        return Err("gate block exceeds device limits".to_owned());
+    }
+    let ([x, y, z], last) = gate_axes(work, dim.num_elems(), hardware.max_cube_count)
+        .ok_or_else(|| "gate grid is not representable".to_owned())?;
+    let width = if last > u64::from(u32::MAX) {
+        AddressType::U64
+    } else {
+        address
+    };
+    if !properties.supports_address(width) {
+        return Err("unsupported gate grid address width".to_owned());
+    }
+    Ok((CubeCount::new_3d(x, y, z), dim, width))
+}
 
 /// Run one validated f32 statevector request on the CUDA adapter.
 ///
@@ -165,6 +221,28 @@ mod tests {
 
     use super::{catch_stage, LifecycleStage};
     use crate::error::{CoreError, CoreErrorCode};
+
+    #[test]
+    fn gate_grid_covers_exactly_the_representable_requests() {
+        for mx in 0..=5 {
+            for my in 0..=5 {
+                for mz in 0..=5 {
+                    for work in 0..=128 {
+                        let grid = super::gate_axes(work, 3, (mx, my, mz));
+                        assert_eq!(
+                            grid.is_some(),
+                            work > 0 && work <= (mx * my * mz * 3) as usize
+                        );
+                        if let Some(([x, y, z], last)) = grid {
+                            assert!(x <= mx && y <= my && z <= mz);
+                            assert_eq!(last + 1, u64::from(x * y * z * 3));
+                            assert!(last >= work as u64 - 1);
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     #[test]
     fn cuda_err_init_001_contains_pre_context_errors_and_panics() {

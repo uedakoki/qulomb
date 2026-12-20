@@ -30,6 +30,8 @@ _APPROVED_PRIVATE_BRIDGE_CALLS = Counter(
         ("density.py", "_preflight_density_matrix"): 1,
         ("density.py", "_run_density_matrix"): 1,
         ("estimator.py", "_prepare_state"): 1,
+        # Independent, re-entry-checked host copy for public state evaluation only.
+        ("state.py", "_to_reusable_numpy"): 1,
     }
 )
 

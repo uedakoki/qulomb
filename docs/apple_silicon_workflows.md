@@ -1,12 +1,5 @@
 # Small Apple Silicon research workflows
 
-The [QURI Parts chemistry notebook](../examples/research/README.md) includes seven
-selected recorded observations and bounded, explicitly submitted LIVE forms.
-Its isolated launcher currently uses an unpublished local preview wheel. Recorded
-viewing/export runs no science; LIVE resource guards are tested on macOS arm64 /
-Python 3.13. Linux notebook LIVE support and the final public-index install remain
-unverified. See its README for numerical failures and historical replay limits.
-
 These two examples reuse the [QURI estimator helpers](../examples/quri_estimator_helpers.py),
 [stochastic sampler](../examples/quri_stochastic_sampler.py), and the same density
 factory as the [density example](../examples/quri_density_matrix.py). They show

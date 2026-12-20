@@ -26,6 +26,7 @@ pub(super) struct CompactSampleCountsResult {
 
 pub(super) fn statevector(result: StateVectorCoreResult) -> Result<NativeStateVector, CoreError> {
     NativeStateVector::try_new(
+        result.device,
         result.state,
         result.host_device_transfer_seconds,
         result.kernel_dispatch_count,
@@ -56,11 +57,12 @@ pub(super) fn dense_sample_counts<'py>(
 pub(super) fn decode_compact_sample_counts(
     result: CompactSampleCountsCoreResult,
     n_qubits: usize,
+    precision: Precision,
     shots: usize,
 ) -> Result<CompactSampleCountsResult, CoreError> {
     let payload_bytes = result.payload.len();
     let decode_started = std::time::Instant::now();
-    let counts = decode_dense_sample_counts(&result.payload, n_qubits, Precision::F32, shots)?;
+    let counts = decode_dense_sample_counts(&result.payload, n_qubits, precision, shots)?;
     Ok(CompactSampleCountsResult {
         counts,
         host_device_transfer_seconds: result.host_device_transfer_seconds,

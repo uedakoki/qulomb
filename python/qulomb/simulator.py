@@ -93,8 +93,8 @@ def _normalize_density_initial_state(
 class Simulator:
     """Simulator bound to an explicit device and precision, with no fallback.
 
-    CPU / Metal `f32` are formal; CPU `f64` and feature-enabled CUDA `f32` are
-    experimental. Metal / CUDA `f64` are unsupported. Availability is checked
+    CPU, Metal, and CUDA officially support `f32`. CUDA requires a CUDA-enabled
+    build. CPU `f64` is experimental. Metal / CUDA `f64` are unsupported. Availability is checked
     separately from support; see the
     [backend contract](https://github.com/uedakoki/qulomb/blob/main/docs/api_reference.md).
     """

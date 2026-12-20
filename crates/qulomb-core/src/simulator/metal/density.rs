@@ -58,6 +58,11 @@ pub fn run_density(request: DensityRequest<'_>) -> Result<DensityResult, CoreErr
             "density execution does not support mid-circuit measurement",
         ));
     }
+    for gate in request.circuit.gates() {
+        if let Gate::UnitaryMatrix(unitary) = gate {
+            unitary.validate_f32_execution_coefficients()?;
+        }
+    }
     let len = state_len(request.circuit.n_qubits())?;
     let matrix_len = checked_allocation_elements(len, len, "Metal density matrix element count")?;
     let channel_shapes = channel_shapes(&request)?;
@@ -525,7 +530,8 @@ fn launch_kraus_channel(
 
     let cube_dim = CubeDim::new(client, matrix_len);
     let cube_count = calculate_cube_count_elemwise(client, matrix_len, cube_dim);
-    let address_type = required_address_type(matrix_len, &[logical_usize_lanes(len)]);
+    let address_type =
+        required_address_type(matrix_len.max(matrix_elements), &[logical_usize_lanes(len)]);
     validate_address_type(client, address_type)?;
     // SAFETY: Input and output planes are distinct, preflighted `matrix_len` buffers.
     // The uploads contain all checked operator elements and target indices.

@@ -4,9 +4,6 @@ from __future__ import annotations
 
 from contextlib import suppress
 
-from ._error_translation import (
-    native_error_code as _native_error_code,
-)
 from ._error_translation import raise_public_native_error as _raise_public_native_error
 from ._native import NativePreparedState
 from .errors import InvalidCircuitError
@@ -98,7 +95,13 @@ class _PreparedState:
         except (RuntimeError, MemoryError) as exc:
             _raise_public_native_error(exc)
         except ValueError as exc:
-            if _native_error_code(exc) == "invalid_input":
+            # Only PyO3 argument conversion uses the unstructured index error.
+            # A native discriminator, even an unknown one, goes through the translator.
+            try:
+                code = getattr(exc, "error_code", None)
+            except Exception:  # noqa: BLE001 - an unreadable native error is not an index error
+                _raise_public_native_error(exc)
+            if code is not None:
                 _raise_public_native_error(exc)
             raise InvalidCircuitError(
                 "marginal probability subset must contain integer qubit indices",

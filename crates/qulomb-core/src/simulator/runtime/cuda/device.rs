@@ -18,8 +18,7 @@ impl CudaContext {
 
 impl super::CudaDispatch {
     /// Initialize the `CubeCL` client at the pre-context containment boundary.
-    /// #271 can consume the returned private context for its real launch and
-    /// probe implementation without exposing runtime-specific types.
+    /// The private context keeps runtime-specific types out of the public API.
     pub(super) fn initialize_client(self) -> Result<CudaContext, CoreError> {
         cuda_runtime_preflight(
             cuda_target_os_supported(),

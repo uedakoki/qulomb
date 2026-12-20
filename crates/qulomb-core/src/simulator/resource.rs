@@ -6,6 +6,7 @@
 
 use crate::{
     error::CoreError,
+    gate::{Gate, MatrixPrecision},
     statevector::{state_len, Precision, ResourceEstimate},
 };
 
@@ -99,6 +100,128 @@ impl DeviceAllocationMember {
     }
 }
 
+pub(super) fn unitary_plane_bytes(arity: usize) -> Result<usize, CoreError> {
+    let dim = state_len(arity)?;
+    dim.checked_mul(dim)
+        .and_then(|elements| elements.checked_mul(size_of::<f32>()))
+        .ok_or(CoreError::ResourceSizeOverflow {
+            operation: "unitary matrix bytes",
+        })
+}
+
+// CUDA retains the logical masks and both u32 lanes while serializing one
+// plane at a time. A matrix plane is always larger than a mask lane.
+pub(super) fn cuda_unitary_staging_bytes(arity: usize, plane: usize) -> Result<usize, CoreError> {
+    arity
+        .checked_mul(size_of::<usize>() + 2 * size_of::<u32>())
+        .and_then(|masks| masks.checked_add(plane))
+        .ok_or(CoreError::ResourceSizeOverflow {
+            operation: "CUDA unitary host staging",
+        })
+}
+
+/// CUDA uploads one gate at a time. Only the offset density pass copies targets.
+pub(super) fn cuda_unitary_upload_peak(
+    gates: &[Gate],
+    target_offset: usize,
+) -> Result<usize, CoreError> {
+    let mut peak = 0;
+    for gate in gates {
+        let Gate::UnitaryMatrix(unitary) = gate else {
+            continue;
+        };
+        let arity = unitary.targets().len();
+        if arity < 2 {
+            continue;
+        }
+        let plane = unitary_plane_bytes(arity)?;
+        let staging = cuda_unitary_staging_bytes(arity, plane)?;
+        let shifted = if target_offset == 0 {
+            0
+        } else {
+            std::mem::size_of_val(unitary.targets())
+        };
+        // Two device planes plus two temporary host planes only for f64 storage.
+        let planes = if unitary.precision() == MatrixPrecision::F64 {
+            4
+        } else {
+            2
+        };
+        let bytes = plane
+            .checked_mul(planes)
+            .and_then(|bytes| bytes.checked_add(arity.checked_mul(2 * size_of::<u32>())?))
+            .and_then(|bytes| bytes.checked_add(staging))
+            .and_then(|bytes| bytes.checked_add(shifted))
+            .ok_or(CoreError::ResourceSizeOverflow {
+                operation: "CUDA unitary upload peak",
+            })?;
+        peak = peak.max(bytes);
+    }
+    Ok(peak)
+}
+
+/// Native shot kernels use one word for narrow outcomes, two if needed.
+/// The last value, not the length of the array, determines its width.
+pub(crate) fn measurement_outcome_words(outcome_count: usize) -> usize {
+    if u32::try_from(outcome_count.saturating_sub(1)).is_ok() {
+        1
+    } else {
+        2
+    }
+}
+
+pub(crate) fn checked_metal_shot_elements(
+    shots: usize,
+    width: usize,
+    operation: &'static str,
+) -> Result<usize, CoreError> {
+    shots
+        .checked_mul(width)
+        .ok_or(CoreError::ResourceSizeOverflow { operation })
+}
+
+/// Checked one-axis dispatch for the native Metal measurement kernels.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct MetalShotGrid {
+    pub(crate) cubes: u32,
+    pub(crate) last_index: usize,
+}
+
+impl MetalShotGrid {
+    pub(crate) fn checked(
+        work: usize,
+        cube_units: u32,
+        max_cubes_x: u32,
+    ) -> Result<Self, CoreError> {
+        let units = cube_units as usize;
+        if units == 0 {
+            return Err(CoreError::BackendExecutionFailed(
+                "metal shot workgroup has zero units".to_owned(),
+            ));
+        }
+        let cubes =
+            u32::try_from(work.div_ceil(units)).map_err(|_| CoreError::ResourceSizeOverflow {
+                operation: "metal shot grid cube count",
+            })?;
+        if cubes > max_cubes_x {
+            return Err(CoreError::UnsupportedCapability(
+                "metal shot grid exceeds the device x-axis cube limit",
+            ));
+        }
+        let last_index = if cubes == 0 {
+            0
+        } else {
+            (cubes as usize - 1)
+                .checked_mul(units)
+                .and_then(|start| start.checked_add(units - 1))
+                .ok_or(CoreError::ResourceSizeOverflow {
+                    operation: "metal shot grid last index",
+                })?
+        };
+        Ok(Self { cubes, last_index })
+    }
+}
+
 /// Checked, device-independent layout for Metal shot execution.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct MetalShotLayout {
@@ -110,6 +233,21 @@ pub(crate) struct MetalShotLayout {
 }
 
 impl MetalShotLayout {
+    pub(crate) fn validate_measurement_indices(self) -> Result<(), CoreError> {
+        if u32::try_from(self.shots.saturating_sub(1)).is_err() {
+            return Err(CoreError::UnsupportedCapability(
+                "metal shot indices must fit in the u32 measurement RNG domain",
+            ));
+        }
+        Ok(())
+    }
+
+    pub(crate) fn classical_descriptor(cbit: usize) -> Result<u32, CoreError> {
+        u32::try_from(cbit).map_err(|_| {
+            CoreError::UnsupportedCapability("metal measurement classical indices must fit in u32")
+        })
+    }
+
     pub(crate) fn checked(
         n_qubits: usize,
         n_clbits: usize,
@@ -150,6 +288,12 @@ impl MetalShotLayout {
             .ok_or(CoreError::ResourceSizeOverflow {
                 operation: "metal shot probability bytes",
             })?;
+        shots
+            .checked_mul(measurement_outcome_words(max_outcomes))
+            .and_then(|v| v.checked_mul(std::mem::size_of::<u32>()))
+            .ok_or(CoreError::ResourceSizeOverflow {
+                operation: "metal shot selected outcome bytes",
+            })?;
         Ok(Self {
             shots,
             state_len,
@@ -157,6 +301,67 @@ impl MetalShotLayout {
             max_outcomes,
             state_row_bytes,
         })
+    }
+}
+
+#[cfg(all(test, target_pointer_width = "64"))]
+mod metal_shot_geometry_tests {
+    use super::{
+        checked_metal_shot_elements, measurement_outcome_words, MetalShotGrid, MetalShotLayout,
+    };
+    use crate::error::CoreError;
+
+    #[test]
+    fn metal_grid_checks_padding_narrowing_and_device_limit_without_buffers() {
+        let work = u32::MAX as usize;
+        assert_eq!(
+            MetalShotGrid::checked(work, 96, u32::MAX).ok(),
+            Some(MetalShotGrid {
+                cubes: 44_739_243,
+                last_index: work + 32
+            })
+        );
+        assert_eq!(
+            MetalShotGrid::checked(33, 32, 2).ok(),
+            Some(MetalShotGrid {
+                cubes: 2,
+                last_index: 63
+            })
+        );
+        assert!(matches!(
+            MetalShotGrid::checked(33, 32, 1),
+            Err(CoreError::UnsupportedCapability(_))
+        ));
+        assert!(matches!(
+            MetalShotGrid::checked(work * 32 + 1, 32, u32::MAX),
+            Err(CoreError::ResourceSizeOverflow {
+                operation: "metal shot grid cube count"
+            })
+        ));
+        assert!(matches!(
+            checked_metal_shot_elements(usize::MAX, 2, "test extent"),
+            Err(CoreError::ResourceSizeOverflow {
+                operation: "test extent"
+            })
+        ));
+    }
+
+    #[test]
+    fn metal_measurement_checked_narrow_storage_retains_last_uint32_at_boundary() {
+        let limit = 1usize << 32;
+        let range = |shots, targets: usize| {
+            MetalShotLayout::checked(targets.max(2), 2, shots, targets)
+                .and_then(MetalShotLayout::validate_measurement_indices)
+        };
+        assert!(range(limit, 1).is_ok());
+        assert!(range(1, 32).is_ok());
+        assert!(matches!(
+            range(limit + 1, 1),
+            Err(CoreError::UnsupportedCapability(_))
+        ));
+        assert!(range(1, 33).is_ok());
+        assert_eq!(measurement_outcome_words(1 << 32), 1);
+        assert_eq!(measurement_outcome_words(1 << 33), 2);
     }
 }
 

@@ -134,25 +134,11 @@ def test_metal_density_state_samplers_apply_attached_circuit_once() -> None:
 
 
 @pytest.mark.requires_metal
-@pytest.mark.parametrize(
-    ("qubit_indices", "expected_outcome"),
-    [
-        pytest.param((0,), 1, id="qubit-0"),
-        pytest.param((1,), 2, id="qubit-1"),
-        pytest.param((), 3, id="all-qubits"),
-    ],
-)
-def test_metal_density_measurement_noise_honors_qubit_indices(
-    qubit_indices: tuple[int, ...], expected_outcome: int
-) -> None:
-    circuit = QuantumCircuit(2)
-    noise = MeasurementNoise([BitFlipNoise(1.0)], qubit_indices=qubit_indices)
+def test_metal_density_measurement_noise_honors_qubit_indices(measurement_noise_case) -> None:
+    circuit, model, _, expected_basis = measurement_noise_case
+    sampler = create_density_matrix_ideal_sampler(model, device="metal", precision="f32")
 
-    weights = create_density_matrix_ideal_sampler(
-        NoiseModel([noise]), device="metal", precision="f32"
-    )(circuit, shots=8)
-
-    assert weights == {expected_outcome: pytest.approx(8.0)}
+    assert sampler(circuit, shots=8) == {expected_basis: pytest.approx(8.0)}
 
 
 @pytest.mark.requires_metal

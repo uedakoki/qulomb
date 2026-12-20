@@ -15,7 +15,7 @@ use super::super::{
     reduction::CompensatedSum, DeviceAllocationMember, ExecutionPlan, Pauli, PlanBackendKind,
     PlanReadback, PreparedReductionResult,
 };
-use super::{execute_plan, InitialState, RunOptions};
+use super::{execute_plan, measurement::measurement_outcome, InitialState, RunOptions};
 
 /// Evaluate an unweighted single Pauli term containing only Z operators.
 ///
@@ -438,10 +438,7 @@ where
     T: Copy + Into<f64>,
 {
     for (index, (re, im)) in re.iter().zip(im).enumerate() {
-        let mut outcome = 0usize;
-        for (position, qubit) in subset.iter().copied().enumerate() {
-            outcome |= ((index >> qubit) & 1) << position;
-        }
+        let outcome = measurement_outcome(index, subset);
         let re = (*re).into();
         let im = (*im).into();
         let probability = re * re + im * im;

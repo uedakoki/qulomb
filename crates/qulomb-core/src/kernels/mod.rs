@@ -6,6 +6,8 @@ pub mod density;
 pub mod diagonal;
 /// Mid-circuit measurement kernels.
 pub mod measurement;
+#[cfg(any(feature = "metal", feature = "cuda"))]
+pub(crate) mod measurement_wide;
 /// Variable multi-controlled gate kernels.
 pub mod multi_controlled;
 /// Pauli expectation kernels.

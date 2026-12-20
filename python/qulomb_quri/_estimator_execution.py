@@ -146,6 +146,16 @@ def _validated_backend_expectations(
     return tuple(normalized)
 
 
+def _weighted_expectations(
+    expectations: tuple[complex, ...],
+    terms: tuple[tuple[tuple[tuple[str, int], ...], complex], ...],
+) -> complex:
+    return sum(
+        (coeff * expectation for expectation, (_, coeff) in zip(expectations, terms, strict=True)),
+        start=0j,
+    )
+
+
 def _estimate_converted_terms(
     *,
     device: str,
@@ -288,13 +298,7 @@ def _estimate_native_z_only_terms(
 
     if not z_qubit_terms:
         resolved_expectations = ()
-        value = sum(
-            (
-                coeff * expectation
-                for expectation, (_, coeff) in zip(resolved_expectations, terms, strict=True)
-            ),
-            start=0.0 + 0.0j,
-        )
+        value = _weighted_expectations(resolved_expectations, terms)
         return InternalAccelerationEstimate(
             value=complex(value),
             metrics={
@@ -351,13 +355,7 @@ def _estimate_native_z_only_terms(
             np.dtype(np.float64 if precision == "f64" else np.float32).itemsize,
         )
         resolved_expectations = normalized_backend_expectations
-        value = sum(
-            (
-                coeff * expectation
-                for expectation, (_, coeff) in zip(resolved_expectations, terms, strict=True)
-            ),
-            start=0.0 + 0.0j,
-        )
+        value = _weighted_expectations(resolved_expectations, terms)
         return InternalAccelerationEstimate(
             value=complex(value),
             metrics={
@@ -406,13 +404,7 @@ def _estimate_native_z_only_terms(
     )
 
     resolved_expectations = normalized_backend_expectations
-    value = sum(
-        (
-            coeff * expectation
-            for expectation, (_, coeff) in zip(resolved_expectations, terms, strict=True)
-        ),
-        start=0.0 + 0.0j,
-    )
+    value = _weighted_expectations(resolved_expectations, terms)
     return InternalAccelerationEstimate(
         value=complex(value),
         metrics={
@@ -453,13 +445,7 @@ def _estimate_native_general_pauli_terms(
 
     if not backend_terms:
         resolved_expectations = ()
-        value = sum(
-            (
-                coeff * expectation
-                for expectation, (_, coeff) in zip(resolved_expectations, terms, strict=True)
-            ),
-            start=0.0 + 0.0j,
-        )
+        value = _weighted_expectations(resolved_expectations, terms)
         return InternalAccelerationEstimate(
             value=complex(value),
             metrics={
@@ -515,13 +501,7 @@ def _estimate_native_general_pauli_terms(
     )
 
     resolved_expectations = normalized_backend_expectations
-    value = sum(
-        (
-            coeff * expectation
-            for expectation, (_, coeff) in zip(resolved_expectations, terms, strict=True)
-        ),
-        start=0.0 + 0.0j,
-    )
+    value = _weighted_expectations(resolved_expectations, terms)
     return InternalAccelerationEstimate(
         value=complex(value),
         metrics={

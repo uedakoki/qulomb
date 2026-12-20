@@ -1,7 +1,6 @@
 //! Versioned compact terminal native-counts envelope.
 //!
-//! This is an internal backend/host boundary, not a public QURI payload.  The
-//! fixed v1 layout is defined by the field constants below.
+//! This is an internal backend/host boundary, not a public QURI payload.
 
 use thiserror::Error;
 
@@ -119,15 +118,9 @@ impl CompactNativeCounts {
     /// Returns an error if this value has been constructed without
     /// [`Self::try_new`] and no longer satisfies the canonical invariants.
     pub fn encode(&self) -> Result<Vec<u8>, CompactNativeCountsError> {
-        validate_value(self.metadata, &self.entries)?;
-        let index_width = canonical_width(self.entries.last().map_or(0, |entry| entry.state_index));
-        let count_width = canonical_width(
-            self.entries
-                .iter()
-                .map(|entry| entry.count)
-                .max()
-                .unwrap_or(0),
-        );
+        let summary = validate_value(self.metadata, &self.entries)?;
+        let index_width = canonical_width(summary.previous.unwrap_or(0));
+        let count_width = canonical_width(summary.max_count);
         let length = encoded_len(self.entries.len(), index_width, count_width)?;
         let mut result = Vec::new();
         result.try_reserve_exact(length).map_err(|_| {
@@ -167,57 +160,23 @@ impl CompactNativeCounts {
     ///
     /// Returns a typed error for every malformed or noncanonical envelope.
     pub fn decode(bytes: &[u8]) -> Result<Self, CompactNativeCountsError> {
-        if bytes.len() < HEADER_LEN + CHECKSUM_LEN {
-            return Err(CompactNativeCountsError::Truncated {
-                minimum: HEADER_LEN + CHECKSUM_LEN,
-                actual: bytes.len(),
-            });
+        let Some((header, rest)) = bytes.split_first_chunk::<HEADER_LEN>() else {
+            return Err(truncated_header(bytes.len()));
+        };
+        if rest.len() < CHECKSUM_LEN {
+            return Err(truncated_header(bytes.len()));
         }
-        if bytes[..4] != COMPACT_NATIVE_COUNTS_MAGIC {
-            return Err(CompactNativeCountsError::InvalidMagic);
-        }
-        if bytes[4] != COMPACT_NATIVE_COUNTS_VERSION {
-            return Err(CompactNativeCountsError::UnsupportedVersion(bytes[4]));
-        }
-        if usize::from(bytes[5]) != HEADER_LEN {
-            return Err(CompactNativeCountsError::InvalidHeaderLength(bytes[5]));
-        }
-        let index_width = bytes[6];
-        let count_width = bytes[7];
-        validate_width(index_width, "index")?;
-        validate_width(count_width, "count")?;
-        let precision = NativeCountsPrecision::from_wire(bytes[8])?;
-        let strategy = NativeCountsStrategy::from_wire(bytes[9])?;
-        if bytes[10..12] != [0, 0] || bytes[14..16] != [0, 0] {
-            return Err(CompactNativeCountsError::NonzeroReservedBytes);
-        }
-        let n_qubits = read_u16(bytes, 12);
-        let entry_count = read_u64(bytes, 16);
-        let shots = read_u64(bytes, 24);
-        let entry_count = checked_entry_count(entry_count)?;
-        let expected_len = encoded_len(entry_count, index_width, count_width)?;
-        if bytes.len() < expected_len {
-            return Err(CompactNativeCountsError::Truncated {
-                minimum: expected_len,
-                actual: bytes.len(),
-            });
-        }
-        if bytes.len() > expected_len {
-            return Err(CompactNativeCountsError::TrailingBytes {
-                expected: expected_len,
-                actual: bytes.len(),
-            });
-        }
-        let expected_checksum = read_u32(bytes, expected_len - CHECKSUM_LEN);
-        if crc32_ieee(&bytes[..expected_len - CHECKSUM_LEN]) != expected_checksum {
+        let FrameLayout {
+            metadata,
+            entry_count,
+            index_width,
+            count_width,
+        } = read_frame_layout(header, bytes.len())?;
+        let checksum_start = bytes.len() - CHECKSUM_LEN;
+        let expected_checksum = read_u32(bytes, checksum_start);
+        if crc32_ieee(&bytes[..checksum_start]) != expected_checksum {
             return Err(CompactNativeCountsError::ChecksumMismatch);
         }
-        let metadata = CompactNativeCountsMetadata {
-            n_qubits,
-            precision,
-            strategy,
-            shots,
-        };
         validate_metadata(metadata)?;
         validate_table(bytes, metadata, entry_count, index_width, count_width)?;
 
@@ -230,16 +189,78 @@ impl CompactNativeCounts {
                 requested_bytes: allocation_bytes,
             }
         })?;
-        let mut offset = HEADER_LEN;
-        for _ in 0..entry_count {
-            let state_index = read_width(bytes, offset, index_width);
-            offset += usize::from(index_width);
-            let count = read_width(bytes, offset, count_width);
-            offset += usize::from(count_width);
-            entries.push(CompactNativeCount { state_index, count });
-        }
+        entries.extend(read_entries(bytes, entry_count, index_width, count_width));
         Ok(Self { metadata, entries })
     }
+}
+
+struct FrameLayout {
+    metadata: CompactNativeCountsMetadata,
+    entry_count: usize,
+    index_width: u8,
+    count_width: u8,
+}
+
+fn truncated_header(actual: usize) -> CompactNativeCountsError {
+    CompactNativeCountsError::Truncated {
+        minimum: HEADER_LEN + CHECKSUM_LEN,
+        actual,
+    }
+}
+
+// The caller checked the fixed header and trailer fit. Read the untrusted
+// header and prove the table and checksum extent before either is examined.
+fn read_frame_layout(
+    header: &[u8; HEADER_LEN],
+    actual_len: usize,
+) -> Result<FrameLayout, CompactNativeCountsError> {
+    if header[..4] != COMPACT_NATIVE_COUNTS_MAGIC {
+        return Err(CompactNativeCountsError::InvalidMagic);
+    }
+    if header[4] != COMPACT_NATIVE_COUNTS_VERSION {
+        return Err(CompactNativeCountsError::UnsupportedVersion(header[4]));
+    }
+    if usize::from(header[5]) != HEADER_LEN {
+        return Err(CompactNativeCountsError::InvalidHeaderLength(header[5]));
+    }
+    let index_width = header[6];
+    let count_width = header[7];
+    validate_width(index_width, "index")?;
+    validate_width(count_width, "count")?;
+    let precision = NativeCountsPrecision::from_wire(header[8])?;
+    let strategy = NativeCountsStrategy::from_wire(header[9])?;
+    if header[10..12] != [0, 0] || header[14..16] != [0, 0] {
+        return Err(CompactNativeCountsError::NonzeroReservedBytes);
+    }
+    let n_qubits = read_u16(header, 12);
+    let entry_count = read_u64(header, 16);
+    let shots = read_u64(header, 24);
+    let entry_count = checked_entry_count(entry_count)?;
+    let expected_len = encoded_len(entry_count, index_width, count_width)?;
+    if actual_len < expected_len {
+        return Err(CompactNativeCountsError::Truncated {
+            minimum: expected_len,
+            actual: actual_len,
+        });
+    }
+    if actual_len > expected_len {
+        return Err(CompactNativeCountsError::TrailingBytes {
+            expected: expected_len,
+            actual: actual_len,
+        });
+    }
+    let metadata = CompactNativeCountsMetadata {
+        n_qubits,
+        precision,
+        strategy,
+        shots,
+    };
+    Ok(FrameLayout {
+        metadata,
+        entry_count,
+        index_width,
+        count_width,
+    })
 }
 
 /// Typed failures at the compact native-counts trust boundary.
@@ -343,10 +364,41 @@ pub enum CompactNativeCountsError {
     },
 }
 
+#[derive(Default)]
+struct RowSummary {
+    previous: Option<u64>,
+    total: u64,
+    max_count: u64,
+}
+
+impl RowSummary {
+    fn add(self, n_qubits: u16, row: CompactNativeCount) -> Result<Self, CompactNativeCountsError> {
+        validate_entry(n_qubits, self.previous, row)?;
+        let total = self
+            .total
+            .checked_add(row.count)
+            .ok_or(CompactNativeCountsError::CountTotalOverflow)?;
+        Ok(Self {
+            previous: Some(row.state_index),
+            total,
+            max_count: self.max_count.max(row.count),
+        })
+    }
+}
+
+fn summarize_rows(
+    n_qubits: u16,
+    mut rows: impl Iterator<Item = CompactNativeCount>,
+) -> Result<RowSummary, CompactNativeCountsError> {
+    rows.try_fold(RowSummary::default(), |summary, row| {
+        summary.add(n_qubits, row)
+    })
+}
+
 fn validate_value(
     metadata: CompactNativeCountsMetadata,
     entries: &[CompactNativeCount],
-) -> Result<(), CompactNativeCountsError> {
+) -> Result<RowSummary, CompactNativeCountsError> {
     validate_metadata(metadata)?;
     if entries.len() > MAX_COMPACT_NATIVE_COUNT_ENTRIES {
         return Err(CompactNativeCountsError::EntryCountLimit {
@@ -354,16 +406,9 @@ fn validate_value(
             maximum: MAX_COMPACT_NATIVE_COUNT_ENTRIES,
         });
     }
-    let mut previous = None;
-    let mut total = 0u64;
-    for entry in entries {
-        validate_entry(metadata.n_qubits, previous, *entry)?;
-        total = total
-            .checked_add(entry.count)
-            .ok_or(CompactNativeCountsError::CountTotalOverflow)?;
-        previous = Some(entry.state_index);
-    }
-    validate_total(metadata.shots, entries.len(), total)
+    let summary = summarize_rows(metadata.n_qubits, entries.iter().copied())?;
+    validate_total(metadata.shots, entries.len(), summary.total)?;
+    Ok(summary)
 }
 
 fn validate_metadata(
@@ -384,35 +429,33 @@ fn validate_table(
     index_width: u8,
     count_width: u8,
 ) -> Result<(), CompactNativeCountsError> {
-    let mut previous = None;
-    let mut total = 0u64;
-    let mut max_index = 0u64;
-    let mut max_count = 0u64;
-    let mut offset = HEADER_LEN;
-    for _ in 0..entry_count {
-        let state_index = read_width(bytes, offset, index_width);
-        offset += usize::from(index_width);
-        let count = read_width(bytes, offset, count_width);
-        offset += usize::from(count_width);
-        validate_entry(
-            metadata.n_qubits,
-            previous,
-            CompactNativeCount { state_index, count },
-        )?;
-        total = total
-            .checked_add(count)
-            .ok_or(CompactNativeCountsError::CountTotalOverflow)?;
-        previous = Some(state_index);
-        max_index = max_index.max(state_index);
-        max_count = max_count.max(count);
-    }
-    if index_width != canonical_width(max_index) {
+    let rows = read_entries(bytes, entry_count, index_width, count_width);
+    let summary = summarize_rows(metadata.n_qubits, rows)?;
+    // Accepted rows are strictly ordered, so the final index is the largest.
+    if index_width != canonical_width(summary.previous.unwrap_or(0)) {
         return Err(CompactNativeCountsError::NonCanonicalWidth { field: "index" });
     }
-    if count_width != canonical_width(max_count) {
+    if count_width != canonical_width(summary.max_count) {
         return Err(CompactNativeCountsError::NonCanonicalWidth { field: "count" });
     }
-    validate_total(metadata.shots, entry_count, total)
+    validate_total(metadata.shots, entry_count, summary.total)
+}
+
+// Both consumers require the already-checked v1 widths and frame length.
+fn read_entries(
+    bytes: &[u8],
+    entry_count: usize,
+    index_width: u8,
+    count_width: u8,
+) -> impl Iterator<Item = CompactNativeCount> + '_ {
+    let step = usize::from(index_width) + usize::from(count_width);
+    (0..entry_count).map(move |row| {
+        let start = HEADER_LEN + row * step;
+        CompactNativeCount {
+            state_index: read_width(bytes, start, index_width),
+            count: read_width(bytes, start + usize::from(index_width), count_width),
+        }
+    })
 }
 
 fn validate_entry(
@@ -542,19 +585,20 @@ fn read_u64(bytes: &[u8], offset: usize) -> u64 {
     ])
 }
 
-fn crc32_ieee(bytes: &[u8]) -> u32 {
-    let mut crc = !0u32;
-    for byte in bytes {
-        crc ^= u32::from(*byte);
-        for _ in 0..8 {
-            crc = if crc & 1 == 0 {
-                crc >> 1
-            } else {
-                (crc >> 1) ^ 0xedb8_8320
-            };
-        }
+fn crc32_byte(mut crc: u32, byte: u8) -> u32 {
+    crc ^= u32::from(byte);
+    for _ in 0..8 {
+        crc = if crc & 1 == 0 {
+            crc >> 1
+        } else {
+            (crc >> 1) ^ 0xedb8_8320
+        };
     }
-    !crc
+    crc
+}
+
+fn crc32_ieee(bytes: &[u8]) -> u32 {
+    !bytes.iter().copied().fold(!0u32, crc32_byte)
 }
 
 #[cfg(test)]
@@ -591,6 +635,12 @@ mod tests {
     }
 
     #[test]
+    fn crc32_ieee_check_values() {
+        assert_eq!(crc32_ieee(b""), 0);
+        assert_eq!(crc32_ieee(b"123456789"), 0xcbf4_3926);
+    }
+
+    #[test]
     fn canonical_zero_one_and_many_entry_round_trips_are_deterministic() {
         for (entries, shots) in [(&[][..], 0), (&[(3, 7)][..], 7), (&[(1, 2), (8, 5)][..], 7)] {
             let encoded = packet(entries, shots);
@@ -611,6 +661,15 @@ mod tests {
         assert_eq!(&encoded[16..24], &2u64.to_le_bytes());
         assert_eq!(&encoded[24..32], &7u64.to_le_bytes());
         assert_eq!(encoded.len(), 52);
+    }
+
+    #[test]
+    fn compact_frame_length_boundaries() {
+        // Exercise the decoder's arithmetic without allocating the table.
+        let max = checked_entry_count(MAX_COMPACT_NATIVE_COUNT_ENTRIES as u64).unwrap();
+        assert_eq!(encoded_len(0, 4, 4), Ok(36));
+        assert_eq!(encoded_len(max, 4, 8), Ok(201_326_628));
+        assert_eq!(encoded_len(max, 8, 8), Ok(268_435_492));
     }
 
     #[test]

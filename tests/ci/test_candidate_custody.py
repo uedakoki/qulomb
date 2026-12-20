@@ -95,10 +95,17 @@ def test_quality_exception_requires_bound_hardware_limit(identity, monkeypatch, 
             custody.verify_hosted_quality(identity, run_id)
 
 
+@pytest.mark.parametrize("quality_run", ["", "81"])
 @pytest.mark.parametrize("defect", ["none", "digest", "wheel", "attempt", "mac", "tree", "suite"])
-def test_finalize_binds_receipt_and_original_bytes(identity, monkeypatch, tmp_path, defect):  # noqa: F811
+def test_finalize_binds_receipt_and_original_bytes(
+    identity,  # noqa: F811
+    monkeypatch,
+    tmp_path,
+    defect,
+    quality_run,
+):
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("QUALITY_RUN", "81")
+    monkeypatch.setenv("QUALITY_RUN", quality_run)
     monkeypatch.setattr(release, "public_repo", lambda: identity)
     monkeypatch.setattr(release, "git", lambda *a: "tree")
     origin = identity | {"run_id": "501"}
@@ -140,7 +147,7 @@ def test_finalize_binds_receipt_and_original_bytes(identity, monkeypatch, tmp_pa
         "schema": 1,
         "origin": origin.copy(),
         "tree": "tree",
-        "quality_run": "81",
+        "quality_run": quality_run,
         "source_metal": ["suite", "large-state"],
         "mac": mac,
     }

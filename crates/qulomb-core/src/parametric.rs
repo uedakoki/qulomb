@@ -300,6 +300,26 @@ mod tests {
     }
 
     #[test]
+    fn bind_validates_unused_slots_after_length() -> Result<(), CoreError> {
+        let mut builder = ParametricCircuitBuilder::new(1, 0, 2)?;
+        builder.push_rx(0, 0)?;
+        let plan = builder.build();
+        assert_eq!(
+            plan.bind(&[f64::NAN]),
+            Err(CoreError::InvalidInput(
+                "parametric vector length must equal parameter_count"
+            ))
+        );
+        assert_eq!(
+            plan.bind(&[0.0, f64::NAN]),
+            Err(CoreError::InvalidInput(
+                "parametric values must be finite real numbers"
+            ))
+        );
+        Ok(())
+    }
+
+    #[test]
     fn invalid_vectors_are_rejected_before_lowering() -> Result<(), CoreError> {
         let mut builder = ParametricCircuitBuilder::new(1, 0, 1)?;
         builder.push_pauli_rotation(vec![0], vec![Pauli::Z], 0)?;

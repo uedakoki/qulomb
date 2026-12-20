@@ -8,8 +8,13 @@ use crate::{
     error::CoreError,
     gate::Gate,
     simulator::{
-        cpu::{apply_gate_f32, apply_gate_f64, initialize_rng, next_random},
-        density::{validate_kraus_channel_values, KrausChannel},
+        cpu::{
+            advance_distribution, apply_gate_f32, apply_gate_f64, complex_mul_f32, complex_mul_f64,
+            initialize_rng, next_random, scan_distribution,
+        },
+        density::{
+            embed_local, try_schedule, validate_kraus_channel_values, KrausChannel, Scheduled,
+        },
         plan::ValidatedInitialState,
         reduction::CompensatedSum,
         InitialState, PlanBackendKind, RunOptions,
@@ -143,29 +148,25 @@ pub fn run_cpu(request: StochasticRequest<'_>) -> Result<StochasticResult, CoreE
 
     for _ in 0..shots {
         initialize_state(&mut state, request.options.initial_state)?;
-        let mut application_index = 0usize;
-        for boundary in 0..=request.circuit.gates().len() {
-            while let Some(application) = request.applications.get(application_index) {
-                if application.after_gate != boundary {
-                    break;
-                }
-                apply_channel(
+        try_schedule(
+            request.circuit.gates(),
+            request.applications,
+            |a| a.after_gate,
+            &mut |step| match step {
+                Scheduled::Channel(application) => apply_channel(
                     &mut state,
                     &mut scratch,
                     &mut branch_probabilities,
                     application.channel,
                     request.options.precision,
                     &mut rng,
-                )?;
-                application_index += 1;
-            }
-            if let Some(gate) = request.circuit.gates().get(boundary) {
-                match state.parts_mut() {
-                    StateVectorPartsMut::F32 { re, im } => apply_gate_f32(re, im, gate)?,
-                    StateVectorPartsMut::F64 { re, im } => apply_gate_f64(re, im, gate)?,
-                }
-            }
-        }
+                ),
+                Scheduled::Gate(gate) => match state.parts_mut() {
+                    StateVectorPartsMut::F32 { re, im } => apply_gate_f32(re, im, gate),
+                    StateVectorPartsMut::F64 { re, im } => apply_gate_f64(re, im, gate),
+                },
+            },
+        )?;
         let outcome = terminal_outcome(&state, &mut rng)?;
         increment_count(&mut counts, outcome)?;
     }
@@ -287,6 +288,27 @@ fn initialize_state(state: &mut StateVector, initial: InitialState<'_>) -> Resul
     Ok(())
 }
 
+#[derive(Clone, Copy)]
+enum BranchVisit {
+    Weight(usize),
+    Collapse(usize),
+}
+
+fn select_and_collapse<W, E>(
+    probabilities: &mut [W],
+    pick: impl FnOnce(&[W]) -> Result<usize, E>,
+    visit: &mut impl FnMut(BranchVisit) -> Result<W, E>,
+) -> Result<(), E> {
+    let mut operator = 0;
+    while operator < probabilities.len() {
+        probabilities[operator] = visit(BranchVisit::Weight(operator))?;
+        operator += 1;
+    }
+    let selected = pick(probabilities)?;
+    visit(BranchVisit::Collapse(selected))?;
+    Ok(())
+}
+
 fn apply_channel(
     state: &mut StateVector,
     scratch: &mut StateVector,
@@ -301,6 +323,7 @@ fn apply_channel(
             "trajectory branch probability scratch is smaller than planned".to_owned(),
         )
     })?;
+    let pick = |weights: &[f64]| select_branch(weights, rng);
     match (precision, state.parts_mut(), scratch.parts_mut()) {
         (
             Precision::F32,
@@ -309,11 +332,19 @@ fn apply_channel(
                 re: out_re,
                 im: out_im,
             },
-        ) => {
-            for (operator, probability) in probabilities.iter_mut().enumerate() {
-                *probability = apply_kraus_f32(re, im, out_re, out_im, channel, operator)?;
+        ) => select_and_collapse(probabilities, pick, &mut |visit| {
+            let (operator, collapse) = match visit {
+                BranchVisit::Weight(operator) => (operator, false),
+                BranchVisit::Collapse(operator) => (operator, true),
+            };
+            let norm = apply_kraus_f32(re, im, out_re, out_im, channel, operator)?;
+            if collapse {
+                normalize_f32(out_re, out_im, norm)?;
+                re.copy_from_slice(out_re);
+                im.copy_from_slice(out_im);
             }
-        }
+            Ok(norm)
+        }),
         (
             Precision::F64,
             StateVectorPartsMut::F64 { re, im },
@@ -321,52 +352,23 @@ fn apply_channel(
                 re: out_re,
                 im: out_im,
             },
-        ) => {
-            for (operator, probability) in probabilities.iter_mut().enumerate() {
-                *probability = apply_kraus_f64(re, im, out_re, out_im, channel, operator)?;
+        ) => select_and_collapse(probabilities, pick, &mut |visit| {
+            let (operator, collapse) = match visit {
+                BranchVisit::Weight(operator) => (operator, false),
+                BranchVisit::Collapse(operator) => (operator, true),
+            };
+            let norm = apply_kraus_f64(re, im, out_re, out_im, channel, operator)?;
+            if collapse {
+                normalize_f64(out_re, out_im, norm)?;
+                re.copy_from_slice(out_re);
+                im.copy_from_slice(out_im);
             }
-        }
-        _ => {
-            return Err(CoreError::BackendExecutionFailed(
-                "trajectory state precision changed during execution".to_owned(),
-            ));
-        }
+            Ok(norm)
+        }),
+        _ => Err(CoreError::BackendExecutionFailed(
+            "trajectory state precision changed during execution".to_owned(),
+        )),
     }
-    let selected = select_branch(probabilities, rng)?;
-    match (precision, state.parts_mut(), scratch.parts_mut()) {
-        (
-            Precision::F32,
-            StateVectorPartsMut::F32 { re, im },
-            StateVectorPartsMut::F32 {
-                re: out_re,
-                im: out_im,
-            },
-        ) => {
-            let norm = apply_kraus_f32(re, im, out_re, out_im, channel, selected)?;
-            normalize_f32(out_re, out_im, norm)?;
-            re.copy_from_slice(out_re);
-            im.copy_from_slice(out_im);
-        }
-        (
-            Precision::F64,
-            StateVectorPartsMut::F64 { re, im },
-            StateVectorPartsMut::F64 {
-                re: out_re,
-                im: out_im,
-            },
-        ) => {
-            let norm = apply_kraus_f64(re, im, out_re, out_im, channel, selected)?;
-            normalize_f64(out_re, out_im, norm)?;
-            re.copy_from_slice(out_re);
-            im.copy_from_slice(out_im);
-        }
-        _ => {
-            return Err(CoreError::BackendExecutionFailed(
-                "trajectory state precision changed during execution".to_owned(),
-            ));
-        }
-    }
-    Ok(())
 }
 
 fn apply_kraus_f32(
@@ -394,14 +396,16 @@ fn apply_kraus_f32(
             let mut result_re = 0.0f32;
             let mut result_im = 0.0f32;
             for column in 0..dimension {
-                let input_index = local_state_index(base, column, targets);
+                let input_index = embed_local(base, column, targets);
                 let matrix_index = row * dimension + column;
                 let matrix_re = operator.real()[matrix_index] as f32;
                 let matrix_im = operator.imaginary()[matrix_index] as f32;
-                result_re += matrix_re * re[input_index] - matrix_im * im[input_index];
-                result_im += matrix_re * im[input_index] + matrix_im * re[input_index];
+                let (real, imaginary) =
+                    complex_mul_f32((matrix_re, matrix_im), (re[input_index], im[input_index]));
+                result_re += real;
+                result_im += imaginary;
             }
-            let output_index = local_state_index(base, row, targets);
+            let output_index = embed_local(base, row, targets);
             out_re[output_index] = result_re;
             out_im[output_index] = result_im;
             norm.add(
@@ -442,14 +446,16 @@ fn apply_kraus_f64(
             let mut result_re = 0.0;
             let mut result_im = 0.0;
             for column in 0..dimension {
-                let input_index = local_state_index(base, column, targets);
+                let input_index = embed_local(base, column, targets);
                 let matrix_index = row * dimension + column;
                 let matrix_re = operator.real()[matrix_index];
                 let matrix_im = operator.imaginary()[matrix_index];
-                result_re += matrix_re * re[input_index] - matrix_im * im[input_index];
-                result_im += matrix_re * im[input_index] + matrix_im * re[input_index];
+                let (real, imaginary) =
+                    complex_mul_f64((matrix_re, matrix_im), (re[input_index], im[input_index]));
+                result_re += real;
+                result_im += imaginary;
             }
-            let output_index = local_state_index(base, row, targets);
+            let output_index = embed_local(base, row, targets);
             out_re[output_index] = result_re;
             out_im[output_index] = result_im;
             norm.add(result_re * result_re + result_im * result_im);
@@ -460,15 +466,6 @@ fn apply_kraus_f64(
         return Err(invalid_branch_probability());
     }
     Ok(norm)
-}
-
-fn local_state_index(base: usize, local: usize, targets: &[usize]) -> usize {
-    targets
-        .iter()
-        .enumerate()
-        .fold(base, |index, (bit, target)| {
-            index | (((local >> bit) & 1) << target)
-        })
 }
 
 fn normalize_f32(re: &mut [f32], im: &mut [f32], norm: f64) -> Result<(), CoreError> {
@@ -508,17 +505,10 @@ pub(super) fn select_branch(probabilities: &[f64], rng: &mut u64) -> Result<usiz
         return Err(invalid_branch_probability());
     }
     let mut threshold = next_random(rng) * total;
-    let mut last_positive = None;
-    for (branch, probability) in probabilities.iter().copied().enumerate() {
-        if probability > 0.0 {
-            last_positive = Some(branch);
-            if threshold < probability {
-                return Ok(branch);
-            }
-        }
-        threshold -= probability;
-    }
-    last_positive.ok_or_else(invalid_branch_probability)
+    scan_distribution(probabilities, &mut |&probability| {
+        advance_distribution(&mut threshold, probability)
+    })
+    .ok_or_else(invalid_branch_probability)
 }
 
 fn sample_terminal_f32(re: &[f32], im: &[f32], rng: &mut u64) -> Result<usize, CoreError> {
@@ -631,6 +621,50 @@ mod tests {
     use crate::{circuit::CircuitBuilder, simulator::density::KrausOperator};
 
     #[test]
+    fn kraus_branch_scales_half_open_boundary() {
+        // M-004 seeds: 1/2 - 2^-53, 1/2, 1/2 + 2^-53.
+        let seeds = [
+            0xc083_c66b_0eba_d800,
+            0x8000_0000_0000_0000,
+            0x3f7c_3994_f145_2800,
+        ];
+        let branches = [[0.5, 0.0, 0.25, 0.25], [0.25, 0.0, 0.125, 0.125]]
+            .map(|weights| seeds.map(|mut seed| select_branch(&weights, &mut seed).unwrap()));
+        assert_eq!(branches, [[0, 2, 2]; 2]);
+    }
+
+    #[test]
+    fn kraus_branch_fallback_and_invalid_weights_preserve_rng_contract() {
+        let seed = 0x3f7c_3994_f145_2800;
+        let mut rng = seed;
+        let mut after_draw = seed;
+        let min_subnormal = f64::from_bits(1);
+        // Just above a half, the one draw rounds up to the mass itself.
+        // Equality misses the half-open interval and falls back to its only support.
+        assert_eq!(next_random(&mut after_draw) * min_subnormal, min_subnormal);
+        assert_eq!(
+            select_branch(&[0.0, min_subnormal, -0.0], &mut rng).unwrap(),
+            1
+        );
+        assert_eq!(rng, after_draw);
+
+        for invalid in [
+            vec![],
+            vec![0.0, -0.0],
+            vec![f64::NAN],
+            vec![f64::INFINITY],
+            vec![-0.5],
+        ] {
+            let mut rng = seed;
+            assert_eq!(
+                select_branch(&invalid, &mut rng).unwrap_err().to_string(),
+                invalid_branch_probability().to_string()
+            );
+            assert_eq!(rng, seed);
+        }
+    }
+
+    #[test]
     fn applies_single_branch_before_first_gate_for_one_cpu_shot() {
         let circuit = CircuitBuilder::new(1).unwrap().build().unwrap();
         let x = KrausOperator::new(vec![0.0, 1.0, 1.0, 0.0], vec![0.0; 4]).unwrap();
@@ -649,6 +683,72 @@ mod tests {
         .unwrap();
 
         assert_eq!(result.counts(), &[(1, 1)]);
+    }
+
+    #[test]
+    fn kraus_preserves_target_order() {
+        let circuit = CircuitBuilder::new(3).unwrap().build().unwrap();
+        // Local CNOT: bit 0 controls bit 1, so columns 1 and 3 exchange rows.
+        let mut matrix = vec![0.0; 16];
+        for (column, row) in [0, 3, 2, 1].into_iter().enumerate() {
+            matrix[4 * row + column] = 1.0;
+        }
+        let counts = [Precision::F32, Precision::F64].map(|precision| {
+            [vec![2, 0], vec![0, 2]].map(|targets| {
+                let cnot = KrausOperator::new(matrix.clone(), vec![0.0; 16]).unwrap();
+                let channel = KrausChannel::new(targets, vec![cnot]).unwrap();
+                run_cpu(StochasticRequest {
+                    circuit: &circuit,
+                    options: RunOptions {
+                        precision,
+                        initial_state: InitialState::Basis(6),
+                    },
+                    applications: &[StochasticApplication::new(0, &channel)],
+                    shots: 1,
+                    seed: Some(7),
+                })
+                .unwrap()
+                .into_counts()
+            })
+        });
+        assert_eq!(counts, [[[(7, 1)], [(6, 1)]]; 2]);
+    }
+
+    #[test]
+    fn kraus_preserves_branch_phase() {
+        let mut builder = CircuitBuilder::new(2).unwrap();
+        builder.h(0).unwrap();
+        builder.h(1).unwrap();
+        builder.sdag(1).unwrap();
+        builder.h(1).unwrap();
+        let circuit = builder.build().unwrap();
+        // Diagonals (1, 0, i, 0) and (0, 1, 0, -i) in local order [0, 1].
+        let operators = [(0, 1.0), (1, -1.0)].map(|(q0, phase)| {
+            let mut re = vec![0.0; 16];
+            let mut im = vec![0.0; 16];
+            re[5 * q0] = 1.0;
+            im[5 * (q0 + 2)] = phase;
+            KrausOperator::new(re, im).unwrap()
+        });
+        let channel = KrausChannel::new(vec![0, 1], operators.into()).unwrap();
+        let shots = 32;
+        for precision in [Precision::F32, Precision::F64] {
+            let result = run_cpu(StochasticRequest {
+                circuit: &circuit,
+                options: RunOptions {
+                    precision,
+                    initial_state: InitialState::Zero,
+                },
+                applications: &[StochasticApplication::new(2, &channel)],
+                shots,
+                seed: Some(7),
+            })
+            .unwrap();
+            assert!(
+                matches!(result.counts(), [(0, a), (3, b)] if *a > 0 && *b > 0 && a + b == shots),
+                "{precision:?}: {result:?}"
+            );
+        }
     }
 
     #[test]

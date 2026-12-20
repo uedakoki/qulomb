@@ -40,11 +40,11 @@ class _SimulatorInputNormalizer:
         maximum: int = sys.maxsize,
     ) -> int:
         """Normalize one integer protocol value without accepting ``bool``."""
-        if isinstance(value, bool):
-            raise InvalidCircuitError(f"{name} must be an integer", error_code="invalid_input")
         try:
-            normalized = index(cast(SupportsIndex, value))
-        except Exception:  # noqa: BLE001 - hostile ``__index__`` implementations.
+            normalized = None if isinstance(value, bool) else index(cast(SupportsIndex, value))
+        except Exception:  # noqa: BLE001 - hostile integer protocol implementations.
+            normalized = None
+        if normalized is None:
             raise InvalidCircuitError(
                 f"{name} must be an integer", error_code="invalid_input"
             ) from None

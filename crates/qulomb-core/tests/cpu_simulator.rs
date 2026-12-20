@@ -146,9 +146,10 @@ fn prepared_cpu_reductions_reuse_basis_state_and_preserve_order() {
 #[test]
 fn prepared_cpu_reductions_reuse_injected_f32_and_f64_states() {
     let circuit = empty_circuit(2);
+    // (|01⟩ + i|10⟩)/√2 has opposite X₀Y₁ and Y₀X₁ expectations.
     let norm_f32 = 1.0_f32 / 2.0_f32.sqrt();
-    let f32_re = [norm_f32, 0.0, 0.0, 0.0];
-    let f32_im = [0.0, 0.0, 0.0, norm_f32];
+    let f32_re = [0.0, norm_f32, 0.0, 0.0];
+    let f32_im = [0.0, 0.0, norm_f32, 0.0];
     let f32_options = RunOptions {
         precision: Precision::F32,
         initial_state: InitialState::F32StateVector {
@@ -159,6 +160,7 @@ fn prepared_cpu_reductions_reuse_injected_f32_and_f64_states() {
     let z_terms = vec![vec![0], vec![0, 1], vec![0]];
     let pauli_terms = vec![
         vec![(Pauli::X, 0), (Pauli::Y, 1)],
+        vec![(Pauli::Y, 0), (Pauli::X, 1)],
         vec![(Pauli::Z, 0), (Pauli::Z, 1)],
         vec![(Pauli::X, 0), (Pauli::Y, 1)],
     ];
@@ -166,6 +168,7 @@ fn prepared_cpu_reductions_reuse_injected_f32_and_f64_states() {
         multi_term_z_expectations_with_options(&circuit, &z_terms, f32_options).unwrap();
     let f32_pauli_oracle =
         general_pauli_expectations_with_options(&circuit, &pauli_terms, f32_options).unwrap();
+    assert_expectations_close(&f32_pauli_oracle[..2], &[1.0, -1.0], 1e-6);
     let mut f32_prepared = prepare_state(&circuit, f32_options, true).unwrap();
     let f32_z = f32_prepared.multi_term_z_expectations(&z_terms).unwrap();
     let f32_pauli = f32_prepared
@@ -175,8 +178,8 @@ fn prepared_cpu_reductions_reuse_injected_f32_and_f64_states() {
     assert_expectations_close(&f32_pauli.values, &f32_pauli_oracle, 1e-6);
 
     let norm_f64 = 1.0_f64 / 2.0_f64.sqrt();
-    let f64_re = [norm_f64, 0.0, 0.0, 0.0];
-    let f64_im = [0.0, 0.0, 0.0, norm_f64];
+    let f64_re = [0.0, norm_f64, 0.0, 0.0];
+    let f64_im = [0.0, 0.0, norm_f64, 0.0];
     let f64_options = RunOptions {
         precision: Precision::F64,
         initial_state: InitialState::F64StateVector {
@@ -190,6 +193,7 @@ fn prepared_cpu_reductions_reuse_injected_f32_and_f64_states() {
         multi_term_z_expectations_with_options(&circuit, &z_terms, f64_options).unwrap();
     let f64_pauli_oracle =
         general_pauli_expectations_with_options(&circuit, &pauli_terms, f64_options).unwrap();
+    assert_expectations_close(&f64_pauli_oracle[..2], &[1.0, -1.0], 1e-12);
     let mut f64_prepared = prepare_state(&circuit, f64_options, true).unwrap();
     let f64_single = f64_prepared.single_term_z_expectation(&[0]).unwrap();
     let f64_z = f64_prepared.multi_term_z_expectations(&z_terms).unwrap();
@@ -202,6 +206,55 @@ fn prepared_cpu_reductions_reuse_injected_f32_and_f64_states() {
     assert_cpu_prepared_metrics(&f64_single);
     assert_cpu_prepared_metrics(&f64_z);
     assert_cpu_prepared_metrics(&f64_pauli);
+}
+
+#[test]
+fn f32_pauli_z_rounding_bound() {
+    let circuit = empty_circuit(1);
+    let t = 2.0_f32.powi(-28);
+    let unit = f64::from(t) * f64::from(t);
+    for k in 0..=3 {
+        for m in 4..=7 {
+            let options = RunOptions {
+                precision: Precision::F32,
+                initial_state: InitialState::F32StateVector {
+                    re: &[1.0, m as f32 * t],
+                    im: &[k as f32 * t, 0.0],
+                },
+            };
+            let values =
+                general_pauli_expectations_with_options(&circuit, &[vec![(Pauli::Z, 0)]], options)
+                    .unwrap();
+            // Compare deficits from 1; the exact expectation need not fit in f64.
+            let error = f64::from(m * m - k * k) - (1.0 - values[0]) / unit;
+            assert!(error.abs() <= 12.0, "k={k}, m={m}, error={error}");
+            if (k, m) == (3, 6) {
+                assert_eq!(error, 11.0);
+            }
+        }
+    }
+}
+
+#[test]
+fn f32_pauli_z_retains_small_term_after_cancellation() {
+    let circuit = empty_circuit(2);
+    let s = std::f32::consts::FRAC_1_SQRT_2;
+    let t = 2.0_f32.powi(-28);
+    // The two s² terms cancel exactly; only ±t² remains.
+    let unit = 2.0_f64.powi(-56);
+    for (re, expected) in [([s, t, 0.0, s], -unit), ([t, s, s, 0.0], unit)] {
+        let options = RunOptions {
+            precision: Precision::F32,
+            initial_state: InitialState::F32StateVector {
+                re: &re,
+                im: &[0.0; 4],
+            },
+        };
+        let values =
+            general_pauli_expectations_with_options(&circuit, &[vec![(Pauli::Z, 0)]], options)
+                .unwrap();
+        assert_eq!(values, [expected]);
+    }
 }
 
 #[test]
@@ -232,6 +285,40 @@ fn prepared_cpu_marginal_probabilities_preserve_subset_order_and_reuse_state() {
         accounting.actual_readback_bytes,
         5 * std::mem::size_of::<f32>()
     );
+}
+
+#[test]
+fn prepared_cpu_marginal_sums_shared_outcomes() {
+    let circuit = empty_circuit(3);
+    // Dropping q1 groups (0, 2) and (1, 3), each with two exact quarters.
+    let re = [0.5_f32, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0];
+    let im = [0.0_f32, 0.0, 0.5, 0.5, 0.0, 0.0, 0.0, 0.0];
+    for options in [
+        RunOptions {
+            precision: Precision::F32,
+            initial_state: InitialState::F32StateVector { re: &re, im: &im },
+        },
+        RunOptions {
+            precision: Precision::F64,
+            initial_state: InitialState::F64StateVector {
+                re: &re.map(f64::from),
+                im: &im.map(f64::from),
+            },
+        },
+    ] {
+        let mut prepared = prepare_state(&circuit, options, true).unwrap();
+        for (subset, expected) in [
+            ([2, 0], [0.5, 0.0, 0.5, 0.0]),
+            ([0, 2], [0.5, 0.5, 0.0, 0.0]),
+        ] {
+            let marginal = prepared.marginal_probabilities(&subset).unwrap();
+            assert_eq!(
+                marginal.values, expected,
+                "{:?} {subset:?}",
+                options.precision
+            );
+        }
+    }
 }
 
 #[test]
@@ -782,6 +869,69 @@ fn f32_statevector_validation_uses_f64_accumulation() {
 }
 
 #[test]
+fn initial_state_norm_tolerance_tracks_precision() {
+    let circuit = empty_circuit(1);
+    let rejected = CoreError::InvalidInput("initial_state must be normalized");
+    // [1, iδ] has squared norm 1 + δ².
+    for (k32, k64, expected) in [(9, 20, None), (8, 19, Some(rejected))] {
+        let single = RunOptions {
+            precision: Precision::F32,
+            initial_state: InitialState::F32StateVector {
+                re: &[1.0, 0.0],
+                im: &[0.0, 2.0_f32.powi(-k32)],
+            },
+        };
+        let double = RunOptions {
+            precision: Precision::F64,
+            initial_state: InitialState::F64StateVector {
+                re: &[1.0, 0.0],
+                im: &[0.0, 2.0_f64.powi(-k64)],
+            },
+        };
+        assert_eq!(
+            run_with_options(&circuit, single).err(),
+            expected,
+            "f32 k={k32}"
+        );
+        assert_eq!(
+            run_with_options(&circuit, double).err(),
+            expected,
+            "f64 k={k64}"
+        );
+    }
+}
+
+#[test]
+fn f64_initial_state_norm_overflow_does_not_bypass_validation() {
+    let circuit = empty_circuit(1);
+    let overflowing_square = 2.0_f64.powi(512);
+    let overflowing_sum = 1.5 * 2.0_f64.powi(511);
+    let zero = [0.0; 2];
+    let shape = "initial_state shape must be (2**n,)";
+    let finite = "initial_state values must be finite";
+    let norm = "initial_state must be normalized";
+    for (re, im, expected) in [
+        (&[overflowing_square, 0.0][..], &zero[..], norm),
+        (&[overflowing_sum, 0.0], &[overflowing_sum, 0.0], norm),
+        (&[overflowing_sum, overflowing_sum], &zero, norm),
+        (&[overflowing_square, f64::NAN], &zero, finite),
+        (&[overflowing_square, f64::NAN], &[0.0], shape),
+    ] {
+        for precision in [Precision::F32, Precision::F64] {
+            let options = RunOptions {
+                precision,
+                initial_state: InitialState::F64StateVector { re, im },
+            };
+            assert_eq!(
+                run_with_options(&circuit, options),
+                Err(CoreError::InvalidInput(expected)),
+                "{precision:?}: re={re:?}, im={im:?}",
+            );
+        }
+    }
+}
+
+#[test]
 fn invalid_statevector_initial_state_is_rejected() {
     let circuit = empty_circuit(1);
     let re = vec![1.0, 1.0];
@@ -818,6 +968,50 @@ fn circuit_rejects_out_of_range_qubits() {
 fn circuit_rejects_invalid_cnot() {
     let mut builder = CircuitBuilder::new(2).unwrap();
     assert_eq!(builder.cnot(0, 0), Err(CoreError::InvalidCnot));
+}
+
+#[test]
+fn unfused_x_pairs_basis_indices() {
+    for n in 1..=4 {
+        let len = 1 << n;
+        for q in 0..n {
+            let mut builder = CircuitBuilder::new(n).unwrap();
+            builder.x(q).unwrap();
+            let circuit = builder.build().unwrap();
+
+            for input in 0..len {
+                // Use XOR to find the partner independently of the kernel's block traversal.
+                let mut expected = vec![0.0_f32; len];
+                expected[input ^ (1 << q)] = 1.0;
+                let run_x = |precision| {
+                    run_unfused_with_options(
+                        &circuit,
+                        RunOptions {
+                            precision,
+                            initial_state: InitialState::Basis(input),
+                        },
+                    )
+                    .unwrap()
+                };
+
+                let single = run_x(Precision::F32);
+                let double = run_x(Precision::F64);
+                assert_eq!(
+                    f32_parts(&single).0,
+                    expected,
+                    "f32 n={n} q={q} input={input}"
+                );
+                assert_eq!(f32_parts(&single).1, vec![0.0; len]);
+                let expected: Vec<_> = expected.into_iter().map(f64::from).collect();
+                assert_eq!(
+                    f64_parts(&double).0,
+                    expected,
+                    "f64 n={n} q={q} input={input}"
+                );
+                assert_eq!(f64_parts(&double).1, vec![0.0; len]);
+            }
+        }
+    }
 }
 
 #[test]
@@ -874,6 +1068,42 @@ fn default_cpu_run_keeps_unitary_matrix_and_multi_qubit_barriers_unfused_equival
     .unwrap();
 
     assert_state_close(&fused, f32_parts(&unfused).0, f32_parts(&unfused).1);
+}
+
+#[test]
+fn controlled_diagonal_preserves_relative_phase() {
+    // A sign on the controlled block is not a global phase of |++>.
+    let options = RunOptions {
+        precision: Precision::F32,
+        initial_state: InitialState::F32StateVector {
+            re: &[0.5; 4],
+            im: &[0.0; 4],
+        },
+    };
+    for (sign, x_plus) in [(1.0, 0.85), (-1.0, 0.15)] {
+        let phase = SingleQubitMatrixF64 {
+            re: [0.6 * sign, 0.0, 0.0, 0.8 * sign],
+            im: [0.8 * sign, 0.0, 0.0, -0.6 * sign],
+        };
+        let mut builder = CircuitBuilder::new(2).unwrap();
+        builder.multi_controlled(vec![0], 1, phase).unwrap();
+        let circuit = builder.build().unwrap();
+        for state in [
+            run_with_options(&circuit, options).unwrap(),
+            run_unfused_with_options(&circuit, options).unwrap(),
+        ] {
+            let s = sign as f32;
+            assert_state_close(
+                &state,
+                &[0.5, 0.3 * s, 0.5, 0.4 * s],
+                &[0.0, 0.4 * s, 0.0, -0.3 * s],
+            );
+            // Project each q0 pair onto |+> without sampling.
+            let (re, im) = f32_parts(&state);
+            let p = |i: usize| ((re[i] + re[i + 1]).powi(2) + (im[i] + im[i + 1]).powi(2)) / 2.0;
+            assert!((p(0) + p(2) - x_plus).abs() <= 1e-5);
+        }
+    }
 }
 
 #[test]
@@ -1133,6 +1363,34 @@ fn v2_gates_reject_invalid_payloads() {
 }
 
 #[test]
+fn cpu_run_shots_preserves_relative_phase() -> Result<(), CoreError> {
+    let mut builder = CircuitBuilder::new_with_clbits(2, 4)?;
+    builder.h(0)?;
+    builder.h(1)?;
+    builder.cz(0, 1)?;
+    builder.s(1)?;
+    builder.measure(vec![0], vec![3])?;
+    // M-006: read q1 in the Y basis so its relative phase determines c0.
+    builder.sdag(1)?;
+    builder.h(1)?;
+    builder.measure(vec![1], vec![0])?;
+    let circuit = builder.build()?;
+
+    for precision in [Precision::F32, Precision::F64] {
+        let counts = run_shots(&circuit, 32, precision, Some(7))?;
+        assert_eq!(counts.iter().map(|(_, count)| count).sum::<usize>(), 32);
+        assert!(
+            counts.len() == 2
+                && [0, 9]
+                    .into_iter()
+                    .all(|key| sparse_count(&counts, &[key]).is_some_and(|n| n > 0)),
+            "{precision:?}: {counts:?}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn cpu_mid_circuit_measurement_collapses_and_counts() {
     let mut bell_builder = CircuitBuilder::new_with_clbits(2, 3).unwrap();
     bell_builder.h(0).unwrap();
@@ -1254,4 +1512,20 @@ fn cpu_native_sample_counts_use_checked_dense_counts_sizing() {
             operation: "allocation length * element size",
         })
     ));
+}
+
+#[test]
+fn cpu_shots_reject_unrepresentable_classical_storage_before_execution() {
+    let circuit = Circuit::new_with_clbits(1, usize::MAX).unwrap();
+    for precision in [Precision::F32, Precision::F64] {
+        assert!(run_shots(&circuit, 0, precision, Some(0))
+            .unwrap()
+            .is_empty());
+        assert_eq!(
+            run_shots(&circuit, 1, precision, Some(0)),
+            Err(CoreError::ResourceSizeOverflow {
+                operation: "classical register width",
+            })
+        );
+    }
 }

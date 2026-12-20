@@ -8,9 +8,41 @@ use crate::{
     circuit::Circuit,
     error::CoreError,
     gate::{Gate, Pauli},
-    simulator::{InitialState, RunOptions},
+    simulator::{
+        cpu::{complex_mul_f32, complex_mul_f64},
+        reduction::CompensatedSum,
+        InitialState, RunOptions,
+    },
     statevector::{state_len, try_reserve_vec, LogicalIndexLanes, Precision},
 };
+
+// One ordered stream per density evaluation or trajectory shot. The caller
+// validates nondecreasing boundaries in 0..=gates.len() before allocation.
+pub(super) enum Scheduled<'a, G, A> {
+    Gate(&'a G),
+    Channel(&'a A),
+}
+
+pub(super) fn try_schedule<G, A, E>(
+    gates: &[G],
+    applications: &[A],
+    after_gate: impl Fn(&A) -> usize,
+    perform: &mut impl FnMut(Scheduled<'_, G, A>) -> Result<(), E>,
+) -> Result<(), E> {
+    let mut gate = 0;
+    let mut app = 0;
+    loop {
+        if app < applications.len() && after_gate(&applications[app]) == gate {
+            perform(Scheduled::Channel(&applications[app]))?;
+            app += 1;
+        } else if gate < gates.len() {
+            perform(Scheduled::Gate(&gates[gate]))?;
+            gate += 1;
+        } else {
+            return Ok(());
+        }
+    }
+}
 
 /// One row-major complex matrix used in a Kraus representation.
 ///
@@ -249,43 +281,13 @@ struct DensityResourceEstimate {
     channel_scratch_elements: usize,
 }
 
-struct F32Matrix {
-    re: Vec<f32>,
-    im: Vec<f32>,
+struct Matrix<T> {
+    re: Vec<T>,
+    im: Vec<T>,
 }
 
-struct F64Matrix {
-    re: Vec<f64>,
-    im: Vec<f64>,
-}
-
-struct Sum {
-    value: f64,
-    correction: f64,
-}
-
-impl Sum {
-    fn new() -> Self {
-        Self {
-            value: 0.0,
-            correction: 0.0,
-        }
-    }
-
-    fn add(&mut self, value: f64) {
-        let next = self.value + value;
-        if self.value.abs() >= value.abs() {
-            self.correction += (self.value - next) + value;
-        } else {
-            self.correction += (value - next) + self.value;
-        }
-        self.value = next;
-    }
-
-    fn finish(self) -> f64 {
-        self.value + self.correction
-    }
-}
+type F32Matrix = Matrix<f32>;
+type F64Matrix = Matrix<f64>;
 
 /// Execute a density request exactly on the CPU using the requested precision.
 ///
@@ -492,42 +494,72 @@ where
         Precision::F32 => 1.0e-5,
         Precision::F64 => 1.0e-10,
     };
-    for row in 0..matrix_dimension {
-        for column in 0..matrix_dimension {
-            let mut real_sum = Sum::new();
-            let mut imaginary_sum = Sum::new();
-            for operator in 0..operator_count {
-                for inner in 0..matrix_dimension {
-                    let (left_re, left_im) = value(operator, inner, row);
-                    let (right_re, right_im) = value(operator, inner, column);
-                    let (left_re, left_im, right_re, right_im) = match precision {
-                        Precision::F32 => (
-                            f64::from(left_re as f32),
-                            f64::from(left_im as f32),
-                            f64::from(right_re as f32),
-                            f64::from(right_im as f32),
-                        ),
-                        Precision::F64 => (left_re, left_im, right_re, right_im),
-                    };
-                    real_sum.add(left_re * right_re + left_im * right_im);
-                    imaginary_sum.add(left_re * right_im - left_im * right_re);
-                }
-            }
-            let real = real_sum.finish();
-            let imaginary = imaginary_sum.finish();
-            let expected = if row == column { 1.0 } else { 0.0 };
-            if !real.is_finite()
-                || !imaginary.is_finite()
-                || (real - expected).abs() > tolerance
-                || imaginary.abs() > tolerance
-            {
-                return Err(CoreError::InvalidInput(
-                    "Kraus operators must be trace-preserving at the requested precision",
-                ));
-            }
+    try_each_gram_pair(matrix_dimension, matrix_dimension, &mut |row, column| {
+        let mut real_sum = CompensatedSum::default();
+        let mut imaginary_sum = CompensatedSum::default();
+        try_each_gram_pair(operator_count, matrix_dimension, &mut |operator, inner| {
+            let (left_re, left_im) = value(operator, inner, row);
+            let (right_re, right_im) = value(operator, inner, column);
+            let (left_re, left_im, right_re, right_im) = match precision {
+                Precision::F32 => (
+                    f64::from(left_re as f32),
+                    f64::from(left_im as f32),
+                    f64::from(right_re as f32),
+                    f64::from(right_im as f32),
+                ),
+                Precision::F64 => (left_re, left_im, right_re, right_im),
+            };
+            let (real, imaginary) = complex_mul_f64((left_re, -left_im), (right_re, right_im));
+            real_sum.add(real);
+            imaginary_sum.add(imaginary);
+            Ok(())
+        })?;
+        if gram_entry_is_accepted(
+            real_sum.finish(),
+            imaginary_sum.finish(),
+            row == column,
+            tolerance,
+        ) {
+            Ok(())
+        } else {
+            Err(CoreError::InvalidInput(
+                "Kraus operators must be trace-preserving at the requested precision",
+            ))
+        }
+    })
+}
+
+fn try_each_gram_pair<E>(
+    rows: usize,
+    columns: usize,
+    visit: &mut impl FnMut(usize, usize) -> Result<(), E>,
+) -> Result<(), E> {
+    if columns == 0 {
+        return Ok(());
+    }
+    let mut row = 0;
+    let mut column = 0;
+    while row < rows {
+        visit(row, column)?;
+        column += 1;
+        if column == columns {
+            row += 1;
+            column = 0;
         }
     }
     Ok(())
+}
+
+fn gram_entry_is_accepted(real: f64, imaginary: f64, diagonal: bool, tolerance: f64) -> bool {
+    let expected = if diagonal { 1.0 } else { 0.0 };
+    if !real.is_finite()
+        || !imaginary.is_finite()
+        || (real - expected).abs() > tolerance
+        || imaginary.abs() > tolerance
+    {
+        return false;
+    }
+    true
 }
 
 fn validate_cpu_density_support(request: &DensityRequest<'_>) -> Result<(), CoreError> {
@@ -877,57 +909,8 @@ pub fn estimate_cuda_density_peak_bytes(
     let state_and_workspace_bytes =
         checked_density_product(&[matrix_bytes, 2], "CUDA density state and workspace bytes")?;
 
-    let mut gate_upload_peak = 0usize;
-    for gate in circuit.gates() {
-        if let Gate::UnitaryMatrix(unitary) = gate {
-            let arity = unitary.targets().len();
-            let dimension = state_len(arity)?;
-            let elements = checked_density_product(
-                &[dimension, dimension],
-                "CUDA density unitary matrix elements",
-            )?;
-            let device_matrix = checked_density_product(
-                &[elements, 2, std::mem::size_of::<f32>()],
-                "CUDA density unitary matrix bytes",
-            )?;
-            let mask_bytes = checked_density_product(
-                &[arity, std::mem::size_of::<u32>(), 2],
-                "CUDA density unitary target mask bytes",
-            )?;
-            // Each gate execution keeps the shifted targets and logical target
-            // masks alive while matrix and low/high mask upload staging is built.
-            let matrix_staging = checked_density_product(
-                &[elements, std::mem::size_of::<f32>()],
-                "CUDA density unitary matrix staging bytes",
-            )?;
-            let target_staging = checked_density_product(
-                &[arity, std::mem::size_of::<usize>(), 2],
-                "CUDA density unitary host target masks",
-            )?;
-            let mask_lane_staging = checked_density_product(
-                &[arity, std::mem::size_of::<u32>(), 2],
-                "CUDA density unitary host mask lanes",
-            )?;
-            let matrix_upload_staging = checked_sum(
-                &[matrix_staging, target_staging, mask_lane_staging],
-                "CUDA density unitary matrix upload staging",
-            )?;
-            let mask_upload_bytes = checked_density_product(
-                &[arity, std::mem::size_of::<u32>()],
-                "CUDA density unitary mask upload bytes",
-            )?;
-            let mask_upload_staging = checked_sum(
-                &[target_staging, mask_lane_staging, mask_upload_bytes],
-                "CUDA density unitary mask upload staging",
-            )?;
-            let host_staging = matrix_upload_staging.max(mask_upload_staging);
-            gate_upload_peak = gate_upload_peak.max(checked_sum(
-                &[device_matrix, mask_bytes, host_staging],
-                "CUDA density unitary upload peak",
-            )?);
-        }
-    }
-
+    let gate_upload_peak =
+        super::resource::cuda_unitary_upload_peak(circuit.gates(), circuit.n_qubits())?;
     let mut channel_upload_peak = 0usize;
     for &(arity, operator_count) in channel_shapes {
         if arity == 0 || operator_count == 0 {
@@ -1189,39 +1172,43 @@ fn run_f32(
         Some((zeroed_vec(len)?, zeroed_vec(len)?))
     };
 
-    let gates = request.circuit.gates();
-    let mut application_index = 0usize;
-    for boundary in 0..=gates.len() {
-        while application_index < request.channel_applications.len()
-            && request.channel_applications[application_index].after_gate == boundary
-        {
-            let (channel_re, channel_im) = channel_work.as_mut().ok_or_else(|| {
-                CoreError::BackendExecutionFailed("density channel workspace is missing".to_owned())
-            })?;
-            let destination = spare.as_mut().ok_or_else(|| {
-                CoreError::BackendExecutionFailed(
-                    "density channel destination is missing".to_owned(),
-                )
-            })?;
-            apply_channel_f32(
-                &state,
-                destination,
-                channel_re,
-                channel_im,
-                len,
-                request.channel_applications[application_index].channel,
-            );
-            std::mem::swap(&mut state, destination);
-            application_index += 1;
-        }
-
-        if let Some(gate) = gates.get(boundary) {
-            let (work_re, work_im) = gate_work.as_mut().ok_or_else(|| {
-                CoreError::BackendExecutionFailed("density gate workspace is missing".to_owned())
-            })?;
-            apply_gate_density_f32(&mut state, work_re, work_im, len, gate)?;
-        }
-    }
+    try_schedule(
+        request.circuit.gates(),
+        request.channel_applications,
+        |a| a.after_gate,
+        &mut |step| match step {
+            Scheduled::Channel(application) => {
+                let (channel_re, channel_im) = channel_work.as_mut().ok_or_else(|| {
+                    CoreError::BackendExecutionFailed(
+                        "density channel workspace is missing".to_owned(),
+                    )
+                })?;
+                let destination = spare.as_mut().ok_or_else(|| {
+                    CoreError::BackendExecutionFailed(
+                        "density channel destination is missing".to_owned(),
+                    )
+                })?;
+                apply_channel_f32(
+                    &state,
+                    destination,
+                    channel_re,
+                    channel_im,
+                    len,
+                    application.channel,
+                );
+                std::mem::swap(&mut state, destination);
+                Ok(())
+            }
+            Scheduled::Gate(gate) => {
+                let (work_re, work_im) = gate_work.as_mut().ok_or_else(|| {
+                    CoreError::BackendExecutionFailed(
+                        "density gate workspace is missing".to_owned(),
+                    )
+                })?;
+                apply_gate_density_f32(&mut state, work_re, work_im, len, gate)
+            }
+        },
+    )?;
 
     drop(spare);
     drop(channel_work);
@@ -1263,39 +1250,43 @@ fn run_f64(
         Some((zeroed_vec(len)?, zeroed_vec(len)?))
     };
 
-    let gates = request.circuit.gates();
-    let mut application_index = 0usize;
-    for boundary in 0..=gates.len() {
-        while application_index < request.channel_applications.len()
-            && request.channel_applications[application_index].after_gate == boundary
-        {
-            let (channel_re, channel_im) = channel_work.as_mut().ok_or_else(|| {
-                CoreError::BackendExecutionFailed("density channel workspace is missing".to_owned())
-            })?;
-            let destination = spare.as_mut().ok_or_else(|| {
-                CoreError::BackendExecutionFailed(
-                    "density channel destination is missing".to_owned(),
-                )
-            })?;
-            apply_channel_f64(
-                &state,
-                destination,
-                channel_re,
-                channel_im,
-                len,
-                request.channel_applications[application_index].channel,
-            );
-            std::mem::swap(&mut state, destination);
-            application_index += 1;
-        }
-
-        if let Some(gate) = gates.get(boundary) {
-            let (work_re, work_im) = gate_work.as_mut().ok_or_else(|| {
-                CoreError::BackendExecutionFailed("density gate workspace is missing".to_owned())
-            })?;
-            apply_gate_density_f64(&mut state, work_re, work_im, len, gate)?;
-        }
-    }
+    try_schedule(
+        request.circuit.gates(),
+        request.channel_applications,
+        |a| a.after_gate,
+        &mut |step| match step {
+            Scheduled::Channel(application) => {
+                let (channel_re, channel_im) = channel_work.as_mut().ok_or_else(|| {
+                    CoreError::BackendExecutionFailed(
+                        "density channel workspace is missing".to_owned(),
+                    )
+                })?;
+                let destination = spare.as_mut().ok_or_else(|| {
+                    CoreError::BackendExecutionFailed(
+                        "density channel destination is missing".to_owned(),
+                    )
+                })?;
+                apply_channel_f64(
+                    &state,
+                    destination,
+                    channel_re,
+                    channel_im,
+                    len,
+                    application.channel,
+                );
+                std::mem::swap(&mut state, destination);
+                Ok(())
+            }
+            Scheduled::Gate(gate) => {
+                let (work_re, work_im) = gate_work.as_mut().ok_or_else(|| {
+                    CoreError::BackendExecutionFailed(
+                        "density gate workspace is missing".to_owned(),
+                    )
+                })?;
+                apply_gate_density_f64(&mut state, work_re, work_im, len, gate)
+            }
+        },
+    )?;
 
     drop(spare);
     drop(channel_work);
@@ -1443,66 +1434,15 @@ fn apply_channel_f32(
     len: usize,
     channel: &KrausChannel,
 ) {
-    destination.re.fill(0.0);
-    destination.im.fill(0.0);
-    let targets = &channel.targets;
-    let dimension = channel.dimension;
-    for row_base in 0..len {
-        if targets.iter().any(|&target| (row_base >> target) & 1 != 0) {
-            continue;
-        }
-        for column_base in 0..len {
-            if targets
-                .iter()
-                .any(|&target| (column_base >> target) & 1 != 0)
-            {
-                continue;
-            }
-            for operator in &channel.operators {
-                for local_row in 0..dimension {
-                    for local_column in 0..dimension {
-                        let mut value_re = 0.0f32;
-                        let mut value_im = 0.0f32;
-                        for local_inner in 0..dimension {
-                            let row = embed_local(row_base, local_inner, targets);
-                            let column = embed_local(column_base, local_column, targets);
-                            let matrix_index = local_row * dimension + local_inner;
-                            let state_index = row * len + column;
-                            let k_re = operator.re[matrix_index] as f32;
-                            let k_im = operator.im[matrix_index] as f32;
-                            value_re +=
-                                k_re * source.re[state_index] - k_im * source.im[state_index];
-                            value_im +=
-                                k_re * source.im[state_index] + k_im * source.re[state_index];
-                        }
-                        let local_index = local_row * dimension + local_column;
-                        work_re[local_index] = value_re;
-                        work_im[local_index] = value_im;
-                    }
-                }
-
-                for local_row in 0..dimension {
-                    let row = embed_local(row_base, local_row, targets);
-                    for local_column in 0..dimension {
-                        let column = embed_local(column_base, local_column, targets);
-                        let mut value_re = 0.0f32;
-                        let mut value_im = 0.0f32;
-                        for local_inner in 0..dimension {
-                            let work_index = local_row * dimension + local_inner;
-                            let operator_index = local_column * dimension + local_inner;
-                            let k_re = operator.re[operator_index] as f32;
-                            let k_im = operator.im[operator_index] as f32;
-                            value_re += work_re[work_index] * k_re + work_im[work_index] * k_im;
-                            value_im += work_im[work_index] * k_re - work_re[work_index] * k_im;
-                        }
-                        let state_index = row * len + column;
-                        destination.re[state_index] += value_re;
-                        destination.im[state_index] += value_im;
-                    }
-                }
-            }
-        }
-    }
+    apply_channel(
+        source,
+        destination,
+        (work_re, work_im),
+        len,
+        channel,
+        |value| value as f32,
+        complex_mul_f32,
+    );
 }
 
 fn apply_channel_f64(
@@ -1513,79 +1453,145 @@ fn apply_channel_f64(
     len: usize,
     channel: &KrausChannel,
 ) {
-    destination.re.fill(0.0);
-    destination.im.fill(0.0);
-    let targets = &channel.targets;
-    let dimension = channel.dimension;
-    for row_base in 0..len {
-        if targets.iter().any(|&target| (row_base >> target) & 1 != 0) {
-            continue;
-        }
-        for column_base in 0..len {
-            if targets
-                .iter()
-                .any(|&target| (column_base >> target) & 1 != 0)
-            {
-                continue;
-            }
-            for operator in &channel.operators {
-                for local_row in 0..dimension {
-                    for local_column in 0..dimension {
-                        let mut value_re = 0.0f64;
-                        let mut value_im = 0.0f64;
-                        for local_inner in 0..dimension {
-                            let row = embed_local(row_base, local_inner, targets);
-                            let column = embed_local(column_base, local_column, targets);
-                            let matrix_index = local_row * dimension + local_inner;
-                            let state_index = row * len + column;
-                            let k_re = operator.re[matrix_index];
-                            let k_im = operator.im[matrix_index];
-                            value_re +=
-                                k_re * source.re[state_index] - k_im * source.im[state_index];
-                            value_im +=
-                                k_re * source.im[state_index] + k_im * source.re[state_index];
-                        }
-                        let local_index = local_row * dimension + local_column;
-                        work_re[local_index] = value_re;
-                        work_im[local_index] = value_im;
-                    }
-                }
+    apply_channel(
+        source,
+        destination,
+        (work_re, work_im),
+        len,
+        channel,
+        |value| value,
+        complex_mul_f64,
+    );
+}
 
-                for local_row in 0..dimension {
-                    let row = embed_local(row_base, local_row, targets);
-                    for local_column in 0..dimension {
-                        let column = embed_local(column_base, local_column, targets);
-                        let mut value_re = 0.0f64;
-                        let mut value_im = 0.0f64;
-                        for local_inner in 0..dimension {
-                            let work_index = local_row * dimension + local_inner;
-                            let operator_index = local_column * dimension + local_inner;
-                            let k_re = operator.re[operator_index];
-                            let k_im = operator.im[operator_index];
-                            value_re += work_re[work_index] * k_re + work_im[work_index] * k_im;
-                            value_im += work_im[work_index] * k_re - work_re[work_index] * k_im;
-                        }
-                        let state_index = row * len + column;
-                        destination.re[state_index] += value_re;
-                        destination.im[state_index] += value_im;
+// Every allowed non-target block is independent. For each operator, the
+// complete left product becomes scratch before the right product is added.
+fn kraus_blocks<G>(
+    len: usize,
+    target_mask: usize,
+    operators: &[G],
+    visit: &mut impl FnMut(usize, usize, &G),
+) {
+    let mut row = 0;
+    while row < len {
+        if row & target_mask == 0 {
+            let mut column = 0;
+            while column < len {
+                if column & target_mask == 0 {
+                    let mut operator = 0;
+                    while operator < operators.len() {
+                        visit(row, column, &operators[operator]);
+                        operator += 1;
                     }
                 }
+                column += 1;
             }
         }
+        row += 1;
     }
 }
 
-fn embed_local(base: usize, local: usize, targets: &[usize]) -> usize {
-    targets
+#[derive(Clone, Copy)]
+enum Side {
+    Left,
+    Right,
+}
+
+fn two_sided_cells(dimension: usize, visit: &mut impl FnMut(Side, usize, usize)) {
+    square_cells(dimension, Side::Left, visit);
+    square_cells(dimension, Side::Right, visit);
+}
+
+fn square_cells(dimension: usize, side: Side, visit: &mut impl FnMut(Side, usize, usize)) {
+    let mut row = 0;
+    while row < dimension {
+        let mut column = 0;
+        while column < dimension {
+            visit(side, row, column);
+            column += 1;
+        }
+        row += 1;
+    }
+}
+
+fn apply_channel<T>(
+    source: &Matrix<T>,
+    destination: &mut Matrix<T>,
+    (work_re, work_im): (&mut [T], &mut [T]),
+    len: usize,
+    channel: &KrausChannel,
+    convert: impl Fn(f64) -> T,
+    mul: impl Fn((T, T), (T, T)) -> (T, T),
+) where
+    T: Copy + Default + std::ops::AddAssign + std::ops::Neg<Output = T>,
+{
+    let zero = T::default();
+    destination.re.fill(zero);
+    destination.im.fill(zero);
+    let targets = &channel.targets;
+    let dimension = channel.dimension;
+    let target_mask = targets
         .iter()
-        .enumerate()
-        .fold(base, |index, (bit, target)| {
-            if (local >> bit) & 1 == 1 {
-                index | (1usize << target)
-            } else {
-                index
-            }
-        })
+        .fold(0, |mask, target| mask | (1usize << target));
+    kraus_blocks(
+        len,
+        target_mask,
+        &channel.operators,
+        &mut |row_base, column_base, operator| {
+            two_sided_cells(dimension, &mut |side, local_row, local_column| {
+                let row_offset = local_row * dimension;
+                let column = embed_local(column_base, local_column, targets);
+                let mut real = zero;
+                let mut imaginary = zero;
+                match side {
+                    Side::Left => {
+                        for inner in 0..dimension {
+                            let row = embed_local(row_base, inner, targets);
+                            let source_index = row * len + column;
+                            let k = row_offset + inner;
+                            let (re, im) = mul(
+                                (convert(operator.re[k]), convert(operator.im[k])),
+                                (source.re[source_index], source.im[source_index]),
+                            );
+                            real += re;
+                            imaginary += im;
+                        }
+                        work_re[row_offset + local_column] = real;
+                        work_im[row_offset + local_column] = imaginary;
+                    }
+                    Side::Right => {
+                        let column_offset = local_column * dimension;
+                        for inner in 0..dimension {
+                            let k = column_offset + inner;
+                            let work = row_offset + inner;
+                            let (re, im) = mul(
+                                (work_re[work], work_im[work]),
+                                (convert(operator.re[k]), -convert(operator.im[k])),
+                            );
+                            real += re;
+                            imaginary += im;
+                        }
+                        let row = embed_local(row_base, local_row, targets);
+                        let index = row * len + column;
+                        destination.re[index] += real;
+                        destination.im[index] += imaginary;
+                    }
+                }
+            });
+        },
+    );
+}
+
+pub(super) fn embed_local(base: usize, local: usize, targets: &[usize]) -> usize {
+    let mut index = base;
+    let mut bit = 0;
+    while bit < targets.len() {
+        if (local >> bit) & 1 == 1 {
+            index |= 1usize << targets[bit];
+        }
+        bit += 1;
+    }
+    index
 }
 
 fn result_f32(
@@ -1646,54 +1652,68 @@ fn output_parts<'a>(output: DensityOutputRequest<'a>) -> (bool, Option<PauliTerm
     }
 }
 
-fn trace_f32(matrix: &F32Matrix, len: usize) -> Result<f64, CoreError> {
-    let mut sum = Sum::new();
-    for basis in 0..len {
-        sum.add(f64::from(matrix.re[basis * len + basis]));
+fn visit_diagonal<T, E>(
+    matrix: &[T],
+    len: usize,
+    visit: &mut impl FnMut(&T) -> Result<(), E>,
+) -> Result<(), E> {
+    let mut basis = 0;
+    while basis < len {
+        visit(&matrix[basis * len + basis])?;
+        basis += 1;
     }
-    finite_runtime_value(sum.finish(), "density trace")
+    Ok(())
+}
+
+fn trace_f32(matrix: &F32Matrix, len: usize) -> Result<f64, CoreError> {
+    trace(&matrix.re, len, |value| f64::from(*value))
 }
 
 fn trace_f64(matrix: &F64Matrix, len: usize) -> Result<f64, CoreError> {
-    let mut sum = Sum::new();
-    for basis in 0..len {
-        sum.add(matrix.re[basis * len + basis]);
-    }
+    trace(&matrix.re, len, |value| *value)
+}
+
+fn trace<T>(matrix: &[T], len: usize, convert: impl Fn(&T) -> f64) -> Result<f64, CoreError> {
+    let mut sum = CompensatedSum::default();
+    visit_diagonal(matrix, len, &mut |value| {
+        sum.add(convert(value));
+        Ok::<(), CoreError>(())
+    })?;
     finite_runtime_value(sum.finish(), "density trace")
 }
 
 fn probabilities_f32(matrix: &F32Matrix, len: usize) -> Result<Vec<f64>, CoreError> {
-    let mut output = try_reserve_vec::<f64>(len)?;
-    let tolerance = 32.0 * f64::from(f32::EPSILON);
-    for basis in 0..len {
-        let value = f64::from(matrix.re[basis * len + basis]);
-        if !value.is_finite() || value < -tolerance {
-            return Err(CoreError::BackendExecutionFailed(
-                "density matrix produced an invalid diagonal probability".to_owned(),
-            ));
-        }
-        output.push(value.max(0.0));
-    }
-    Ok(output)
+    probabilities(&matrix.re, len, 32.0 * f64::from(f32::EPSILON), |value| {
+        f64::from(*value)
+    })
 }
 
 fn probabilities_f64(matrix: &F64Matrix, len: usize) -> Result<Vec<f64>, CoreError> {
+    probabilities(&matrix.re, len, 64.0 * f64::EPSILON, |value| *value)
+}
+
+fn probabilities<T>(
+    matrix: &[T],
+    len: usize,
+    tolerance: f64,
+    convert: impl Fn(&T) -> f64,
+) -> Result<Vec<f64>, CoreError> {
     let mut output = try_reserve_vec::<f64>(len)?;
-    let tolerance = 64.0 * f64::EPSILON;
-    for basis in 0..len {
-        let value = matrix.re[basis * len + basis];
+    visit_diagonal(matrix, len, &mut |value| {
+        let value = convert(value);
         if !value.is_finite() || value < -tolerance {
             return Err(CoreError::BackendExecutionFailed(
                 "density matrix produced an invalid diagonal probability".to_owned(),
             ));
         }
         output.push(value.max(0.0));
-    }
+        Ok(())
+    })?;
     Ok(output)
 }
 
 fn expectation_f32(matrix: &F32Matrix, len: usize, term: &[(Pauli, usize)]) -> f64 {
-    let mut expectation = Sum::new();
+    let mut expectation = CompensatedSum::default();
     for basis in 0..len {
         let (target, phase_re, phase_im) = pauli_target_phase(basis, term);
         let offset = basis * len + target;
@@ -1705,7 +1725,7 @@ fn expectation_f32(matrix: &F32Matrix, len: usize, term: &[(Pauli, usize)]) -> f
 }
 
 fn expectation_f64(matrix: &F64Matrix, len: usize, term: &[(Pauli, usize)]) -> f64 {
-    let mut expectation = Sum::new();
+    let mut expectation = CompensatedSum::default();
     for basis in 0..len {
         let (target, phase_re, phase_im) = pauli_target_phase(basis, term);
         let offset = basis * len + target;

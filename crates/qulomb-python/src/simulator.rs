@@ -371,6 +371,7 @@ impl NativeSimulator {
                     result_bridge::decode_compact_sample_counts(
                         result,
                         circuit.inner.n_qubits(),
+                        self.precision,
                         shots,
                     )
                 })
@@ -406,6 +407,7 @@ impl NativeSimulator {
                     result_bridge::decode_compact_sample_counts(
                         result,
                         circuit.inner.n_qubits(),
+                        Precision::F32,
                         shots,
                     )
                 })

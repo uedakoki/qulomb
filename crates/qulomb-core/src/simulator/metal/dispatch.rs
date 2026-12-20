@@ -6,9 +6,10 @@ use super::{
     },
     runtime::launch_kernel,
 };
+use crate::simulator::runtime::gate_grid;
 use crate::{
     error::CoreError,
-    gate::{Gate, SingleQubitMatrix, TwoQubitMatrix},
+    gate::{sin_cos_to_f32, Gate, SingleQubitMatrix, TwoQubitMatrix},
     kernels::{
         controlled::{apply_cnot_kernel, apply_cz_kernel, apply_toffoli_kernel},
         diagonal::apply_diagonal_run_kernel,
@@ -22,7 +23,7 @@ use crate::{
     simulator::Pauli,
     statevector::{logical_qubit_mask, try_reserve_vec, LogicalIndexLanes},
 };
-use cubecl::{calculate_cube_count_elemwise, prelude::*};
+use cubecl::prelude::*;
 
 pub(super) const MAX_FUSED_TARGETS_PER_DISPATCH: usize = 4;
 
@@ -177,7 +178,7 @@ pub(super) fn encode_diagonal_gate(
     }
     match gate {
         Gate::GlobalPhase { phi } => {
-            let (im, re) = (*phi as f32).sin_cos();
+            let (im, re) = sin_cos_to_f32(*phi);
             push_diagonal_descriptor(
                 descriptors,
                 phase_re,
@@ -226,7 +227,7 @@ pub(super) fn encode_diagonal_gate(
             let mask = targets.iter().try_fold(0u64, |mask, target| {
                 logical_qubit_mask(*target).map(|bit| mask | bit)
             })?;
-            let (sine, cosine) = ((*angle as f32) * 0.5).sin_cos();
+            let (sine, cosine) = sin_cos_to_f32(*angle / 2.0);
             push_diagonal_descriptor(
                 descriptors,
                 phase_re,
@@ -335,8 +336,6 @@ pub(super) fn launch_diagonal_run(
         })?;
     debug_assert!(last_descriptor_index < payload.descriptor_len);
     debug_assert!(last_phase_index < payload.phase_len);
-    let cube_dim = CubeDim::new(client, len);
-    let cube_count = calculate_cube_count_elemwise(client, len, cube_dim);
     let address_type = required_address_type(
         len.max(payload.descriptor_len).max(payload.phase_len),
         &[
@@ -349,6 +348,8 @@ pub(super) fn launch_diagonal_run(
         ],
     );
     validate_address_type(client, address_type)?;
+    let (cube_count, cube_dim, address_type) =
+        gate_grid(client, len, address_type).map_err(CoreError::BackendExecutionFailed)?;
     // SAFETY: The state handles contain `len` f32 amplitudes. The private payload
     // constructor created its handles from vectors whose exact lengths are
     // revalidated above as `gate_count * 7` descriptors and `gate_count * 4`
@@ -458,7 +459,7 @@ pub(super) fn launch_gate_with_offset(
             offset_qubit(*target, target_offset)?,
         ),
         Gate::GlobalPhase { phi } => {
-            let (sine, cosine) = (*phi as f32).sin_cos();
+            let (sine, cosine) = sin_cos_to_f32(*phi);
             // A global phase is independent of qubit placement.
             launch_single_qubit(
                 client,
@@ -607,23 +608,14 @@ fn launch_fused_single_qubit_chunk(
     let mut matrix_entries = [[0.0f32; 8]; MAX_FUSED_TARGETS_PER_DISPATCH];
     for (index, target_matrix) in target_matrices.iter().enumerate() {
         target_lanes[index] = logical_usize_lanes(target_matrix.target);
-        matrix_entries[index] = [
-            target_matrix.matrix.re[0],
-            target_matrix.matrix.im[0],
-            target_matrix.matrix.re[1],
-            target_matrix.matrix.im[1],
-            target_matrix.matrix.re[2],
-            target_matrix.matrix.im[2],
-            target_matrix.matrix.re[3],
-            target_matrix.matrix.im[3],
-        ];
+        matrix_entries[index] = target_matrix.matrix.kernel_entries();
     }
-    let cube_dim = CubeDim::new(client, len);
-    let cube_count = calculate_cube_count_elemwise(client, len, cube_dim);
     let target_count = target_matrices.len();
     let combination_count = 1usize << target_count;
     let address_type = required_address_type(len, &target_lanes[..target_count]);
     validate_address_type(client, address_type)?;
+    let (cube_count, cube_dim, address_type) =
+        gate_grid(client, len, address_type).map_err(CoreError::BackendExecutionFailed)?;
 
     // SAFETY: Input and output buffers are distinct and sized for `len`
     // amplitudes. Target masks and matrices are padded to the fixed maximum
@@ -696,11 +688,12 @@ pub(super) fn launch_single_qubit(
     let pair_count = len / 2;
     let stride = logical_qubit_mask(target)?;
     let stride_lanes = logical_lanes(stride);
-    let cube_dim = CubeDim::new(client, pair_count);
-    let cube_count = calculate_cube_count_elemwise(client, pair_count, cube_dim);
     let address_type = required_address_type(len, &[stride_lanes]);
     validate_address_type(client, address_type)?;
+    let (cube_count, cube_dim, address_type) =
+        gate_grid(client, pair_count, address_type).map_err(CoreError::BackendExecutionFailed)?;
 
+    let [r00, i00, r01, i01, r10, i10, r11, i11] = matrix.kernel_entries();
     // SAFETY: Handles are allocated for `len` f32 values above, and `pair_count`
     // covers exactly one disjoint pair per logical work item.
     launch_kernel("metal single-qubit kernel launch failed", || unsafe {
@@ -714,14 +707,14 @@ pub(super) fn launch_single_qubit(
             stride_lanes.low,
             stride_lanes.high,
             pair_count,
-            matrix.re[0],
-            matrix.im[0],
-            matrix.re[1],
-            matrix.im[1],
-            matrix.re[2],
-            matrix.im[2],
-            matrix.re[3],
-            matrix.im[3],
+            r00,
+            i00,
+            r01,
+            i01,
+            r10,
+            i10,
+            r11,
+            i11,
         );
     })
 }
@@ -736,10 +729,10 @@ fn launch_cnot(
 ) -> Result<(), CoreError> {
     let control_lanes = logical_usize_lanes(control);
     let target_lanes = logical_usize_lanes(target);
-    let cube_dim = CubeDim::new(client, len);
-    let cube_count = calculate_cube_count_elemwise(client, len, cube_dim);
     let address_type = required_address_type(len, &[control_lanes, target_lanes]);
     validate_address_type(client, address_type)?;
+    let (cube_count, cube_dim, address_type) =
+        gate_grid(client, len, address_type).map_err(CoreError::BackendExecutionFailed)?;
 
     // SAFETY: Handles are allocated for `len` f32 values above, and the launch
     // dimensions cover exactly the `len` amplitudes consumed by the kernel.
@@ -770,10 +763,10 @@ fn launch_cz(
 ) -> Result<(), CoreError> {
     let control_lanes = logical_usize_lanes(control);
     let target_lanes = logical_usize_lanes(target);
-    let cube_dim = CubeDim::new(client, len);
-    let cube_count = calculate_cube_count_elemwise(client, len, cube_dim);
     let address_type = required_address_type(len, &[control_lanes, target_lanes]);
     validate_address_type(client, address_type)?;
+    let (cube_count, cube_dim, address_type) =
+        gate_grid(client, len, address_type).map_err(CoreError::BackendExecutionFailed)?;
 
     // SAFETY: Handles are allocated for `len` f32 values above, and the launch
     // dimensions cover exactly the `len` amplitudes consumed by the kernel.
@@ -804,10 +797,10 @@ fn launch_swap(
 ) -> Result<(), CoreError> {
     let target1_lanes = logical_usize_lanes(target1);
     let target2_lanes = logical_usize_lanes(target2);
-    let cube_dim = CubeDim::new(client, len);
-    let cube_count = calculate_cube_count_elemwise(client, len, cube_dim);
     let address_type = required_address_type(len, &[target1_lanes, target2_lanes]);
     validate_address_type(client, address_type)?;
+    let (cube_count, cube_dim, address_type) =
+        gate_grid(client, len, address_type).map_err(CoreError::BackendExecutionFailed)?;
 
     // SAFETY: Handles are allocated for `len` f32 values above, and the launch
     // dimensions cover exactly the `len` amplitudes consumed by the kernel.
@@ -840,10 +833,10 @@ fn launch_toffoli(
     let control1_lanes = logical_usize_lanes(control1);
     let control2_lanes = logical_usize_lanes(control2);
     let target_lanes = logical_usize_lanes(target);
-    let cube_dim = CubeDim::new(client, len);
-    let cube_count = calculate_cube_count_elemwise(client, len, cube_dim);
     let address_type = required_address_type(len, &[control1_lanes, control2_lanes, target_lanes]);
     validate_address_type(client, address_type)?;
+    let (cube_count, cube_dim, address_type) =
+        gate_grid(client, len, address_type).map_err(CoreError::BackendExecutionFailed)?;
 
     // SAFETY: Handles are allocated for `len` f32 values above, and the launch
     // dimensions cover exactly the `len` amplitudes consumed by the kernel.
@@ -877,10 +870,10 @@ fn launch_multi_controlled(
 ) -> Result<(), CoreError> {
     let controls_lanes = logical_lanes(controls);
     let target_lanes = logical_usize_lanes(target);
-    let cube_dim = CubeDim::new(client, len);
-    let cube_count = calculate_cube_count_elemwise(client, len, cube_dim);
     let address_type = required_address_type(len, &[controls_lanes, target_lanes]);
     validate_address_type(client, address_type)?;
+    let (cube_count, cube_dim, address_type) =
+        gate_grid(client, len, address_type).map_err(CoreError::BackendExecutionFailed)?;
     // SAFETY: The cloned handles remain live for the launch and each denotes a
     // properly aligned f32 buffer with at least `len` elements. The validated
     // address type and cube dimensions cover exactly those elements; the real
@@ -909,26 +902,6 @@ fn launch_multi_controlled(
             matrix.im[3] as f32,
         );
     })
-}
-
-fn f64_payload_to_f32(values: &[f64]) -> Result<Vec<f32>, CoreError> {
-    let mut converted = try_reserve_vec::<f32>(values.len())?;
-    for &value in values {
-        let value = value as f32;
-        if !value.is_finite() {
-            return Err(CoreError::InvalidInput(
-                "unitary_matrix f64 payload is outside f32 range",
-            ));
-        }
-        converted.push(value);
-    }
-    Ok(converted)
-}
-
-fn copy_f32_payload(values: &[f32]) -> Result<Vec<f32>, CoreError> {
-    let mut copied = try_reserve_vec::<f32>(values.len())?;
-    copied.extend_from_slice(values);
-    Ok(copied)
 }
 
 // The launcher passes both state planes and the circuit operation's targets, angle, and offset.
@@ -969,9 +942,9 @@ fn launch_pauli_rotation(
     }
     let address_type = required_address_type(len, &target_lanes);
     validate_address_type(client, address_type)?;
-    let cube_dim = CubeDim::new(client, len);
-    let cube_count = calculate_cube_count_elemwise(client, len, cube_dim);
-    let (sine, cosine) = ((angle as f32) * 0.5).sin_cos();
+    let (cube_count, cube_dim, address_type) =
+        gate_grid(client, len, address_type).map_err(CoreError::BackendExecutionFailed)?;
+    let (sine, cosine) = sin_cos_to_f32(angle / 2.0);
     // SAFETY: All handles are validated buffers sized for the state and the
     // scalar masks are checked against the device address capability above.
     launch_kernel("metal PauliRotation kernel launch failed", || unsafe {
@@ -1024,15 +997,7 @@ fn launch_unitary_with_offset(
         .ok_or(CoreError::InvalidInput(
             "unitary_matrix target arity is too large",
         ))?;
-    let (matrix_re, matrix_im) = if let Some((re, im)) = unitary.f32_parts() {
-        (copy_f32_payload(re)?, copy_f32_payload(im)?)
-    } else if let Some((re, im)) = unitary.f64_parts() {
-        (f64_payload_to_f32(re)?, f64_payload_to_f32(im)?)
-    } else {
-        return Err(CoreError::BackendExecutionFailed(
-            "unitary matrix payload is unavailable".to_owned(),
-        ));
-    };
+    let (matrix_re, matrix_im) = unitary.f32_execution_parts()?;
     let mut masks_low = try_reserve_vec::<u32>(arity)?;
     let mut masks_high = try_reserve_vec::<u32>(arity)?;
     let mut lanes = try_reserve_vec::<LogicalIndexLanes>(arity)?;
@@ -1065,10 +1030,11 @@ fn launch_unitary_with_offset(
             "unitary scratch buffers were not allocated".to_owned(),
         ));
     };
-    let address_type = required_address_type(len, &lanes);
+    // Coefficient offsets and the matrix buffers use the same address width as the state.
+    let address_type = required_address_type(len.max(matrix_re.len()), &lanes);
     validate_address_type(client, address_type)?;
-    let cube_dim = CubeDim::new(client, len);
-    let cube_count = calculate_cube_count_elemwise(client, len, cube_dim);
+    let (cube_count, cube_dim, address_type) =
+        gate_grid(client, len, address_type).map_err(CoreError::BackendExecutionFailed)?;
     launch_kernel(
         "metal arbitrary-arity unitary kernel launch failed",
         // SAFETY: Input/output scratch and uploaded matrix/mask handles are
@@ -1108,10 +1074,10 @@ fn launch_two_qubit(
 ) -> Result<(), CoreError> {
     let target0_lanes = logical_usize_lanes(targets[0]);
     let target1_lanes = logical_usize_lanes(targets[1]);
-    let cube_dim = CubeDim::new(client, len);
-    let cube_count = calculate_cube_count_elemwise(client, len, cube_dim);
     let address_type = required_address_type(len, &[target0_lanes, target1_lanes]);
     validate_address_type(client, address_type)?;
+    let (cube_count, cube_dim, address_type) =
+        gate_grid(client, len, address_type).map_err(CoreError::BackendExecutionFailed)?;
 
     // SAFETY: Handles are allocated for `len` f32 values above, and only one
     // work item per local basis block mutates each quartet.

@@ -5,6 +5,8 @@
 //! deliberately retains validated gate handles instead of materializing
 //! arbitrary matrix payloads.
 
+mod order;
+
 use crate::{
     circuit::Circuit,
     error::CoreError,
@@ -151,85 +153,77 @@ pub(crate) fn plan_operations(
     circuit: &Circuit,
     capability: &impl DiagonalCapabilityProfile,
 ) -> Result<Vec<PlannedOperation>, CoreError> {
-    let mut operations = try_reserve_vec::<PlannedOperation>(circuit.gates().len())?;
     let gates = circuit.gates();
-    let mut index = 0;
-    while index < gates.len() {
-        match diagonal_classification(&gates[index]) {
-            DiagonalClassification::Eligible
-                if capability.supports_diagonal_gate(&gates[index]) =>
-            {
-                let run_start = index;
-                while index < gates.len()
-                    && matches!(
-                        diagonal_classification(&gates[index]),
-                        DiagonalClassification::Eligible
-                    )
-                    && capability.supports_diagonal_gate(&gates[index])
-                {
-                    index += 1;
-                }
-                let mut run = try_reserve_vec::<Gate>(index - run_start)?;
-                run.extend(gates[run_start..index].iter().cloned());
-                operations.push(PlannedOperation::DiagonalRun(DiagonalRun { gates: run }));
-                continue;
-            }
-            DiagonalClassification::Eligible => {
-                operations.push(PlannedOperation::GenericBarrier(GenericBarrier {
-                    gate: gates[index].clone(),
-                    reason: GenericBarrierReason::DiagonalBackendUnsupported,
-                }));
-                index += 1;
-                continue;
-            }
-            DiagonalClassification::InventoryUnsupported => {
-                operations.push(PlannedOperation::GenericBarrier(GenericBarrier {
-                    gate: gates[index].clone(),
-                    reason: GenericBarrierReason::DiagonalInventoryUnsupported,
-                }));
-                index += 1;
-                continue;
-            }
-            DiagonalClassification::NotDiagonal => {}
+    order::collect(
+        try_reserve_vec::<PlannedOperation>(gates.len())?,
+        gates.len(),
+        |index| plan_next(gates, index, capability),
+    )
+}
+
+fn plan_next(
+    gates: &[Gate],
+    start: usize,
+    capability: &impl DiagonalCapabilityProfile,
+) -> Result<(PlannedOperation, usize), CoreError> {
+    let barrier = |reason| {
+        (
+            PlannedOperation::GenericBarrier(GenericBarrier {
+                gate: gates[start].clone(),
+                reason,
+            }),
+            start + 1,
+        )
+    };
+    match diagonal_classification(&gates[start]) {
+        DiagonalClassification::Eligible if capability.supports_diagonal_gate(&gates[start]) => {
+            let end = order::span(gates, start, |gate| {
+                matches!(
+                    diagonal_classification(gate),
+                    DiagonalClassification::Eligible
+                ) && capability.supports_diagonal_gate(gate)
+            });
+            let mut run = try_reserve_vec::<Gate>(end - start)?;
+            run.extend(gates[start..end].iter().cloned());
+            return Ok((
+                PlannedOperation::DiagonalRun(DiagonalRun { gates: run }),
+                end,
+            ));
         }
-        if gates[index].single_qubit_matrix().is_none() {
-            operations.push(PlannedOperation::GenericBarrier(GenericBarrier {
-                gate: gates[index].clone(),
-                reason: GenericBarrierReason::NonDiagonalBarrier,
-            }));
-            index += 1;
-            continue;
+        DiagonalClassification::Eligible => {
+            return Ok(barrier(GenericBarrierReason::DiagonalBackendUnsupported));
         }
-        let run_start = index;
-        while index < gates.len() {
-            if diagonal_classification(&gates[index]) != DiagonalClassification::NotDiagonal {
-                break;
-            }
-            if gates[index].single_qubit_matrix().is_none() {
-                break;
-            }
-            index += 1;
+        DiagonalClassification::InventoryUnsupported => {
+            return Ok(barrier(GenericBarrierReason::DiagonalInventoryUnsupported));
         }
-        let run_len = index - run_start;
-        let mut target_order = try_reserve_vec::<usize>(run_len)?;
-        let mut source_gates = try_reserve_vec::<Gate>(run_len)?;
-        for gate in &gates[run_start..index] {
-            let Some((target, _matrix)) = gate.single_qubit_matrix() else {
-                return Err(CoreError::InvalidInput(
-                    "single-qubit planner received a non-matrix gate",
-                ));
-            };
-            if !target_order.contains(&target) {
-                target_order.push(target);
-            }
-            source_gates.push(gate.clone());
-        }
-        operations.push(PlannedOperation::FusedSingleQubitRun(FusedSingleQubitRun {
+        DiagonalClassification::NotDiagonal => {}
+    }
+    if gates[start].single_qubit_matrix().is_none() {
+        return Ok(barrier(GenericBarrierReason::NonDiagonalBarrier));
+    }
+    let end = order::span(gates, start, |gate| {
+        diagonal_classification(gate) == DiagonalClassification::NotDiagonal
+            && gate.single_qubit_matrix().is_some()
+    });
+    let run_len = end - start;
+    let mut target_order = try_reserve_vec::<usize>(run_len)?;
+    let mut source_gates = try_reserve_vec::<Gate>(run_len)?;
+    for gate in &gates[start..end] {
+        let Some((target, _matrix)) = gate.single_qubit_matrix() else {
+            return Err(CoreError::InvalidInput(
+                "single-qubit planner received a non-matrix gate",
+            ));
+        };
+        order::remember(&mut target_order, target);
+        source_gates.push(gate.clone());
+    }
+    Ok((
+        PlannedOperation::FusedSingleQubitRun(FusedSingleQubitRun {
             target_order,
             source_gates,
-        }));
-    }
-    Ok(operations)
+        }),
+        end,
+    ))
 }
 
 #[derive(Debug, Clone, Copy, Eq, PartialEq)]

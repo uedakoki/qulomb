@@ -5,14 +5,16 @@ use qulomb_core::{
     error::CoreError,
     gate::Pauli,
     simulator::{
+        cpu::run_with_options,
         density::{
             estimate_cpu_peak_bytes, run_cpu, validate_kraus_channel_values,
             DensityChannelApplication, DensityOutputRequest, DensityRequest, KrausChannel,
             KrausOperator,
         },
+        trajectory::{run_cpu as run_trajectory, StochasticApplication, StochasticRequest},
         InitialState, RunOptions,
     },
-    statevector::Precision,
+    statevector::{Precision, StateVectorParts},
 };
 
 fn empty_circuit(n_qubits: usize) -> Circuit {
@@ -133,6 +135,110 @@ fn cpu_f64_density_matches_amplitude_damping_reference() {
 }
 
 #[test]
+fn ordered_channels_preserve_phase_and_the_trajectory_distribution() {
+    let mut builder = CircuitBuilder::new(3).unwrap();
+    builder.x(2).unwrap();
+    builder.h(1).unwrap();
+    builder.s(1).unwrap();
+    builder.cnot(1, 0).unwrap();
+    let circuit = builder.build().unwrap();
+
+    let half = std::f64::consts::FRAC_1_SQRT_2;
+    let mut identity = vec![0.0; 16];
+    let mut controlled = vec![0.0; 16];
+    for column in 0..4 {
+        identity[column * 4 + column] = half;
+        let row = if column & 1 == 1 { column ^ 2 } else { column };
+        controlled[row * 4 + column] = half;
+    }
+    let mix = KrausChannel::new(
+        vec![2, 0],
+        vec![
+            KrausOperator::new(identity, vec![0.0; 16]).unwrap(),
+            KrausOperator::new(controlled, vec![0.0; 16]).unwrap(),
+        ],
+    )
+    .unwrap();
+    let damping = amplitude_damping(0.5, false);
+    let phase = KrausChannel::new(
+        vec![1],
+        vec![KrausOperator::new(vec![1.0, 0.0, 0.0, 0.0], vec![0.0, 0.0, 0.0, 1.0]).unwrap()],
+    )
+    .unwrap();
+    let applications = [
+        DensityChannelApplication::new(3, &mix),
+        DensityChannelApplication::new(3, &damping),
+        DensityChannelApplication::new(4, &phase),
+    ];
+
+    let trajectory_applications = [
+        StochasticApplication::new(3, &mix),
+        StochasticApplication::new(3, &damping),
+        StochasticApplication::new(4, &phase),
+    ];
+
+    // Toggle q0 with probability 1/2 and then leave it excited with
+    // probability 1/4. CNOT entangles each branch with the complex q1
+    // spectator; the final phase turns both pairs into relative-minus states.
+    let expected = [0.0, 0.0, 0.0, 0.0, 0.375, 0.125, 0.125, 0.375];
+    let terms = vec![
+        vec![(Pauli::X, 0), (Pauli::X, 1)],
+        vec![(Pauli::Z, 0), (Pauli::Z, 1)],
+        vec![(Pauli::Z, 2)],
+    ];
+    for (precision, tol) in [(Precision::F32, 2e-6), (Precision::F64, 1e-12)] {
+        let peak = estimate_cpu_peak_bytes(&circuit, precision, 2, 8, terms.len()).unwrap();
+        let output = run_cpu(DensityRequest {
+            circuit: &circuit,
+            options: RunOptions {
+                precision,
+                initial_state: InitialState::Zero,
+            },
+            channel_applications: &applications,
+            output: DensityOutputRequest::ProbabilitiesAndPauliExpectations(&terms),
+            max_memory_bytes: Some(peak),
+        })
+        .unwrap();
+        assert_close(output.trace(), 1.0, tol);
+        let probabilities = output.diagonal_probabilities().unwrap();
+        assert_eq!(probabilities.len(), expected.len());
+        for (&actual, expected) in probabilities.iter().zip(expected) {
+            assert_close(actual, expected, tol);
+        }
+        let expectations = output.pauli_expectations();
+        assert_eq!(expectations.len(), terms.len());
+        for (&actual, expected) in expectations.iter().zip([-1.0, 0.5, -1.0]) {
+            assert_close(actual, expected, tol);
+        }
+
+        let shots = 4096;
+        let samples = run_trajectory(StochasticRequest {
+            circuit: &circuit,
+            options: RunOptions {
+                precision,
+                initial_state: InitialState::Zero,
+            },
+            applications: &trajectory_applications,
+            shots,
+            seed: Some(95),
+        })
+        .unwrap();
+        assert_eq!(samples.counts().iter().map(|(_, n)| n).sum::<u64>(), shots);
+        assert_eq!(
+            samples
+                .counts()
+                .iter()
+                .map(|(key, _)| *key)
+                .collect::<Vec<_>>(),
+            vec![4, 5, 6, 7]
+        );
+        for &(key, count) in samples.counts() {
+            assert_close(count as f64 / shots as f64, expected[key as usize], 0.025);
+        }
+    }
+}
+
+#[test]
 fn density_channel_schedule_applies_at_the_requested_gate_boundary() {
     let mut builder = CircuitBuilder::new(1).unwrap();
     builder.x(0).unwrap();
@@ -168,37 +274,133 @@ fn density_channel_schedule_applies_at_the_requested_gate_boundary() {
 }
 
 #[test]
-fn density_hadamard_preserves_the_expected_coherence() {
+fn kraus_transpose_changes_y_not_probabilities() {
     let mut builder = CircuitBuilder::new(1).unwrap();
     builder.h(0).unwrap();
     let circuit = builder.build().unwrap();
-    let terms = vec![
-        vec![(Pauli::X, 0)],
-        vec![(Pauli::Y, 0)],
-        vec![(Pauli::Z, 0)],
-    ];
-    for precision in [Precision::F32, Precision::F64] {
+    let k = KrausOperator::new(vec![0.0, 1.0, 0.0, 0.0], vec![0.0, 0.0, 1.0, 0.0]).unwrap();
+    let channel = KrausChannel::new(vec![0], vec![k]).unwrap();
+    for (precision, tolerance) in [(Precision::F32, 2.0e-6), (Precision::F64, 1.0e-12)] {
         let result = run_cpu(DensityRequest {
             circuit: &circuit,
             options: RunOptions {
                 precision,
                 initial_state: InitialState::Zero,
             },
-            channel_applications: &[],
-            output: DensityOutputRequest::ProbabilitiesAndPauliExpectations(&terms),
+            channel_applications: &[DensityChannelApplication::new(1, &channel)],
+            output: DensityOutputRequest::ProbabilitiesAndPauliExpectations(&[vec![(Pauli::Y, 0)]]),
             max_memory_bytes: None,
         })
         .unwrap();
-        let tolerance = match precision {
-            Precision::F32 => 2.0e-6,
-            Precision::F64 => 1.0e-12,
-        };
-        assert_close(result.diagonal_probabilities().unwrap()[0], 0.5, tolerance);
-        assert_close(result.diagonal_probabilities().unwrap()[1], 0.5, tolerance);
+        let probabilities = result.diagonal_probabilities().unwrap();
         assert_close(result.trace(), 1.0, tolerance);
+        assert_close(probabilities[0], 0.5, tolerance);
+        assert_close(probabilities[1], 0.5, tolerance);
         assert_close(result.pauli_expectations()[0], 1.0, tolerance);
-        assert_close(result.pauli_expectations()[1], 0.0, tolerance);
-        assert_close(result.pauli_expectations()[2], 0.0, tolerance);
+    }
+}
+
+#[test]
+fn kraus_mixture_adds_opposite_phases() {
+    let mut builder = CircuitBuilder::new(1).unwrap();
+    builder.h(0).unwrap();
+    let circuit = builder.build().unwrap();
+    let terms = [vec![(Pauli::X, 0)], vec![(Pauli::Y, 0)]];
+    let plus = KrausOperator::new(vec![0.6, 0.0, 0.0, 0.0], vec![0.0, 0.0, 0.0, 0.6]).unwrap();
+    let minus = KrausOperator::new(vec![0.8, 0.0, 0.0, 0.0], vec![0.0, 0.0, 0.0, -0.8]).unwrap();
+    for operators in [vec![plus.clone(), minus.clone()], vec![minus, plus]] {
+        let channel = KrausChannel::new(vec![0], operators).unwrap();
+        for (precision, tolerance) in [(Precision::F32, 2.0e-6), (Precision::F64, 1.0e-12)] {
+            let result = run_cpu(DensityRequest {
+                circuit: &circuit,
+                options: RunOptions {
+                    precision,
+                    initial_state: InitialState::Zero,
+                },
+                channel_applications: &[DensityChannelApplication::new(1, &channel)],
+                output: DensityOutputRequest::ProbabilitiesAndPauliExpectations(&terms),
+                max_memory_bytes: None,
+            })
+            .unwrap();
+            let probabilities = result.diagonal_probabilities().unwrap();
+            assert_close(result.trace(), 1.0, tolerance);
+            assert_close(probabilities[0], 0.5, tolerance);
+            assert_close(probabilities[1], 0.5, tolerance);
+            assert_close(result.pauli_expectations()[0], 0.0, tolerance);
+            assert_close(result.pauli_expectations()[1], -7.0 / 25.0, tolerance);
+        }
+    }
+}
+
+fn phase_circuits() -> [Circuit; 3] {
+    let mut builder = CircuitBuilder::new(1).unwrap();
+    builder.h(0).unwrap();
+    let plus = builder.build().unwrap();
+    builder.global_phase(std::f64::consts::FRAC_PI_2).unwrap();
+    let mut relative = CircuitBuilder::new(1).unwrap();
+    relative.h(0).unwrap();
+    relative.s(0).unwrap();
+    [plus, builder.build().unwrap(), relative.build().unwrap()]
+}
+
+#[test]
+fn statevector_keeps_global_phase() {
+    let [plus, global, relative] = phase_circuits();
+    let a = std::f64::consts::FRAC_1_SQRT_2;
+    for (circuit, expected) in [
+        (plus, [(a, 0.0), (a, 0.0)]),
+        (global, [(0.0, a), (0.0, a)]),
+        (relative, [(a, 0.0), (0.0, a)]),
+    ] {
+        for (precision, tolerance) in [(Precision::F32, 2.0e-6), (Precision::F64, 1.0e-12)] {
+            let options = RunOptions {
+                precision,
+                initial_state: InitialState::Zero,
+            };
+            let state = run_with_options(&circuit, options).unwrap();
+            assert_eq!(state.precision(), precision);
+            assert_eq!(state.len(), expected.len());
+            for (i, (real, imag)) in expected.into_iter().enumerate() {
+                let (r, j) = match state.parts() {
+                    StateVectorParts::F32 { re, im } => (f64::from(re[i]), f64::from(im[i])),
+                    StateVectorParts::F64 { re, im } => (re[i], im[i]),
+                };
+                assert_close(r, real, tolerance);
+                assert_close(j, imag, tolerance);
+            }
+        }
+    }
+}
+
+#[test]
+fn density_cancels_global_phase_but_keeps_relative_phase() {
+    let [plus, global, relative] = phase_circuits();
+    let terms = [
+        vec![(Pauli::X, 0)],
+        vec![(Pauli::Y, 0)],
+        vec![(Pauli::Z, 0)],
+    ];
+    for (circuit, x, y) in [(plus, 1.0, 0.0), (global, 1.0, 0.0), (relative, 0.0, 1.0)] {
+        for (precision, tolerance) in [(Precision::F32, 2.0e-6), (Precision::F64, 1.0e-12)] {
+            let result = run_cpu(DensityRequest {
+                circuit: &circuit,
+                options: RunOptions {
+                    precision,
+                    initial_state: InitialState::Zero,
+                },
+                channel_applications: &[],
+                output: DensityOutputRequest::ProbabilitiesAndPauliExpectations(&terms),
+                max_memory_bytes: None,
+            })
+            .unwrap();
+            let probabilities = result.diagonal_probabilities().unwrap();
+            assert_close(probabilities[0], 0.5, tolerance);
+            assert_close(probabilities[1], 0.5, tolerance);
+            assert_close(result.trace(), 1.0, tolerance);
+            assert_close(result.pauli_expectations()[0], x, tolerance);
+            assert_close(result.pauli_expectations()[1], y, tolerance);
+            assert_close(result.pauli_expectations()[2], 0.0, tolerance);
+        }
     }
 }
 
@@ -235,6 +437,51 @@ fn borrowed_kraus_validator_reads_interleaved_values_and_rejects_bad_payloads() 
         }),
         Err(CoreError::InvalidInput(_))
     ));
+}
+
+#[test]
+fn last_gram_entry_distinguishes_admission_from_raw_trace() {
+    let circuit = empty_circuit(3);
+    // Nonadjacent reverse targets [2, 0]; local |11> is reached by |101>.
+    // Only the last Gram diagonal differs from identity, by about 1.91e-6.
+    let gain = 1.0 + f64::from(f32::EPSILON) * 8.0;
+    let mut matrix = vec![0.0; 16];
+    for (index, value) in [1.0, 1.0, 1.0, gain].into_iter().enumerate() {
+        matrix[index * 5] = value;
+    }
+    let channel = KrausChannel::new(
+        vec![2, 0],
+        vec![
+            KrausOperator::new(matrix, vec![0.0; 16]).unwrap(),
+            KrausOperator::new(vec![0.0; 16], vec![0.0; 16]).unwrap(),
+        ],
+    )
+    .unwrap();
+    let applications = [DensityChannelApplication::new(0, &channel)];
+    let run = |precision| {
+        run_cpu(DensityRequest {
+            circuit: &circuit,
+            options: RunOptions {
+                precision,
+                initial_state: InitialState::Basis(5),
+            },
+            channel_applications: &applications,
+            output: DensityOutputRequest::DiagonalProbabilities,
+            max_memory_bytes: None,
+        })
+    };
+    let result = run(Precision::F32).unwrap();
+    let raw = f64::from((gain as f32).powi(2));
+    let mut expected = [0.0; 8];
+    expected[5] = raw;
+    assert_eq!(result.trace(), raw);
+    assert_eq!(result.diagonal_probabilities().unwrap(), expected);
+    assert_eq!(
+        run(Precision::F64),
+        Err(CoreError::InvalidInput(
+            "Kraus operators must be trace-preserving at the requested precision"
+        ))
+    );
 }
 
 #[test]

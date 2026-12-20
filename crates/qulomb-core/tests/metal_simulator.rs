@@ -380,6 +380,54 @@ fn metal_shots_measurement_collapse_and_following_gate_stay_on_device() {
 
 #[test]
 #[ignore = "requires Apple Silicon Metal runtime"]
+fn metal_shots_overwrite_cbits_in_order_across_words() {
+    // M-002: clear c65, preserve c64 and set c0.
+    let circuit = circuit_with_clbits!(
+        3, 66,
+        x(0);
+        x(1);
+        measure(vec![0, 1], vec![65, 64]);
+        measure(vec![2, 0], vec![65, 0]);
+    );
+    assert_eq!(
+        metal::run_shots(&circuit, 8, Precision::F32, Some(7)).unwrap(),
+        vec![(vec![1, 1], 8)]
+    );
+}
+
+#[test]
+#[ignore = "requires Apple Silicon Metal runtime"]
+fn metal_run_shots_preserves_relative_phase() {
+    // M-006: conjugate only the preparation, keeping the Y readout fixed.
+    for (phase, expected) in [
+        (Gate::S { target: 1 }, [0, 9]),
+        (Gate::Sdag { target: 1 }, [1, 8]),
+    ] {
+        let circuit = circuit_with_clbits!(
+            2, 4,
+            h(0);
+            h(1);
+            cz(0, 1);
+            push(phase);
+            measure(vec![0], vec![3]);
+            sdag(1);
+            h(1);
+            measure(vec![1], vec![0]);
+        );
+        let counts = metal::run_shots(&circuit, 32, Precision::F32, Some(7)).unwrap();
+        assert_eq!(counts.iter().map(|(_, count)| count).sum::<usize>(), 32);
+        assert!(
+            counts.len() == 2
+                && expected.into_iter().all(|key| counts
+                    .iter()
+                    .any(|(bits, count)| bits == &[key] && *count > 0)),
+            "expected {expected:?}, got {counts:?}"
+        );
+    }
+}
+
+#[test]
+#[ignore = "requires Apple Silicon Metal runtime"]
 fn metal_shots_unitary_swap_preserves_nonzero_padded_rows_for_following_gates() {
     let x_re = [0.0, 1.0, 1.0, 0.0];
     let x_im = [0.0; 4];

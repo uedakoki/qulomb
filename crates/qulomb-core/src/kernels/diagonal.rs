@@ -79,3 +79,47 @@ pub fn apply_diagonal_run_kernel(
     re[index] = accumulated_re * old_re - accumulated_im * old_im;
     im[index] = accumulated_re * old_im + accumulated_im * old_re;
 }
+
+#[cfg(all(test, feature = "metal"))]
+mod tests {
+    use super::masked_parity;
+    use cubecl::prelude::*;
+
+    #[cube(launch_unchecked, address_type = "dynamic")]
+    fn parity_probe(
+        output: &mut [u32],
+        index_low: u32,
+        index_high: u32,
+        mask_low: u32,
+        mask_high: u32,
+    ) {
+        output[0] = masked_parity(index_low, index_high, mask_low, mask_high) as u32;
+    }
+
+    #[test]
+    #[ignore = "requires Apple Silicon Metal runtime"]
+    fn masked_parity_across_word_boundary() {
+        let client = cubecl::Device::Metal(Default::default()).client();
+        let mask = (1u64 << 31) | (1u64 << 32);
+        let indices = [0, 1 << 31, 1 << 32, mask];
+        let actual = indices.map(|index| {
+            let output = client.create_from_slice(u32::as_bytes(&[u32::MAX]));
+            // SAFETY: A single work item writes only element zero of a one-word buffer.
+            unsafe {
+                parity_probe::launch_unchecked(
+                    &client,
+                    CubeCount::Static(1, 1, 1),
+                    CubeDim::new_1d(1),
+                    AddressType::U32,
+                    BufferArg::from_raw_parts(output.clone(), 1),
+                    index as u32,
+                    (index >> 32) as u32,
+                    mask as u32,
+                    (mask >> 32) as u32,
+                );
+            }
+            u32::from_bytes(&client.read_one_unchecked(output))[0]
+        });
+        assert_eq!(actual, indices.map(|index| (index & mask).count_ones() % 2));
+    }
+}

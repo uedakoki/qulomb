@@ -131,6 +131,13 @@ prerequisites for the CPU source build or part of every `just check`.
 
 ## Optional Metal checks
 
+The GitHub Actions `quality` workflow runs CPU tests. For Metal-related changes
+and manual runs, the macOS `metal_build` job also compiles the Metal tests.
+The hosted job does not use a GPU, so the summary records Metal execution as
+`not-run`. When changing Metal behavior, test the same commit on hardware and
+report the results in the PR. Release candidate validation runs both the Metal
+suite and the 25-qubit test on a physical Mac.
+
 Metal requires an Apple Silicon Mac and a native SDK/runtime supporting MSL 3.2. Build and verify
 it explicitly, using either setup path:
 

@@ -512,36 +512,48 @@ def test_metal_ideal_sampler_dispatches_native_distribution_payload(
     assert calls == [("metal", 11)]
 
 
-def test_metal_ideal_sampler_falls_back_when_native_payload_cannot_represent_shots(
+def test_metal_ideal_sampler_preserves_weights_across_native_mass_width(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    shots = (1 << 24) + 1
+    boundary = 1 << 24
+    probabilities = np.array([0, 0.25, 0, 0.75], dtype=np.float32) * np.float32(1 + 2**-20)
+    original = probabilities.copy()
+    probabilities.setflags(write=False)
+    calls: list[str] = []
 
-    def fail_native_ideal_counts(
+    def native_ideal_counts(
         device: str,
         circuit: object,
-        received_shots: int,
+        shots: int,
         *,
         precision: object,
     ) -> tuple[np.ndarray, float, int]:
-        del device, circuit, received_shots, precision
-        raise AssertionError("large Metal ideal sampler calls must not dispatch the native payload")
+        del circuit
+        assert (device, precision, shots) == ("metal", "f32", boundary)
+        calls.append("native")
+        payload = np.array([0, shots / 4, 0, 3 * shots / 4], dtype=np.float32)
+        return payload, 0.0, payload.nbytes
 
-    def fake_probability_vector(
+    def probability_vector(
         device: str,
         circuit: object,
         *,
         precision: object,
     ) -> tuple[np.ndarray, float]:
-        del device, circuit, precision
-        return np.array([0.0, 1.0], dtype=np.float32), 0.125
+        del circuit
+        assert (device, precision) == ("metal", "f32")
+        calls.append("probability")
+        return probabilities, 0.0
 
-    monkeypatch.setattr(sampling_backend_module, "native_ideal_counts", fail_native_ideal_counts)
-    monkeypatch.setattr(sampling_backend_module, "probability_vector", fake_probability_vector)
+    monkeypatch.setattr(sampling_backend_module, "native_ideal_counts", native_ideal_counts)
+    monkeypatch.setattr(sampling_backend_module, "probability_vector", probability_vector)
 
-    counts = create_vector_ideal_sampler(device="metal")(QuantumCircuit(1), shots=shots)
-
-    assert counts == {1: float(shots)}
+    sample = create_vector_ideal_sampler(device="metal")
+    circuit = QuantumCircuit(2)
+    assert sample(circuit, shots=boundary) == {1: 4_194_304.0, 3: 12_582_912.0}
+    assert sample(circuit, shots=boundary + 1) == {1: 4_194_304.25, 3: 12_582_912.75}
+    assert calls == ["native", "probability"]
+    np.testing.assert_array_equal(probabilities, original)
 
 
 def test_metal_ideal_state_sampler_dispatches_native_distribution_payload(

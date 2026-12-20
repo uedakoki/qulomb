@@ -724,22 +724,38 @@ fn gate_snapshot_storage_bytes(gate: &Gate) -> Result<usize, CoreError> {
     }
 }
 
-fn validate_gate(n_qubits: usize, n_clbits: usize, gate: &Gate) -> Result<(), CoreError> {
-    let validate_qubit = |qubit: usize| {
-        if qubit >= n_qubits {
-            Err(CoreError::QubitOutOfRange(qubit))
-        } else {
-            Ok(())
-        }
-    };
-    let validate_parameter = |context: &'static str, value: f64| {
-        if value.is_finite() {
-            Ok(())
-        } else {
-            Err(CoreError::InvalidGateParameter(context))
-        }
-    };
+fn validate_qubit(n_qubits: usize, qubit: usize) -> Result<(), CoreError> {
+    if qubit >= n_qubits {
+        Err(CoreError::QubitOutOfRange(qubit))
+    } else {
+        Ok(())
+    }
+}
 
+fn validate_parameter(context: &'static str, value: f64) -> Result<(), CoreError> {
+    if value.is_finite() {
+        Ok(())
+    } else {
+        Err(CoreError::InvalidGateParameter(context))
+    }
+}
+
+fn validate_scalar_gate(
+    n_qubits: usize,
+    target: Option<usize>,
+    parameters: &[(&'static str, f64)],
+) -> Result<(), CoreError> {
+    if let Some(target) = target {
+        validate_qubit(n_qubits, target)?;
+    }
+    for &(name, value) in parameters {
+        validate_parameter(name, value)?;
+    }
+    Ok(())
+}
+
+fn validate_gate(n_qubits: usize, n_clbits: usize, gate: &Gate) -> Result<(), CoreError> {
+    let validate_qubit = |qubit| validate_qubit(n_qubits, qubit);
     match gate {
         Gate::Measurement { targets, cbits } => {
             if targets.is_empty() || targets.len() != cbits.len() {
@@ -779,7 +795,9 @@ fn validate_gate(n_qubits: usize, n_clbits: usize, gate: &Gate) -> Result<(), Co
         | Gate::SqrtXdag { target }
         | Gate::SqrtY { target }
         | Gate::SqrtYdag { target } => validate_qubit(*target),
-        Gate::GlobalPhase { phi } => validate_parameter("global_phase phi", *phi),
+        Gate::GlobalPhase { phi } => {
+            validate_scalar_gate(n_qubits, None, &[("global_phase phi", *phi)])
+        }
         Gate::Pauli { targets, paulis } => validate_pauli_targets(n_qubits, targets, paulis),
         Gate::PauliRotation {
             targets,
@@ -818,41 +836,40 @@ fn validate_gate(n_qubits: usize, n_clbits: usize, gate: &Gate) -> Result<(), Co
             validate_multi_controlled_matrix(matrix)
         }
         Gate::Rx { target, angle } => {
-            validate_qubit(*target)?;
-            validate_parameter("rx angle", *angle)
+            validate_scalar_gate(n_qubits, Some(*target), &[("rx angle", *angle)])
         }
         Gate::Ry { target, angle } => {
-            validate_qubit(*target)?;
-            validate_parameter("ry angle", *angle)
+            validate_scalar_gate(n_qubits, Some(*target), &[("ry angle", *angle)])
         }
         Gate::Rz { target, angle } => {
-            validate_qubit(*target)?;
-            validate_parameter("rz angle", *angle)
+            validate_scalar_gate(n_qubits, Some(*target), &[("rz angle", *angle)])
         }
         Gate::U1 { target, lambda } => {
-            validate_qubit(*target)?;
-            validate_parameter("u1 lambda", *lambda)
+            validate_scalar_gate(n_qubits, Some(*target), &[("u1 lambda", *lambda)])
         }
         Gate::U2 {
             target,
             phi,
             lambda,
-        } => {
-            validate_qubit(*target)?;
-            validate_parameter("u2 phi", *phi)?;
-            validate_parameter("u2 lambda", *lambda)
-        }
+        } => validate_scalar_gate(
+            n_qubits,
+            Some(*target),
+            &[("u2 phi", *phi), ("u2 lambda", *lambda)],
+        ),
         Gate::U3 {
             target,
             theta,
             phi,
             lambda,
-        } => {
-            validate_qubit(*target)?;
-            validate_parameter("u3 theta", *theta)?;
-            validate_parameter("u3 phi", *phi)?;
-            validate_parameter("u3 lambda", *lambda)
-        }
+        } => validate_scalar_gate(
+            n_qubits,
+            Some(*target),
+            &[
+                ("u3 theta", *theta),
+                ("u3 phi", *phi),
+                ("u3 lambda", *lambda),
+            ],
+        ),
         Gate::Cnot { control, target } => {
             validate_qubit(*control)?;
             validate_qubit(*target)?;
@@ -922,9 +939,24 @@ fn validate_pauli_targets(
 
 #[cfg(test)]
 mod tests {
-    use super::CircuitBuilder;
+    use super::{CircuitBuilder, CoreError};
     use crate::gate::{Gate, ValidatedUnitary};
     use crate::simulator::{ExecutionPlan, InitialState, PlanBackendKind, RunOptions};
+
+    #[test]
+    fn measurement_destinations_are_unique_per_gate() -> Result<(), CoreError> {
+        let mut builder = CircuitBuilder::new_with_clbits(3, 3)?;
+        assert_eq!(
+            builder.measure(vec![0, 1], vec![2, 2]),
+            Err(CoreError::InvalidInput(
+                "measurement targets and cbits must be unique"
+            ))
+        );
+        builder.measure(vec![0], vec![2])?;
+        builder.measure(vec![1], vec![2])?;
+        assert_eq!(builder.build()?.gates().len(), 2);
+        Ok(())
+    }
 
     #[test]
     fn scalar_gate_parameters_must_be_finite() {

@@ -141,3 +141,39 @@ def test_native_runtime_details_are_sanitized_at_the_public_boundary() -> None:
     assert raised.value.category == "runtime"
     assert raised.value.message == "backend execution failed"
     assert "allocator secret" not in str(raised.value)
+
+
+@pytest.mark.parametrize("precision", ["f32", "f64"])
+def test_run_native_return_failure_does_not_replace_a_prior_owner(precision) -> None:
+    simulator = Simulator(device=Device.CPU, precision=precision)
+    empty = CircuitBuilder(1).build()
+    prior = simulator.run(empty)
+    retained = prior.to_numpy_view()
+    selected = simulator.run(CircuitBuilder(1).x(0).build())._native
+    failure = MemoryError("synthetic return conversion failure")
+
+    class Callback:
+        fail = True
+        calls = 0
+
+        def run(self, *_args: object) -> object:
+            self.calls += 1
+            # Only the Python seam is injected. No native allocation fails.
+            if self.fail:
+                raise failure
+            return selected
+
+    callback = Callback()
+    simulator._native = callback
+    with pytest.raises(ExecutionError) as raised:
+        simulator.run(empty)
+    assert raised.value.error_code == "resource_allocation_failed"
+    assert raised.value.requested_bytes is None
+    assert raised.value.__cause__ is failure
+
+    callback.fail = False
+    assert simulator.run(empty)._native is selected
+    assert callback.calls == 2
+    assert selected is not prior._native
+    assert retained[0] == 1
+    assert not retained.flags.writeable

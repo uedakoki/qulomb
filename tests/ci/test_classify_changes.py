@@ -23,8 +23,6 @@ MAGIC_NIX_CACHE_ACTION = (
     "DeterminateSystems/magic-nix-cache-action@84c0677f58dcedf3b91f8223ce36a9ea5b3c84b7"
 )
 CACHE_ACTION = "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
-CACHE_RESTORE_ACTION = "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
-CACHE_SAVE_ACTION = "actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
 
 
 def _action_steps_by_job(workflow: str) -> dict[str, list[tuple[str, bool]]]:
@@ -172,7 +170,7 @@ def test_quality_workflow_gate_semantics_are_explicit() -> None:
         "  latest_rust:\n    needs: classify",
         (
             "  quality:\n    needs: [classify, docs, python, rust, workflow_lint, msrv, "
-            "quri_matrix, ecosystem_audit_rust, ecosystem_audit_python, latest_rust, metal]"
+            "quri_matrix, ecosystem_audit_rust, ecosystem_audit_python, latest_rust, metal_build]"
         ),
         (
             "            pull_request)\n"
@@ -194,33 +192,6 @@ def test_quality_workflow_gate_semantics_are_explicit() -> None:
         "nix develop --command just audit-dependencies python",
     ):
         assert fragment in workflow
-
-    metal = workflow.split("\n  metal:\n", maxsplit=1)[1]
-    assert "needs: classify" in metal
-    targeted_push = (
-        "if: ${{ !github.event.repository.private && (github.event_name == 'workflow_dispatch' || "
-        "(github.event_name == 'push' && github.ref == 'refs/heads/main' && "
-        "needs.classify.outputs.metal_required == 'true')) }}"
-    )
-    assert targeted_push in metal
-    assert CACHE_ACTION not in metal
-    test_metal = "nix develop --command just test-metal"
-    assert metal.count(test_metal) == 1
-    large_state_command = (
-        "nix develop --command uv run --locked --no-sync cargo test -p qulomb-core "
-        "--features metal --test metal_simulator "
-        "metal_native_sample_counts_do_not_reject_statevectors_over_retired_state_size_cap "
-        "-- --ignored --exact --test-threads=1"
-    )
-    assert large_state_command in metal
-    steps = metal.split("\n      - ")
-    test_metal_step = next(index for index, step in enumerate(steps) if test_metal in step)
-    large_state_step = next(
-        index for index, step in enumerate(steps) if large_state_command in step
-    )
-    assert large_state_step == test_metal_step + 1
-    assert "--reinstall-package qulomb" not in metal
-    assert "nix develop --command just metal-doctor" not in metal
 
     assert workflow.count("contents: read") == 12
 
@@ -247,11 +218,13 @@ def test_periodic_workflow_runs_forward_matrix_latest_rust_and_audits() -> None:
 
 def test_quality_workflow_validates_integration_revision_and_required_jobs() -> None:
     workflow = QUALITY_WORKFLOW.read_text()
-    quality = workflow.split("\n  quality:\n", maxsplit=1)[1].split("\n  metal:\n", maxsplit=1)[0]
+    quality = workflow.split("\n  quality:\n", maxsplit=1)[1].split(
+        "\n  metal_build:\n", maxsplit=1
+    )[0]
 
     assert "github.event.pull_request.head.sha" not in workflow
-    assert workflow.count("ref: ${{ github.sha }}") == 11
-    assert workflow.count("VALIDATION_TARGET_SHA: ${{ github.sha }}") == 2
+    assert workflow.count("ref: ${{ github.sha }}") == 12
+    assert "VALIDATION_TARGET_SHA: ${{ github.sha }}" in quality
     assert "always()" in quality
     assert "!github.event.repository.private" in quality
 
@@ -260,15 +233,12 @@ def test_quality_workflow_validates_integration_revision_and_required_jobs() -> 
         '[[ "$DOCS_RESULT" == "success" ]]',
         '[[ "$PYTHON_RESULT" == "success" ]]',
         '[[ "$RUST_RESULT" == "success" ]]',
-        '[[ "$METAL_JOB_RESULT" == "success" ]]',
-        '[[ "$METAL_STATUS" == "available" ]]',
     ):
         assert required_result in quality
 
     for valid_skip in (
         '[[ "$PYTHON_RESULT" == "skipped" ]]',
         '[[ "$RUST_RESULT" == "skipped" ]]',
-        '[[ "$METAL_JOB_RESULT" == "skipped" ]]',
     ):
         assert valid_skip in quality
 
@@ -283,12 +253,12 @@ def test_quality_workflow_validates_integration_revision_and_required_jobs() -> 
         "ecosystem_audit_python",
         "ecosystem_audit_rust",
         "latest_rust",
+        "metal_build",
     ):
         variable = gate.upper()
         assert f'verify_gate "{gate}" "${variable}_REQUIRED" "${variable}_RESULT"' in quality
 
     assert 'echo "Unexpected markdown_only value: $MARKDOWN_ONLY" >&2' in quality
-    assert 'echo "Unexpected Metal requirement: $METAL_REQUIRED" >&2' in quality
 
 
 @pytest.mark.parametrize(
@@ -309,7 +279,9 @@ def test_full_routes_run_the_live_docs_scan(git_repo: GitRepo, changes: dict[str
 
     workflow = QUALITY_WORKFLOW.read_text()
     docs = workflow.split("\n  docs:\n", maxsplit=1)[1].split("\n  python:\n", maxsplit=1)[0]
-    quality = workflow.split("\n  quality:\n", maxsplit=1)[1].split("\n  metal:\n", maxsplit=1)[0]
+    quality = workflow.split("\n  quality:\n", maxsplit=1)[1].split(
+        "\n  metal_build:\n", maxsplit=1
+    )[0]
     assert "if: ${{ needs.classify.outputs.markdown_only == 'true' }}" not in docs
     assert "run: nix develop --command just check-docs" in docs
     assert quality.count('[[ "$DOCS_RESULT" == "success" ]]') == 2
@@ -367,219 +339,26 @@ def test_quality_workflow_action_sequence_and_inputs_are_stable() -> None:
             (CHECKOUT_ACTION, False),
             ("actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9", False),
         ],
-        "metal": [
-            (CHECKOUT_ACTION, False),
-            (INSTALL_NIX_ACTION, False),
-            ("actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9", False),
-        ],
+        "metal_build": [(CHECKOUT_ACTION, False), (INSTALL_NIX_ACTION, False)],
     }
 
 
-def test_metal_trigger_is_targeted_and_separate_from_quality() -> None:
+def test_metal_build_compiles_without_claiming_device_execution() -> None:
     workflow = QUALITY_WORKFLOW.read_text()
-    metal = workflow.split("\n  metal:\n", maxsplit=1)[1]
-
+    quality, metal = workflow.split("\n  metal_build:\n", maxsplit=1)
     assert "needs: classify" in metal
-    assert "github.event_name == 'workflow_dispatch'" in metal
-    assert "github.event_name == 'push'" in metal
-    assert "github.ref == 'refs/heads/main'" in metal
-    assert "needs.classify.outputs.metal_required == 'true'" in metal
+    assert "if: ${{ needs.classify.outputs.metal_required == 'true' }}" in metal
+    assert "runs-on: xcode-27" in metal
+    assert "ref: ${{ github.sha }}" in metal
+    assert "continue-on-error" not in metal
     assert (
-        "quality:\n    needs: [classify, docs, python, rust, workflow_lint, msrv, "
-        "quri_matrix, ecosystem_audit_rust, ecosystem_audit_python, latest_rust, metal]" in workflow
+        "cargo test --locked --workspace --features qulomb-core/metal,qulomb-python/metal --no-run"
+        in metal
     )
-    assert "schedule:" not in workflow
-    assert "pull_request" in workflow
-    assert "concurrency:" in workflow
+    assert "just test-metal" not in workflow
+    assert "METAL_BUILD_REQUIRED: ${{ needs.classify.outputs.metal_required }}" in quality
+    assert "METAL_BUILD_RESULT: ${{ needs.metal_build.result }}" in quality
     assert "cancel-in-progress: true" in workflow
-
-
-def test_metal_cache_layers_are_independent_and_immutable() -> None:
-    workflow = QUALITY_WORKFLOW.read_text()
-    metal = workflow.split("\n  metal:\n", maxsplit=1)[1]
-
-    assert metal.count(CACHE_RESTORE_ACTION) == 3
-    assert metal.count(CACHE_SAVE_ACTION) == 3
-    assert metal.count("continue-on-error: true") == 6
-    target_restore = metal.split("      - name: Restore target/nix cache", maxsplit=1)[1].split(
-        "      - name: Restore Cargo dependency caches", maxsplit=1
-    )[0]
-    assert "restore-keys:" not in target_restore
-    assert "metal-cargo-${{ runner.os }}-${{ runner.arch }}-" in metal
-    assert "metal-uv-${{ runner.os }}-${{ runner.arch }}-" in metal
-    for path in ("target/nix", "~/.cargo/registry", "~/.cargo/git", "~/.cache/uv"):
-        assert path in metal
-    assert "~/.cargo/registry\n            ~/.cargo/git" in metal
-
-    target_key = next(line for line in metal.splitlines() if "METAL_TARGET_CACHE_KEY:" in line)
-    assert "METAL_TARGET_CACHE_KEY: metal-target-" in target_key
-    assert "${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}-" not in target_key
-    for target_input in (
-        "hashFiles('.github/workflows/quality.yml'",
-        "'flake.nix'",
-        "'flake.lock'",
-        "'.python-version'",
-        "'.cargo/config.toml'",
-        "'Cargo.toml'",
-        "'Cargo.lock'",
-        "'uv.lock'",
-        "'crates/**/*'",
-        "'pyproject.toml'",
-        "'python/**/*'",
-        "'justfile'",
-    ):
-        assert target_input in target_key
-    assert "hashFiles('flake.lock', 'Cargo.lock', 'justfile'" in metal
-    assert "hashFiles('flake.lock', 'uv.lock', 'justfile'" in metal
-    assert "/nix/store" not in metal
-    assert ".venv" not in metal
-    assert "magic-nix-cache-action" not in metal
-    cleanup = metal.split("name: Clean failed Metal cache restores\n", maxsplit=1)[1].split(
-        "\n      - ", maxsplit=1
-    )[0]
-    assert "if: always()" in cleanup
-    for layer in ("TARGET", "CARGO", "UV"):
-        assert (
-            f'if [[ "${layer}_RESTORE_OUTCOME" == failure || '
-            f'"${layer}_RESTORE_OUTCOME" == cancelled ]]; then'
-        ) in cleanup
-    assert 'rm -rf -- "$GITHUB_WORKSPACE/target/nix"' in cleanup
-    assert 'rm -rf -- "$HOME/.cargo/registry" "$HOME/.cargo/git"' in cleanup
-    assert 'rm -rf -- "$HOME/.cache/uv"' in cleanup
-
-    cache_steps = metal.split("      - ")
-    for step_name, cache_key in (
-        ("Restore target/nix cache", "target_key"),
-        ("Restore Cargo dependency caches", "cargo_key"),
-        ("Restore uv cache", "uv_key"),
-        ("Save target/nix cache", "target_key"),
-        ("Save Cargo dependency caches", "cargo_key"),
-        ("Save uv cache", "uv_key"),
-    ):
-        step = next(step for step in cache_steps if f"name: {step_name}" in step)
-        expected_key = f"key: ${{{{ steps.metal_cache_keys.outputs.{cache_key} }}}}"
-        assert expected_key in step
-        assert "hashFiles(" not in step
-
-
-def test_metal_cache_modes_and_save_boundary_are_explicit() -> None:
-    workflow = QUALITY_WORKFLOW.read_text()
-    metal = workflow.split("\n  metal:\n", maxsplit=1)[1]
-    triggers = workflow.split("\nconcurrency:\n", maxsplit=1)[0]
-    assert "  workflow_dispatch:\n" in triggers
-    assert "inputs:" not in triggers
-    assert "metal_cache_mode" not in workflow
-    assert "METAL_CACHE_MODE" not in metal
-    for measurement_only_name in (
-        "recovery-",
-        "deps-only",
-        "bypass",
-        "Inject temporary",
-        "branch saves",
-        "env.METAL_CACHE_MODE",
-        "inputs.",
-    ):
-        assert measurement_only_name not in metal
-    assert "github.ref == 'refs/heads/main'" in metal
-    assert "steps.metal_cache_save_gate.outputs.eligible == 'true'" in metal
-    assert "steps.upload_metal_evidence.outcome == 'success'" in metal
-    production_save = "github.event_name == 'push' && github.ref == 'refs/heads/main'"
-    assert metal.count(production_save) == 4
-
-
-def test_metal_cache_sequence_keeps_fail_closed_gates_adjacent() -> None:
-    workflow = QUALITY_WORKFLOW.read_text()
-    metal = workflow.split("\n  metal:\n", maxsplit=1)[1]
-    test_metal = "nix develop --command just test-metal"
-    large_state_command = (
-        "nix develop --command uv run --locked --no-sync cargo test -p qulomb-core "
-        "--features metal --test metal_simulator "
-        "metal_native_sample_counts_do_not_reject_statevectors_over_retired_state_size_cap "
-        "-- --ignored --exact --test-threads=1"
-    )
-
-    assert metal.count(test_metal) == 1
-    steps = metal.split("\n      - ")
-    restore_index = min(index for index, step in enumerate(steps) if CACHE_RESTORE_ACTION in step)
-    cleanup_index = next(
-        index for index, step in enumerate(steps) if "Clean failed Metal cache restores" in step
-    )
-    test_index = next(index for index, step in enumerate(steps) if test_metal in step)
-    large_state_index = next(
-        index for index, step in enumerate(steps) if large_state_command in step
-    )
-    evidence_index = next(
-        index for index, step in enumerate(steps) if "Emit Metal raw evidence record" in step
-    )
-    summary_index = next(
-        index for index, step in enumerate(steps) if "Check Metal cache save eligibility" in step
-    )
-    save_index = next(index for index, step in enumerate(steps) if "Save target/nix cache" in step)
-
-    assert (
-        restore_index
-        < cleanup_index
-        < test_index
-        < large_state_index
-        < evidence_index
-        < summary_index
-        < save_index
-    )
-    assert large_state_index == test_index + 1
-    assert "CARGO_TARGET_DIR: ${{ github.workspace }}/target/nix" in steps[large_state_index]
-    assert "--no-sync" in steps[large_state_index]
-    assert "if: always()" in steps[evidence_index]
-    assert "if: always()" in steps[summary_index]
-    for index in (test_index, large_state_index, evidence_index, summary_index):
-        assert "continue-on-error: true" not in steps[index]
-
-
-def test_metal_uses_actions_timing_and_preserves_raw_phase_logs() -> None:
-    workflow = QUALITY_WORKFLOW.read_text()
-    metal = workflow.split("\n  metal:\n", maxsplit=1)[1]
-
-    for custom_telemetry in (
-        "started_at",
-        "finished_at",
-        "duration_seconds",
-        "Directory bytes",
-        "billable_minutes",
-        "$0.062/min",
-        "GITHUB_STEP_SUMMARY",
-        "telemetry",
-    ):
-        assert custom_telemetry not in metal
-    assert 'just test-metal >"$test_log" 2>&1' in metal
-    assert "${{ runner.temp }}/qulomb-metal-*.log" in metal
-    assert "if-no-files-found: error" in metal
-    assert "retention-days: 14" in metal
-
-
-@pytest.mark.parametrize("eligible", ["true", "false"])
-def test_metal_cache_save_gate_fails_closed(tmp_path: Path, eligible: str) -> None:
-    workflow = QUALITY_WORKFLOW.read_text()
-    gate = workflow.split("name: Check Metal cache save eligibility\n", maxsplit=1)[1].split(
-        "\n      - ", maxsplit=1
-    )[0]
-    assert (
-        "ELIGIBLE: ${{ steps.metal_tests.outcome == 'success' && "
-        "steps.metal_large_state.outcome == 'success' && "
-        "steps.metal_record.outcome == 'success' }}"
-    ) in gate
-    script = gate.split("        run: |\n", maxsplit=1)[1]
-    output_path = tmp_path / "github-output"
-    result = subprocess.run(
-        ["bash", "-c", script],
-        capture_output=True,
-        text=True,
-        check=False,
-        env=os.environ | {"ELIGIBLE": eligible, "GITHUB_OUTPUT": str(output_path)},
-    )
-
-    assert result.returncode == (0 if eligible == "true" else 1)
-    assert output_path.read_text() == f"eligible={eligible}\n"
-    if eligible == "false":
-        assert "Mandatory Metal gate or evidence failed" in result.stderr
 
 
 @pytest.mark.parametrize(
