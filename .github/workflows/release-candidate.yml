@@ -11,7 +11,7 @@ on:
         description: Release version
         required: true
         type: choice
-        options: [0.1.0a2]
+        options: [0.1.0a3]
       candidate_id:
         description: Unique lowercase candidate identity
         required: true

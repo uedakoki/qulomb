@@ -130,7 +130,7 @@ For source preparation, export the tracked lock from the repository root
 (inside `nix develop`, or with separately installed Python 3.13 and `uv`):
 
 ```bash
-WHEEL="/absolute/path/to/qulomb-0.1.0a2-cp313-cp313-macosx_27_0_arm64.whl"
+WHEEL="/absolute/path/to/qulomb-0.1.0a3-cp313-cp313-macosx_27_0_arm64.whl"
 RUN_DIR="$(mktemp -d)"
 uv export --locked --extra quri --no-dev --no-emit-project --no-emit-local \
   --no-header --no-annotate --no-hashes --format requirements.txt \

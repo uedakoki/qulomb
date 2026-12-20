@@ -53,7 +53,7 @@ def inputs() -> dict[str, str]:
     """Read the bounded candidate identity from environment variables."""
     identity = {
         "source": checked(os.environ["SOURCE_SHA"], r"[0-9a-f]{40}"),
-        "version": checked(os.environ["EXPECTED_VERSION"], r"0\.1\.0a2"),
+        "version": checked(os.environ["EXPECTED_VERSION"], r"0\.1\.0a3"),
         "candidate": checked(os.environ["CANDIDATE_ID"], r"[a-z0-9][a-z0-9-]{0,39}"),
         "matrix": os.environ["CANDIDATE_MATRIX"],
         "repository": checked(os.environ["GITHUB_REPOSITORY"], r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+"),
@@ -113,7 +113,7 @@ def preflight() -> None:
     )
     cargo = tomllib.loads(Path("Cargo.toml").read_text())
     python = tomllib.loads(Path("pyproject.toml").read_text())
-    require(cargo["workspace"]["package"]["version"] == "0.1.0-alpha.2", "Cargo version mismatch")
+    require(cargo["workspace"]["package"]["version"] == "0.1.0-alpha.3", "Cargo version mismatch")
     require(
         python["project"]["name"] == "qulomb" and python["project"]["dynamic"] == ["version"],
         "Python version must be owned by Cargo",
