@@ -33,14 +33,14 @@ quri = ["quri-parts-core>=0.28.0", "quri-parts-circuit>=0.28.0", "quri-parts-rus
 reference = ["qulacs"]
 
 [dependency-groups]
-dev = ["maturin==1.16.0", "ruff==0.17.6", "ty==0.0.115"]
+dev = ["maturin==1.17.0", "ruff==0.17.8", "ty==1.5.0"]
 docs = ["pdoc>=16,<17"]
 test = ["pytest"]
 
 [tool.uv]
 required-version = ">=0.11.14"
 # PEP 517 build environments are resolved separately from the project lock.
-build-constraint-dependencies = ["maturin==1.16.0"]
+build-constraint-dependencies = ["maturin==1.17.0"]
 
 [tool.maturin]
 locked = true
