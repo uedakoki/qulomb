@@ -8,7 +8,6 @@ from qulomb import (
     DeviceUnavailableError,
     InvalidCircuitError,
     Simulator,
-    UnsupportedCapabilityError,
 )
 from qulomb._prepared_state import _PreparedState
 from qulomb_quri import OperatorConversionError, convert_circuit, create_vector_estimator
@@ -158,19 +157,8 @@ def test_produced_state_mass_phase_and_weighted_estimate(device, precision, expo
     try:
         batches = ((), (("X", 0), ("Y", 2)), (("Y", 0), ("X", 2)), (("Z", 0),))
         assert prepared._general_pauli_expectations(batches)[0] == expected
-        if device == "cuda":
-            # CUDA supports the Pauli batch, not ordered marginal readback.
-            before = prepared._accounting()
-            with pytest.raises(UnsupportedCapabilityError) as err:
-                prepared._marginal_probabilities((2, 0))
-            assert (err.value.error_code, err.value.category) == (
-                "unsupported_capability",
-                "unsupported",
-            )
-            assert prepared._accounting() == before
-        else:
-            assert prepared._marginal_probabilities((2, 0))[0] == (0, 0.25 + delta, 0.5, 0.25)
-            assert prepared._marginal_probabilities((0, 2))[0] == (0, 0.5, 0.25 + delta, 0.25)
+        assert prepared._marginal_probabilities((2, 0))[0] == (0, 0.25 + delta, 0.5, 0.25)
+        assert prepared._marginal_probabilities((0, 2))[0] == (0, 0.5, 0.25 + delta, 0.25)
     finally:
         prepared.close()
 

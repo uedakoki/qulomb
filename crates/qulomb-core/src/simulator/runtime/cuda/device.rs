@@ -11,15 +11,25 @@ pub struct CudaContext {
 }
 
 impl CudaContext {
-    pub(super) const fn client(&self) -> &Client {
+    pub(in crate::simulator::runtime) const fn client(&self) -> &Client {
         &self.client
     }
 }
 
 impl super::CudaDispatch {
+    /// The original CUDA kernels use f32 for every state and coefficient plane.
+    pub(in crate::simulator::runtime) fn initialize_client(self) -> Result<CudaContext, CoreError> {
+        let context = self.open_client()?;
+        crate::simulator::dispatch::check_gpu_precision(
+            &context.client().properties().features,
+            crate::statevector::Precision::F32,
+        )?;
+        Ok(context)
+    }
+
     /// Initialize the `CubeCL` client at the pre-context containment boundary.
     /// The private context keeps runtime-specific types out of the public API.
-    pub(super) fn initialize_client(self) -> Result<CudaContext, CoreError> {
+    pub(in crate::simulator::runtime) fn open_client(self) -> Result<CudaContext, CoreError> {
         cuda_runtime_preflight(
             cuda_target_os_supported(),
             std::env::var("QULOMB_FORCE_CUDA_UNAVAILABLE")
@@ -76,6 +86,20 @@ pub fn cuda_runtime_preflight(
     }
     if force_unavailable {
         return Err(CoreError::DeviceUnavailable("cuda"));
+    }
+    #[cfg(target_os = "linux")]
+    {
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        static DRIVER_FOUND: AtomicBool = AtomicBool::new(false);
+        if !DRIVER_FOUND.load(Ordering::Relaxed) {
+            // SAFETY: trust the same driver search path and library constructors
+            // as cudarc's loader. The probe retains no symbols after unloading.
+            if !unsafe { cudarc::driver::sys::is_culib_present() } {
+                return Err(CoreError::DeviceUnavailable("cuda"));
+            }
+            DRIVER_FOUND.store(true, Ordering::Relaxed);
+        }
     }
     Ok(())
 }

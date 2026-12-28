@@ -1,0 +1,8 @@
+# Historical fixture and shared assembly/fused dispatch files supplementing host_abi.sha256.
+6e590309a4ea1e0e25db636c1b35e725bc043cbeafb75a61ef7026a67e76426b crates/qulomb-core/src/simulator/fusion/assembly.rs
+980ae69ac834ba0cdca3dbf881a3211eca24a349ef7cc165d30ed92720904021 crates/qulomb-core/src/simulator/fusion/assembly/order.rs
+0fecb7d4de845554d96bcca09f3bcbe3f2f5910242bac0ad9e601b02896a90f1 crates/qulomb-core/src/simulator/fusion/planner.rs
+38a526615412332b4f96cf33b02bdf8437236dbd54724bdfdad96e522ec06a23 crates/qulomb-core/src/simulator/fusion/planner/order.rs
+b45279b68c2e49bf063069e555ebbed0fa26a07255e5cc46c8261576c9779981 crates/qulomb-core/src/simulator/metal/execution.rs
+597fc4bc0fce2d778d0d0c92fb9b3666494ee30848bf8977e1282fa490fabe6c crates/qulomb-core/src/simulator/runtime/cuda/execution.rs
+c28a0fc5bcc585eb7151f2b36ca6c35a4928ac2b3c9d98d33636cda3820bff17 crates/qulomb-core/tests/gpu_scalar_angles.rs

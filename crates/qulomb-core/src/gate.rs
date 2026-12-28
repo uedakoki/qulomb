@@ -18,7 +18,8 @@ pub struct SingleQubitMatrix {
 #[cfg(any(
     feature = "metal",
     feature = "cuda",
-    all(feature = "vulkan", target_os = "linux")
+    all(feature = "vulkan", target_os = "linux"),
+    kani
 ))]
 impl SingleQubitMatrix {
     /// Row-major complex coefficients in the `CubeCL` scalar argument order.
@@ -27,6 +28,24 @@ impl SingleQubitMatrix {
         let [i00, i01, i10, i11] = self.im;
         [r00, i00, r01, i01, r10, i10, r11, i11]
     }
+}
+
+#[cfg(kani)]
+#[kani::proof]
+fn kernel_entries_preserve_matrix_slots() {
+    let re: [u32; 4] = kani::any();
+    let im: [u32; 4] = kani::any();
+    let index: usize = kani::any();
+    kani::assume(index < 4);
+    let packed = SingleQubitMatrix {
+        re: re.map(f32::from_bits),
+        im: im.map(f32::from_bits),
+    }
+    .kernel_entries();
+    assert_eq!(packed[index * 2].to_bits(), re[index]);
+    assert_eq!(packed[index * 2 + 1].to_bits(), im[index]);
+    kani::cover!(index == 1 && re[index] == 0x8000_0000);
+    kani::cover!(index == 2 && im[index] == 0x7fc0_f00d);
 }
 
 /// Dense 4x4 complex matrix payload for a two-qubit gate.
@@ -282,7 +301,12 @@ enum ValidatedUnitaryMatrix {
 #[cfg(any(feature = "metal", feature = "cuda", test))]
 type F32UnitaryParts<'a> = (Cow<'a, [f32]>, Cow<'a, [f32]>);
 
-#[cfg(any(feature = "metal", feature = "cuda", test))]
+#[cfg(any(
+    feature = "metal",
+    feature = "cuda",
+    all(feature = "vulkan", target_os = "linux"),
+    test
+))]
 fn checked_unitary_coefficient(value: f64) -> Result<f32, CoreError> {
     let narrowed = value as f32;
     if !narrowed.is_finite() {
@@ -352,8 +376,24 @@ impl ValidatedUnitary {
         })
     }
 
-    pub(crate) fn targets(&self) -> &[usize] {
+    /// Return the ordered target indices, least significant first.
+    #[must_use]
+    pub fn targets(&self) -> &[usize] {
         &self.payload.targets
+    }
+
+    /// Iterate over the original row-major coefficients without narrowing.
+    pub fn coefficients(&self) -> impl Iterator<Item = (f64, f64)> + '_ {
+        let narrow = self.f32_parts().into_iter().flat_map(|(re, im)| {
+            re.iter()
+                .zip(im)
+                .map(|(&r, &i)| (f64::from(r), f64::from(i)))
+        });
+        let wide = self
+            .f64_parts()
+            .into_iter()
+            .flat_map(|(re, im)| re.iter().copied().zip(im.iter().copied()));
+        narrow.chain(wide)
     }
 
     pub(crate) fn f32_parts(&self) -> Option<(&[f32], &[f32])> {
@@ -371,7 +411,12 @@ impl ValidatedUnitary {
     }
 
     /// Validate execution coefficients without allocating or changing the stored IR.
-    #[cfg(any(feature = "metal", feature = "cuda", test))]
+    #[cfg(any(
+        feature = "metal",
+        feature = "cuda",
+        all(feature = "vulkan", target_os = "linux"),
+        test
+    ))]
     pub(crate) fn validate_f32_execution_coefficients(&self) -> Result<(), CoreError> {
         if let Some((re, im)) = self.f64_parts() {
             for &value in re.iter().chain(im) {
@@ -599,6 +644,64 @@ pub(crate) fn sin_cos_to_f32(angle: f64) -> (f32, f32) {
 
 fn phase_product((sin_a, cos_a): (f64, f64), (sin_b, cos_b): (f64, f64)) -> (f64, f64) {
     (sin_a * cos_b + cos_a * sin_b, cos_a * cos_b - sin_a * sin_b)
+}
+
+#[cfg(kani)]
+#[kani::proof]
+fn composing_bounded_phase_components_cannot_overflow() {
+    let [sin_a, cos_a, sin_b, cos_b]: [f64; 4] = kani::any();
+    kani::assume(sin_a.abs() <= 1.0 && cos_a.abs() <= 1.0);
+    kani::assume(sin_b.abs() <= 1.0 && cos_b.abs() <= 1.0);
+    let (sine, cosine) = phase_product((sin_a, cos_a), (sin_b, cos_b));
+    assert!(sine.abs() <= 2.0 && cosine.abs() <= 2.0);
+    assert!((sine as f32).is_finite() && (cosine as f32).is_finite());
+    kani::cover!(sine == 2.0);
+    kani::cover!(cosine == -2.0);
+}
+
+#[cfg(kani)]
+#[kani::proof]
+#[kani::unwind(5)]
+fn scalar_angle_matrices_have_finite_components() {
+    let target: usize = kani::any();
+    let [theta, phi, lambda]: [f64; 3] = kani::any();
+    kani::assume(theta.is_finite() && phi.is_finite() && lambda.is_finite());
+    let gate = match kani::any::<u8>() % 6 {
+        0 => Gate::Rx {
+            target,
+            angle: theta,
+        },
+        1 => Gate::Ry {
+            target,
+            angle: theta,
+        },
+        2 => Gate::Rz {
+            target,
+            angle: theta,
+        },
+        3 => Gate::U1 { target, lambda },
+        4 => Gate::U2 {
+            target,
+            phi,
+            lambda,
+        },
+        _ => Gate::U3 {
+            target,
+            theta,
+            phi,
+            lambda,
+        },
+    };
+    assert!(
+        matches!(gate.single_qubit_matrix_f64(), Some((q, m)) if q == target &&
+        m.re.into_iter().chain(m.im).all(f64::is_finite))
+    );
+    assert!(
+        matches!(gate.single_qubit_matrix(), Some((q, m)) if q == target &&
+        m.re.into_iter().chain(m.im).all(f32::is_finite))
+    );
+    kani::cover!(theta == f64::MAX && matches!(gate, Gate::Rx { .. }));
+    kani::cover!(phi == f64::MAX && lambda == f64::MAX && matches!(gate, Gate::U3 { .. }));
 }
 
 impl Gate {

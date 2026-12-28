@@ -1,0 +1,166 @@
+// Actual extracted cache/size methods plus a deterministic plan-construction
+// seam. The full built-in tests separately run the actual HostPlan builder.
+use std::{cell::Cell, sync::{Arc, Mutex}};
+use qulomb_core::{error::CoreError, statevector::Precision};
+
+#[derive(Clone, Copy, PartialEq)]
+struct HostPlanKey {
+    precision: Precision,
+    output: usize,
+}
+
+struct HostPlan(HostPlanKey);
+impl HostPlan {
+    fn build(owner: &Circuit, key: HostPlanKey) -> Result<HostPlan, CoreError> {
+        owner.builds.set(owner.builds.get() + 1);
+        if owner.fail.replace(false) {
+            return Err(CoreError::ResourceAllocationFailed {
+                requested_bytes: 8,
+                message: "synthetic build failure".to_owned(),
+            });
+        }
+        Ok(HostPlan(key))
+    }
+
+    fn key(&self) -> HostPlanKey { self.0 }
+}
+
+struct Circuit {
+    host_plan_cache: Mutex<Option<Arc<HostPlan>>>,
+    fail: Cell<bool>,
+    builds: Cell<usize>,
+}
+impl Circuit {
+    ACTUAL_CACHE
+}
+ACTUAL_SIZE
+
+// Exercise both public CPU entries with the real planner, cache and kernels.
+// S followed by X sends |0> to |1> and |1> to i|0>. The builder is no
+// longer the owner, and a later invocation must not change the first result.
+fn check_owned_cpu_results() {
+    use qulomb_core::{
+        circuit::CircuitBuilder,
+        simulator::cpu::{run_unfused_with_options, run_with_options, InitialState, RunOptions},
+        statevector::StateVectorParts,
+    };
+    for run in [run_with_options, run_unfused_with_options] {
+        for precision in [Precision::F32, Precision::F64] {
+            let mut builder = CircuitBuilder::new(1).unwrap();
+            builder.s(0).unwrap();
+            builder.x(0).unwrap();
+            let circuit = builder.build().unwrap();
+            builder.x(0).unwrap();
+            let invoke = |initial_state| run(&circuit, RunOptions { precision, initial_state });
+            let input = |one: bool| match precision {
+                Precision::F32 => InitialState::F32StateVector {
+                    re: if one { &[0., 1.] } else { &[1., 0.] },
+                    im: &[0., 0.],
+                },
+                Precision::F64 => InitialState::F64StateVector {
+                    re: if one { &[0., 1.] } else { &[1., 0.] },
+                    im: &[0., 0.],
+                },
+            };
+            let cold = invoke(input(false)).unwrap();
+            let warm = invoke(input(true)).unwrap();
+            assert_eq!(invoke(InitialState::Basis(2)).unwrap_err(),
+                CoreError::BasisIndexOutOfRange { index: 2, state_len: 2 });
+            assert_eq!(cold.precision(), precision);
+            assert_eq!(warm.precision(), precision);
+            match (cold.parts(), warm.parts()) {
+                (StateVectorParts::F32 { re: a, im: b }, StateVectorParts::F32 { re: c, im: d }) => {
+                    assert_eq!((a, b, c, d), (&[0., 1.][..], &[0., 0.][..], &[0., 0.][..], &[1., 0.][..]));
+                }
+                (StateVectorParts::F64 { re: a, im: b }, StateVectorParts::F64 { re: c, im: d }) => {
+                    assert_eq!((a, b, c, d), (&[0., 1.][..], &[0., 0.][..], &[0., 0.][..], &[1., 0.][..]));
+                }
+                _ => panic!("precision changed across calls"),
+            }
+        }
+    }
+    println!("public CPU f32/f64: snapshot, fresh warm input, retained planes and typed refusal");
+}
+
+// X1 followed by S1 contributes i. The dense iX on local bit 0 of
+// [1, 2] undoes X1 and contributes another i. The interposed rotation
+// at pi contributes -i X2 Z0. Reversing either target list changes a ket.
+fn check_rebound_mixed() {
+    use qulomb_core::{
+        gate::{Gate, Pauli},
+        parametric::ParametricCircuitBuilder,
+        simulator::cpu::{run_unfused_with_options, run_with_options, InitialState, RunOptions},
+        statevector::StateVectorParts,
+    };
+    let mut builder = ParametricCircuitBuilder::new(3, 0, 2).unwrap();
+    builder.push_concrete(Gate::X { target: 1 }).unwrap();
+    builder.push_concrete(Gate::S { target: 1 }).unwrap();
+    builder.push_pauli_rotation(vec![2, 0], vec![Pauli::X, Pauli::Z], 1).unwrap();
+    let mut im = vec![0.; 16];
+    for col in 0..4 { im[4 * (col ^ 1) + col] = 1.; }
+    builder.push_concrete(Gate::unitary_matrix(vec![1, 2], vec![0.; 16], im).unwrap()).unwrap();
+    let template = builder.build();
+    let idle = template.bind(&[0., 0.]).unwrap();
+    let flip = template.bind(&[0., std::f64::consts::PI]).unwrap();
+    for run in [run_with_options, run_unfused_with_options] {
+        for precision in [Precision::F32, Precision::F64] {
+            for (circuit, input, index, re, im) in [
+                (&idle, 0, 0, -1., 0.), (&flip, 0, 4, 0., 1.),
+                (&flip, 1, 5, 0., -1.), (&idle, 1, 1, -1., 0.),
+            ] {
+                let state = run(circuit, RunOptions {
+                    precision, initial_state: InitialState::Basis(input),
+                }).unwrap();
+                assert_eq!(state.precision(), precision);
+                for i in 0..8 {
+                    let (r, j) = match state.parts() {
+                        StateVectorParts::F32 { re, im } => (f64::from(re[i]), f64::from(im[i])),
+                        StateVectorParts::F64 { re, im } => (re[i], im[i]),
+                    };
+                    let (a, b) = if i == index { (re, im) } else { (0., 0.) };
+                    // Only cos(PI/2) leaves a residual for these exact coefficients.
+                    assert!((r - a).abs() < 1e-15 && (j - b).abs() < 1e-15,
+                        "rebound input {input}, index {i}: {r} + {j}i");
+                }
+            }
+        }
+    }
+    println!("rebound mixed CPU circuit: both target orders, both planes, fresh warm basis");
+}
+
+fn main() {
+    check_rebound_mixed();
+    check_owned_cpu_results();
+    let owner = Circuit {
+        host_plan_cache: Mutex::new(None), fail: Cell::new(false), builds: Cell::new(0),
+    };
+    let key = HostPlanKey { precision: Precision::F32, output: 1 };
+    let old = owner.host_plan(key).unwrap();
+    assert!(Arc::ptr_eq(&owner.host_plan(key).unwrap(), &old));
+    assert_eq!(owner.builds.get(), 1);
+
+    let other = HostPlanKey { precision: Precision::F64, output: 2 };
+    owner.fail.set(true);
+    let Err(CoreError::ResourceAllocationFailed { requested_bytes: 8, .. }) =
+        owner.host_plan(other) else { panic!("a failed rebuild must remain typed") };
+    assert!(Arc::ptr_eq(&owner.host_plan(key).unwrap(), &old), "same exact old Arc");
+    assert_eq!(owner.builds.get(), 2);
+    let fresh = owner.host_plan(other).unwrap();
+    assert!(!Arc::ptr_eq(&fresh, &old));
+    assert!(Arc::ptr_eq(&fresh, &owner.host_plan(other).unwrap()));
+    assert_eq!(owner.builds.get(), 3);
+
+    // Metadata lengths only, no allocation. Multiplication and addition are
+    // separate failure classes in the real byte sizing path.
+    let wide = usize::MAX / 4;
+    assert!(matches!(
+        checked_snapshot_payload_bytes::<u32>(wide + 1),
+        Err(CoreError::ResourceSizeOverflow { operation: "gate snapshot payload storage" })
+    ));
+    assert!(matches!(
+        checked_snapshot_payload_pair::<u32, u8>(wide, 4),
+        Err(CoreError::ResourceSizeOverflow { operation: "gate snapshot payload storage sum" })
+    ));
+    assert_eq!(checked_snapshot_payload_pair::<u32, u8>(1, 3).unwrap(), 7);
+    println!("fresh hit and failed replacement, two distinct overflow boundaries without allocation");
+}

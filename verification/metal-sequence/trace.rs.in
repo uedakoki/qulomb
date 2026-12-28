@@ -1,0 +1,411 @@
+// Only call boundaries are replaced, not the Metal loop or handle transitions.
+use std::{cell::RefCell, panic::{catch_unwind, AssertUnwindSafe}, time::Instant};
+
+#[derive(Debug, PartialEq, Eq)]
+enum CoreError {
+    Injected(usize),
+    ResourceSizeOverflow { operation: &'static str },
+    BackendExecutionFailed(String),
+}
+
+type Handle = u8;
+mod cubecl { pub mod server { pub type Handle = super::super::Handle; } }
+type Pair = (Handle, Handle);
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Event {
+    Context,
+    Address,
+    Preflight,
+    Upload(Handle),
+    Scratch(Handle),
+    DiagonalTable(usize),
+    Fused(Vec<usize>, Pair, Pair),
+    Pair(usize, Pair),
+    Generic(Pair, Pair),
+    Direct(u8, Pair),
+    Rotation(Pair),
+    Diagonal(usize, usize, Pair),
+    Fence(Pair),
+    Read(Handle),
+    Check(String),
+}
+#[derive(Default)]
+struct Trace { events: Vec<Event>, fail: Option<usize>, panic_in_chunk: bool, next: Handle }
+thread_local! { static TRACE: RefCell<Trace> = RefCell::new(Trace::default()); }
+
+fn event(event: Event) -> Result<(), CoreError> {
+    TRACE.with_borrow_mut(|trace| {
+        let at = trace.events.len();
+        trace.events.push(event);
+        if trace.fail == Some(at) { Err(CoreError::Injected(at)) } else { Ok(()) }
+    })
+}
+fn allocate(tag: impl FnOnce(Handle) -> Event) -> Result<Handle, CoreError> {
+    let handle = TRACE.with_borrow_mut(|t| { t.next += 1; t.next });
+    event(tag(handle))?;
+    Ok(handle)
+}
+
+// GRID_FIXTURE
+// ACTUAL_GATE_GRID
+fn metal_client() -> Result<Client, CoreError> {
+    event(Event::Context)?;
+    Ok(Client(Properties {
+        hardware: Hardware {
+            plane_size_max: 32,
+            block: CubeDim { x: 32, y: 1, z: 1 },
+            max_units_per_cube: 256,
+            max_cube_dim: (256, 1, 1),
+            max_cube_count: (64, 1, 1),
+        },
+        memory: Memory { max_page_size: 4096, alignment: 256 },
+        wide_addresses: false,
+    }))
+}
+fn resource_limits(_: &Client) -> Result<(), CoreError> { Ok(()) }
+#[derive(Clone, Copy)]
+struct Lanes { low: u32, high: u32 }
+fn logical_lanes(n: u64) -> Lanes {
+    Lanes { low: n as u32, high: (n >> 32) as u32 }
+}
+fn logical_usize_lanes(n: usize) -> Lanes { logical_lanes(n as u64) }
+fn logical_qubit_mask(target: usize) -> Result<u64, CoreError> {
+    Ok(1_u64 << target)
+}
+type LogicalIndexLanes = Lanes;
+// ACTUAL_WIDTH
+fn validate_address_type(_: &Client, width: AddressType) -> Result<(), CoreError> {
+    assert_eq!(width, AddressType::U32);
+    event(Event::Address)
+}
+fn state_len(n: usize) -> Result<usize, CoreError> { Ok(1 << n) }
+fn preflight_execution_buffers(_: &ExecutionPlan<'_>, len: usize, _: ()) -> Result<(), CoreError> {
+    assert_eq!(len, 64);
+    event(Event::Preflight)
+}
+fn preflight_then_work<V>(_: (), allocations: &[usize], work: impl FnOnce() -> Result<V, CoreError>)
+    -> Result<V, CoreError> {
+    assert!(allocations.is_empty());
+    work()
+}
+struct MetalExecutionPhaseRecord;
+enum MetalExecutionPhase { Dispatch }
+impl MetalExecutionPhaseRecord { fn enter(&mut self, _: MetalExecutionPhase) {} }
+fn enter_lifecycle_allocation(_: &mut Option<&mut MetalExecutionPhaseRecord>) {}
+fn map_lifecycle_work_result<T>(work: Result<T, CoreError>, _: Option<&MetalExecutionPhaseRecord>)
+    -> Result<T, CoreError> { work }
+
+struct State { re: Vec<f32>, im: Vec<f32> }
+enum StateVectorParts<'a> { F32 { re: &'a [f32], im: &'a [f32] }, Unavailable }
+enum StateVectorPartsMut<'a> { F32 { re: &'a mut [f32], im: &'a mut [f32] }, Unavailable }
+impl State {
+    fn parts(&self) -> StateVectorParts<'_> {
+        StateVectorParts::F32 { re: &self.re, im: &self.im }
+    }
+    fn parts_mut(&mut self) -> StateVectorPartsMut<'_> {
+        StateVectorPartsMut::F32 { re: &mut self.re, im: &mut self.im }
+    }
+}
+trait Bytes { fn as_bytes(_: &[f32]) -> &'static [u8]; }
+impl Bytes for f32 { fn as_bytes(_: &[f32]) -> &'static [u8] { &[] } }
+fn create_buffer(_: &Client, _: &[u8]) -> Result<Handle, CoreError> { allocate(Event::Upload) }
+fn create_empty_buffer(_: &Client, size: usize) -> Result<Handle, CoreError> {
+    assert_eq!(size, 256);
+    allocate(Event::Scratch)
+}
+fn sync_client(_: &Client, owners: &[&Handle]) -> Result<(), CoreError> {
+    let &[&real, &imag] = owners else { unreachable!() };
+    event(Event::Fence((real, imag)))
+}
+fn read_buffer(_: &Client, handle: Handle) -> Result<Vec<f32>, CoreError> {
+    event(Event::Read(handle))?;
+    Ok(vec![f32::from(handle); 64])
+}
+fn checked_readback<'a, T>(v: &'a [T], len: usize, label: &str) -> Result<&'a [T], CoreError> {
+    event(Event::Check(label.to_owned()))?;
+    assert_eq!(v.len(), len);
+    Ok(v)
+}
+
+#[derive(Clone, Copy)]
+struct RunOptions<'a> { precision: (), _marker: std::marker::PhantomData<&'a ()> }
+#[derive(Clone, Copy)]
+struct Gate(u8);
+struct Circuit { gates: Vec<Gate>, operations: Vec<LoweredOperation> }
+impl Circuit {
+    fn gates(&self) -> &[Gate] { &self.gates }
+    fn n_qubits(&self) -> usize { 6 }
+}
+#[derive(Clone, Copy)]
+struct SingleQubitMatrix { re: [f32; 4], im: [f32; 4] }
+impl SingleQubitMatrix {
+    // ACTUAL_SCALAR_ORDER
+}
+struct TargetMatrix { target: usize, matrix: SingleQubitMatrix }
+struct AssembledSingleQubitRun(Vec<TargetMatrix>);
+impl AssembledSingleQubitRun {
+    fn target_matrices(&self) -> &[TargetMatrix] { &self.0 }
+}
+struct Barrier(Gate);
+impl Barrier { fn gate(&self) -> &Gate { &self.0 } }
+struct DiagonalRun(Vec<Gate>);
+impl DiagonalRun { fn gates(&self) -> &[Gate] { &self.0 } }
+enum LoweredOperation {
+    FusedSingleQubitRun(AssembledSingleQubitRun), GenericBarrier(Barrier), DiagonalRun(DiagonalRun),
+    SingleQubitMatrix(TargetMatrix), SingleQubitGate(()),
+}
+#[derive(Clone, Copy)]
+enum PlanBackendKind { MetalFused, MetalDirect }
+enum PlanBackend<'a> { MetalFused(&'a Vec<LoweredOperation>), MetalDirect, Other }
+enum PlanReadback { StateVector, NoReadback }
+enum DeviceAllocationMember {
+    FusedScratchReal(usize), FusedScratchImaginary(usize),
+    UnitaryScratchReal(usize), UnitaryScratchImaginary(usize), Other,
+}
+struct ExecutionPlan<'a> { req: &'a Circuit, kind: PlanBackendKind, options: RunOptions<'a> }
+impl<'a> ExecutionPlan<'a> {
+    fn new_with_readback(
+        req: &'a Circuit, options: RunOptions<'a>, kind: PlanBackendKind,
+        extra: &[DeviceAllocationMember], _: PlanReadback,
+    ) -> Result<Self, CoreError> {
+        assert!(extra.is_empty());
+        Ok(Self { req, kind, options })
+    }
+    fn circuit(&self) -> &Circuit { self.req }
+    fn options(&self) -> RunOptions<'_> { self.options }
+    fn initial_state(&self) -> &Self { self }
+    fn materialize(&self, len: usize, _: ()) -> Result<State, CoreError> {
+        Ok(State { re: vec![0.; len], im: vec![0.; len] })
+    }
+    fn device_allocations(&self) -> &[DeviceAllocationMember] {
+        use DeviceAllocationMember::*;
+        match self.kind {
+            PlanBackendKind::MetalFused => &[
+                FusedScratchReal(256), FusedScratchImaginary(256),
+                UnitaryScratchReal(256), UnitaryScratchImaginary(256),
+            ],
+            PlanBackendKind::MetalDirect => &[UnitaryScratchReal(256), UnitaryScratchImaginary(256)],
+        }
+    }
+    fn backend(&self) -> PlanBackend<'_> {
+        match self.kind {
+            PlanBackendKind::MetalFused => PlanBackend::MetalFused(&self.req.operations),
+            PlanBackendKind::MetalDirect => PlanBackend::MetalDirect,
+        }
+    }
+}
+
+struct DeviceExecution {
+    state: State, client: Client, re_handle: Handle, im_handle: Handle,
+    len: usize, kernel_dispatch_count: usize,
+}
+struct MetalRunResult { state: State, host_device_transfer_seconds: f64, kernel_dispatch_count: usize }
+struct UnitaryScratch { re: Handle, im: Handle }
+struct DiagonalPayload { gate_count: usize }
+fn build_diagonal_payload(_: &Client, ops: &[LoweredOperation]) -> Result<Option<DiagonalPayload>, CoreError> {
+    let gate_count = ops.iter().filter_map(|op| match op {
+        LoweredOperation::DiagonalRun(run) => Some(run.gates().len()),
+        _ => None,
+    }).sum();
+    event(Event::DiagonalTable(gate_count))?;
+    Ok(Some(DiagonalPayload { gate_count }))
+}
+fn launch_diagonal_run(
+    _: &Client, real: &Handle, imag: &Handle, len: usize, _: &DiagonalPayload,
+    start: usize, count: usize,
+) -> Result<(), CoreError> {
+    assert_eq!(len, 64);
+    event(Event::Diagonal(start, count, (*real, *imag)))
+}
+struct BufferArg { handle: Handle, len: usize }
+impl BufferArg {
+    fn from_raw_parts(handle: Handle, len: usize) -> Self { Self { handle, len } }
+}
+mod apply_single_qubit_kernel {
+    use super::*;
+    pub unsafe fn launch_unchecked<F: 'static>(
+        _: &Client, count: CubeCount, dim: CubeDim, width: AddressType,
+        real: BufferArg, imag: BufferArg, low: u32, high: u32, pairs: usize,
+        r00: f32, i00: f32, r01: f32, i01: f32, r10: f32, i10: f32, r11: f32, i11: f32,
+    ) {
+        assert_eq!(std::any::TypeId::of::<F>(), std::any::TypeId::of::<f32>());
+        assert_eq!((count, dim.num_elems(), width), (CubeCount::Static(1, 1, 1), 32, AddressType::U32), "Metal pair grid");
+        assert_eq!((real.len, imag.len, low, high, pairs), (64, 64, 32, 0, 32));
+        assert_eq!([r00, i00, r01, i01, r10, i10, r11, i11], [0., 0., 0., -1., 0., 1., 0., 0.]);
+        if event(Event::Pair(low.trailing_zeros() as usize, (real.handle, imag.handle))).is_err() {
+            panic!("injected synchronous single-qubit launch panic");
+        }
+    }
+}
+// ACTUAL_SINGLE_LAUNCH
+
+fn launch_fused_single_qubit_chunk(
+    _: &Client, real: &Handle, imag: &Handle, out_re: &Handle, out_im: &Handle,
+    len: usize, chunk: &[TargetMatrix],
+) -> Result<(), CoreError> {
+    assert_eq!(len, 64);
+    event(Event::Fused(chunk.iter().map(|m| m.target).collect(), (*real, *imag), (*out_re, *out_im)))?;
+    if TRACE.with_borrow(|t| t.panic_in_chunk) {
+        return launch_kernel("metal fused single-qubit kernel launch failed", || {
+            panic!("injected synchronous host launch panic");
+        });
+    }
+    Ok(())
+}
+struct RotationRun { count: usize }
+fn rotation_run(ops: &[LoweredOperation], _: usize) -> Option<RotationRun> {
+    use LoweredOperation::GenericBarrier;
+    match ops {
+        [GenericBarrier(Barrier(Gate(20))), GenericBarrier(Barrier(Gate(21))), ..] =>
+            Some(RotationRun { count: 2 }),
+        _ => None,
+    }
+}
+fn launch_rotation_run(
+    _: &Client, re: &Handle, im: &Handle, len: usize, run: &RotationRun,
+) -> Result<(), CoreError> {
+    assert_eq!((len, run.count), (64, 2));
+    event(Event::Rotation((*re, *im)))
+}
+fn launch_gate(
+    _: &Client, re_handle: &mut Handle, im_handle: &mut Handle, len: usize, gate: &Gate,
+    scratch: &mut Option<UnitaryScratch>,
+) -> Result<(), CoreError> {
+    assert_eq!(len, 64);
+    if gate.0 != 7 {
+        return event(Event::Direct(gate.0, (*re_handle, *im_handle)));
+    }
+    let scratch = scratch.as_mut().unwrap();
+    event(Event::Generic((*re_handle, *im_handle), (scratch.re, scratch.im)))?;
+    // ACTUAL_UNITARY_TAIL
+}
+
+// ACTUAL_CHUNKS
+// ACTUAL_EXECUTOR
+// ACTUAL_NO_READBACK
+// ACTUAL_RUNTIME
+
+fn probe_input() -> Circuit {
+    use LoweredOperation::*;
+    let run = |targets: &[usize]| {
+        FusedSingleQubitRun(AssembledSingleQubitRun(
+            targets.iter().map(|&target| TargetMatrix {
+                target,
+                // Only the final singleton consumes scalars at the recorded boundary.
+                matrix: crate::SingleQubitMatrix { re: [0.; 4], im: [0., -1., 1., 0.] },
+            }).collect()))
+    };
+    Circuit {
+        gates: (0..15).map(Gate).collect(),
+        operations: vec![
+            run(&[0, 1, 2, 3, 4, 5]), DiagonalRun(crate::DiagonalRun(vec![Gate(6)])),
+            GenericBarrier(Barrier(Gate(7))), DiagonalRun(crate::DiagonalRun(vec![Gate(8), Gate(9)])),
+            run(&[0, 1, 3, 4, 5]),
+        ],
+    }
+}
+
+fn check(input: &Circuit, fused: bool, expected: &[Event], dispatches: usize, active: Pair) {
+    for fail in std::iter::once(None).chain((0..expected.len()).map(Some)) {
+        TRACE.with_borrow_mut(|trace| *trace = Trace { fail, ..Trace::default() });
+        let result = run_with_options_and_metrics_inner(
+            input, RunOptions { precision: (), _marker: std::marker::PhantomData }, fused,
+        );
+        let observed = TRACE.with_borrow_mut(|trace| std::mem::take(&mut trace.events));
+        if let Some(at) = fail {
+            if matches!(expected[at], Event::Pair(..)) {
+                assert!(matches!(
+                    result, Err(CoreError::BackendExecutionFailed(message))
+                        if message == "metal single-qubit kernel launch failed"
+                ), "first failure: typed host launch panic");
+            } else {
+                assert!(matches!(result, Err(CoreError::Injected(i)) if i == at), "first failure");
+            }
+            assert_eq!(observed, &expected[..=at], "continued past first failure");
+        } else {
+            assert_eq!(observed, expected, "Metal two-plane trace");
+            let result = result.unwrap();
+            assert_eq!(result.kernel_dispatch_count, dispatches);
+            assert_eq!((result.state.re[0], result.state.im[0]), (f32::from(active.0), f32::from(active.1)), "public planes");
+            if fused && !observed.iter().any(|e| matches!(e, Event::Rotation(_))) {
+                // Export only this successful host trace, not the expected fixture.
+                for event in &observed {
+                    let (stage, (r, i), (out_r, out_i)) = match event {
+                        Event::Upload(h) | Event::Scratch(h) => {
+                            println!("metal-bank-slot {h}");
+                            continue;
+                        }
+                        Event::Fused(targets, input, output) => {
+                            println!("metal-chunk {targets:?}");
+                            ("fused", *input, *output)
+                        }
+                        Event::Generic(input, output) => ("unitary", *input, *output),
+                        Event::Pair(target, pair) => {
+                            println!("metal-chunk [{target}]");
+                            ("inPlace", *pair, *pair)
+                        }
+                        Event::Diagonal(_, _, pair) => ("inPlace", *pair, *pair),
+                        Event::Fence((r, i)) => {
+                            println!("metal-bank-fence {r} {i}");
+                            continue;
+                        }
+                        Event::Read(h) => {
+                            println!("metal-bank-read {h}");
+                            continue;
+                        }
+                        _ => continue,
+                    };
+                    println!("metal-bank-submit {stage} {r} {i} {out_r} {out_i}");
+                }
+            }
+        }
+    }
+    let fence = expected.iter().position(|e| matches!(e, Event::Fence(_))).unwrap();
+    for fail in [None, Some(fence)] {
+        TRACE.with_borrow_mut(|t| *t = Trace { fail, ..Trace::default() });
+        let result = run_no_readback_with_options(
+            input, RunOptions { precision: (), _marker: std::marker::PhantomData }, fused,
+        );
+        assert_eq!(result, fail.map_or(Ok(()), |at| Err(CoreError::Injected(at))), "no-read fence");
+        assert_eq!(TRACE.with_borrow(|t| t.events.clone()), expected[..=fence], "no-read trace");
+    }
+}
+
+fn main() {
+    use Event::*;
+    let input = probe_input();
+    let expected = [
+        Context, Address, Preflight, Upload(1), Upload(2), Scratch(3), Scratch(4),
+        Scratch(5), Scratch(6), DiagonalTable(3),
+        Fused(vec![0, 1, 2, 3], (1, 2), (3, 4)),
+        Fused(vec![4, 5], (3, 4), (1, 2)),
+        Diagonal(0, 1, (1, 2)), Generic((1, 2), (5, 6)), Diagonal(1, 2, (5, 6)),
+        Fused(vec![0, 1, 3, 4], (5, 6), (3, 4)), Address, Pair(5, (3, 4)),
+        Fence((3, 4)), Read(3), Read(4),
+        Check("statevector real".into()), Check("statevector imaginary".into()),
+    ];
+    check(&input, true, &expected, 7, (3, 4));
+    TRACE.with_borrow_mut(|trace| *trace = Trace { panic_in_chunk: true, ..Trace::default() });
+    let result = run_with_options_and_metrics_inner(
+        &input, RunOptions { precision: (), _marker: std::marker::PhantomData }, true,
+    );
+    assert!(matches!(
+        result, Err(CoreError::BackendExecutionFailed(message))
+            if message == "metal fused single-qubit kernel launch failed"
+    ), "typed host launch panic");
+    assert_eq!(TRACE.with_borrow(|t| t.events.clone()), expected[..11]);
+    let mut direct = vec![Context, Address, Preflight, Upload(1), Upload(2), Scratch(3), Scratch(4)];
+    direct.extend((0..7).map(|g| Direct(g, (1, 2))));
+    direct.push(Generic((1, 2), (3, 4)));
+    direct.extend((8..15).map(|g| Direct(g, (3, 4))));
+    direct.extend([Fence((3, 4)), Read(3), Read(4),
+        Check("statevector real".into()), Check("statevector imaginary".into())]);
+    check(&input, false, &direct, 15, (3, 4));
+    let mut mixed = probe_input();
+    mixed.operations.splice(3..3, [20, 21].map(|n| LoweredOperation::GenericBarrier(Barrier(Gate(n)))));
+    let mut with_rotation = expected.to_vec();
+    with_rotation.insert(14, Rotation((5, 6)));
+    check(&mixed, true, &with_rotation, 8, (3, 4));
+    println!("Both Metal traces and every marked first error agree; no device was opened.");
+}

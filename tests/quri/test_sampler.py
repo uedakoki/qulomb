@@ -612,19 +612,22 @@ def test_host_samplers_reject_invalid_probability_backend_payloads(
 
 
 @pytest.mark.parametrize(
-    "payload",
+    ("payload", "reason"),
     [
-        np.array([0.0, 4.0], dtype=np.float32),
-        np.array([4], dtype=np.uint32),
-        np.array([-1, 5], dtype=np.int64),
-        np.array([0, 0], dtype=np.uint32),
-        np.array([1, 1], dtype=np.uint32),
+        (np.array([0.0, 4.0], dtype=np.float32), "invalid dtype"),
+        (np.array([4], dtype=np.uint32), "invalid vector length"),
+        (np.array([6, -1], dtype=np.int32), "negative values"),
+        (np.array([0, 0], dtype=np.uint32), "do not sum"),
+        (np.array([1, 1], dtype=np.uint32), "do not sum"),
+        (np.array([2**32 - 1, 5], dtype=np.uint32), "do not sum"),
+        (np.array([2**64 - 1, 5], dtype=np.uint64), "do not sum"),
     ],
-    ids=["dtype", "length", "negative", "all-zero", "mass"],
+    ids=["dtype", "length", "negative", "all-zero", "mass", "wrap-u32", "wrap-u64"],
 )
 def test_metal_sampler_rejects_invalid_native_count_payloads(
     monkeypatch: pytest.MonkeyPatch,
     payload: np.ndarray,
+    reason: str,
 ) -> None:
     monkeypatch.setattr(
         sampling_backend_module,
@@ -632,8 +635,33 @@ def test_metal_sampler_rejects_invalid_native_count_payloads(
         lambda device, circuit, shots, seed, **kwargs: (payload, 0.0, payload.nbytes),
     )
 
-    with pytest.raises(BackendContractError, match="sample_counts backend"):
-        create_vector_sampler(device="metal", seed=123)(QuantumCircuit(8), shots=4)
+    with pytest.raises(BackendContractError, match=f"sample_counts backend.*{reason}"):
+        create_vector_sampler(device="metal", seed=123)(QuantumCircuit(1), shots=4)
+
+
+def test_native_sampler_does_not_ignore_masked_counts() -> None:
+    counts = np.ma.array([4, 123], dtype=np.uint32, mask=[False, True])
+    with pytest.raises(np.ma.MaskError):
+        sampling_backend_module.validated_sample_counts(
+            counts, circuit=CircuitBuilder(1).build(), shots=4
+        )
+
+
+@pytest.mark.parametrize("dtype", [np.uint32, np.int32, np.uint64, np.int64])
+def test_native_sampler_preserves_nonzero_basis_order_and_builtin_counts(
+    monkeypatch: pytest.MonkeyPatch, dtype: type[np.integer]
+) -> None:
+    payload = np.array([3, 0, 2, 0], dtype=dtype)[::-1]
+    monkeypatch.setattr(
+        sampling_backend_module,
+        "native_sample_counts",
+        lambda device, circuit, shots, seed, **kwargs: (payload, 0.0, payload.nbytes),
+    )
+
+    counts = create_vector_sampler(device="cpu", seed=123)(QuantumCircuit(2), shots=5)
+
+    assert list(counts.items()) == [(1, 2), (3, 3)]
+    assert all(type(key) is int and type(count) is int for key, count in counts.items())
 
 
 @pytest.mark.parametrize(

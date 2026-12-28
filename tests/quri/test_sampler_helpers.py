@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
+import qulomb_quri as quri
 import qulomb_quri._sampling_backend as sampling_backend_module
 from qulomb import (
     CircuitBuilder,
@@ -22,6 +23,7 @@ from qulomb_quri import (
     create_vector_state_sampler,
 )
 from quri_parts.circuit import LinearMappedParametricQuantumCircuit, QuantumCircuit
+from quri_parts.circuit.noise import BitFlipNoise, NoiseModel
 from quri_parts.core.estimator.sampling import (
     create_general_sampling_estimator,
     create_sampling_estimator,
@@ -502,3 +504,87 @@ def test_sampling_estimate_uses_joint_complex_scores_and_actual_counts(
     observed.clear()
     constant = estimator(Operator({PAULI_IDENTITY: identity}), state)
     assert (constant.value, constant.error, observed) == (identity, 0, [])
+
+
+@pytest.mark.parametrize(
+    ("factory", "circuit_factory", "state_factory", "noisy", "ideal"),
+    [
+        (
+            quri.create_general_vector_sampler,
+            create_vector_sampler,
+            create_vector_state_sampler,
+            False,
+            False,
+        ),
+        (
+            quri.create_general_vector_ideal_sampler,
+            create_vector_ideal_sampler,
+            create_vector_ideal_state_sampler,
+            False,
+            True,
+        ),
+        (
+            quri.create_general_density_matrix_sampler,
+            quri.create_density_matrix_sampler,
+            quri.create_density_matrix_state_sampler,
+            True,
+            False,
+        ),
+        (
+            quri.create_general_density_matrix_ideal_sampler,
+            quri.create_density_matrix_ideal_sampler,
+            quri.create_density_matrix_ideal_state_sampler,
+            True,
+            True,
+        ),
+        (
+            quri.create_general_stochastic_vector_sampler,
+            quri.create_stochastic_vector_sampler,
+            quri.create_stochastic_vector_state_sampler,
+            True,
+            False,
+        ),
+    ],
+)
+def test_general_sampler_matches_quri_composition(
+    factory, circuit_factory, state_factory, noisy: bool, ideal: bool
+) -> None:
+    options = {"device": "cpu", "precision": "f64"}
+    if noisy:
+        options["noise_model"] = NoiseModel([BitFlipNoise(1.0)])
+    if not ideal:
+        options["seed"] = 91
+    sampler = factory(**options)
+    manual = GeneralSampler(circuit_factory(**options), state_factory(**options))
+
+    flip = QuantumCircuit(1)
+    flip.add_X_gate(0)
+    parametric = LinearMappedParametricQuantumCircuit(1)
+    theta = parametric.add_parameter("theta")
+    parametric.add_ParametricRY_gate(0, theta)
+    state = ParametricQuantumStateVector(1, parametric, vector=np.array([1.0, 0.0]))
+    for request in ((flip, 7), (GeneralCircuitQuantumState(1, flip), 7)):
+        counts = sampler(*request)
+        assert counts == manual(*request) == {0 if noisy else 1: 7}
+        assert type(next(iter(counts.values()))) is (float if ideal else int)
+
+    for request in ((parametric, 31, [np.pi / 2]), (state, 31, [np.pi / 2])):
+        counts = sampler(*request)
+        assert counts == manual(*request)
+        assert sum(counts.values()) == pytest.approx(31)
+        if ideal:
+            assert counts == pytest.approx({0: 15.5, 1: 15.5})
+
+
+@pytest.mark.parametrize(
+    "factory",
+    [quri.create_general_density_matrix_sampler, quri.create_general_density_matrix_ideal_sampler],
+)
+def test_general_density_sampler_preserves_memory_limit(factory) -> None:
+    sampler = factory(NoiseModel(), device="cpu", max_memory_bytes=1)
+    circuit = QuantumCircuit(1)
+    for request in (circuit, GeneralCircuitQuantumState(1, circuit)):
+        with pytest.raises(ExecutionError) as exc:
+            sampler(request, 1)
+        assert exc.value.error_code == "resource_limit_exceeded"
+        assert exc.value.limit_bytes == 1

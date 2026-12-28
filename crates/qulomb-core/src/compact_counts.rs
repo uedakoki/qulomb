@@ -263,6 +263,91 @@ fn read_frame_layout(
     })
 }
 
+#[cfg(all(kani, target_pointer_width = "64"))]
+#[kani::proof]
+#[kani::unwind(64)]
+fn compact_frame_header_matches_v1_and_diagnostic_order() {
+    use CompactNativeCountsError::{
+        EntryCountLimit, InvalidHeaderLength, InvalidMagic, InvalidPrecision, InvalidStrategy,
+        InvalidWidth, NonzeroReservedBytes, TrailingBytes, Truncated, UnsupportedVersion,
+    };
+    let header: [u8; 32] = kani::any();
+    let size: usize = kani::any();
+    kani::assume(size >= 36);
+    let [a, b, c, d, version, header_len, i, w, p, s, r0, r1, q0, q1, r2, r3, e0, e1, e2, e3, e4, e5, e6, e7, s0, s1, s2, s3, s4, s5, s6, s7] =
+        header;
+    let unsigned_le = |bytes: [u8; 8]| {
+        bytes
+            .into_iter()
+            .rev()
+            .fold(0u128, |n, byte| n * 256 + u128::from(byte))
+    };
+    let entries = unsigned_le([e0, e1, e2, e3, e4, e5, e6, e7]);
+    let shots = unsigned_le([s0, s1, s2, s3, s4, s5, s6, s7]);
+    let wire = 36 + entries * (u128::from(i) + u128::from(w));
+    let capacity = 1u128 << 24;
+    let expected = match (a, b, c, d, version, header_len, i, w, p, s) {
+        (b'Q', b'L', b'N', b'C', 1, 32, 4 | 8, 4 | 8, 1 | 2, 1) => {
+            if u32::from(r0) + u32::from(r1) + u32::from(r2) + u32::from(r3) != 0 {
+                Some(NonzeroReservedBytes)
+            } else if entries > capacity {
+                Some(EntryCountLimit {
+                    entry_count: entries as u64,
+                    maximum: capacity as usize,
+                })
+            } else if (size as u128) < wire {
+                Some(Truncated {
+                    minimum: wire as usize,
+                    actual: size,
+                })
+            } else if size as u128 != wire {
+                Some(TrailingBytes {
+                    expected: wire as usize,
+                    actual: size,
+                })
+            } else {
+                None
+            }
+        }
+        (b'Q', b'L', b'N', b'C', 1, 32, 4 | 8, 4 | 8, 1 | 2, _) => Some(InvalidStrategy(s)),
+        (b'Q', b'L', b'N', b'C', 1, 32, 4 | 8, 4 | 8, _, _) => Some(InvalidPrecision(p)),
+        (b'Q', b'L', b'N', b'C', 1, 32, 4 | 8, _, _, _) => Some(InvalidWidth {
+            field: "count",
+            width: w,
+        }),
+        (b'Q', b'L', b'N', b'C', 1, 32, _, _, _, _) => Some(InvalidWidth {
+            field: "index",
+            width: i,
+        }),
+        (b'Q', b'L', b'N', b'C', 1, _, _, _, _, _) => Some(InvalidHeaderLength(header_len)),
+        (b'Q', b'L', b'N', b'C', _, _, _, _, _, _) => Some(UnsupportedVersion(version)),
+        _ => Some(InvalidMagic),
+    };
+    let actual = read_frame_layout(&header, size);
+    if let Some(error) = expected {
+        kani::cover!(matches!(error, EntryCountLimit { .. }) && size == 36);
+        kani::cover!(matches!(error, InvalidWidth { field: "index", .. }) && !matches!(w, 4 | 8));
+        assert!(matches!(actual, Err(e) if e == error));
+    } else {
+        kani::cover!(entries == capacity && i == 8 && w == 8);
+        kani::cover!(size == 36 && q0 == 0 && q1 == 0 && p == 2);
+        let n_qubits = u16::from(q0) + 256 * u16::from(q1);
+        let precision = if p == 1 {
+            NativeCountsPrecision::F32
+        } else {
+            NativeCountsPrecision::F64
+        };
+        assert!(matches!(actual, Ok(layout)
+            if layout.entry_count as u128 == entries
+                && layout.index_width == i && layout.count_width == w
+                && layout.metadata.n_qubits == n_qubits
+                && layout.metadata.precision == precision
+                && layout.metadata.strategy == NativeCountsStrategy::Stochastic
+                && layout.metadata.shots as u128 == shots
+        ));
+    }
+}
+
 /// Typed failures at the compact native-counts trust boundary.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum CompactNativeCountsError {
@@ -411,6 +496,96 @@ fn validate_value(
     Ok(summary)
 }
 
+#[cfg(kani)]
+#[kani::proof]
+#[kani::unwind(3)]
+fn validate_value_matches_two_row_sum() {
+    use CompactNativeCountsError::{CountTotalOverflow, ShotTotalMismatch};
+
+    let [a, b, shots]: [u64; 3] = kani::any();
+    kani::assume(a > 0 && b > 0);
+    let metadata = CompactNativeCountsMetadata {
+        n_qubits: 1,
+        precision: NativeCountsPrecision::F32,
+        strategy: NativeCountsStrategy::Stochastic,
+        shots,
+    };
+    let entries = [
+        CompactNativeCount {
+            state_index: 0,
+            count: a,
+        },
+        CompactNativeCount {
+            state_index: 1,
+            count: b,
+        },
+    ];
+    let result = validate_value(metadata, &entries);
+    let sum = u128::from(a) + u128::from(b);
+    match u64::try_from(sum) {
+        Ok(total) if total == shots => {
+            kani::cover!(shots == u64::MAX);
+            assert!(result.is_ok());
+        }
+        Ok(total) => {
+            kani::cover!(shots == 0);
+            assert!(matches!(
+                result, Err(ShotTotalMismatch { expected, actual })
+                if expected == shots && actual == total
+            ));
+        }
+        Err(_) => {
+            kani::cover!(sum == u128::from(u64::MAX) + 1 && shots == u64::MAX);
+            assert!(matches!(result, Err(CountTotalOverflow)));
+        }
+    }
+}
+
+#[cfg(kani)]
+#[kani::proof]
+fn row_summary_step_matches_wide_arithmetic() {
+    use CompactNativeCountsError::{
+        CountTotalOverflow, NonCanonicalOrder, StateIndexOutOfRange, ZeroCount,
+    };
+
+    let n: u16 = kani::any();
+    kani::assume((1..=63).contains(&n));
+    let previous: Option<u64> = kani::any();
+    let [total, max_count, key, count]: [u64; 4] = kani::any();
+    let summary = RowSummary {
+        previous,
+        total,
+        max_count,
+    };
+    let result = summary.add(
+        n,
+        CompactNativeCount {
+            state_index: key,
+            count,
+        },
+    );
+    let sum = u64::try_from(u128::from(total) + u128::from(count));
+    match (count, previous < Some(key), key >> n, sum) {
+        (0, _, _, _) => assert!(matches!(result, Err(ZeroCount))),
+        (_, false, _, _) => assert!(matches!(result, Err(NonCanonicalOrder))),
+        (_, _, 0, Err(_)) => assert!(matches!(result, Err(CountTotalOverflow))),
+        (_, _, 0, Ok(expected)) => {
+            kani::cover!(key == (1 << 63) - 1 && count == u64::MAX && n == 63);
+            assert!(matches!(
+                result,
+                Ok(s) if s.previous == Some(key) && s.total == expected &&
+                    s.max_count == if max_count < count { count } else { max_count }
+            ));
+        }
+        _ => assert!(matches!(
+            result,
+            Err(StateIndexOutOfRange { state_index, n_qubits })
+            if state_index == key && n_qubits == n
+        )),
+    }
+    kani::cover!(key == 1 && n == 1 && previous.is_none() && total == u64::MAX && count == 1);
+}
+
 fn validate_metadata(
     metadata: CompactNativeCountsMetadata,
 ) -> Result<(), CompactNativeCountsError> {
@@ -458,6 +633,36 @@ fn read_entries(
     })
 }
 
+#[cfg(kani)]
+#[kani::proof]
+#[kani::unwind(10)]
+fn compact_rows_read_both_columns_at_the_v1_offsets() {
+    // Three rows exercise arbitrary bytes across boundaries, not just offset 0.
+    let bytes: [u8; 84] = kani::any();
+    let rows: usize = kani::any();
+    kani::assume(rows <= 3);
+    let iw: u8 = if kani::any() { 4 } else { 8 };
+    let cw: u8 = if kani::any() { 4 } else { 8 };
+    let i = usize::from(iw);
+    let c = usize::from(cw);
+    let len = 36 + rows * (i + c);
+    let mut observed = 0;
+    for (row, actual) in read_entries(&bytes[..len], rows, iw, cw).enumerate() {
+        let start = 32 + row * (i + c);
+        let from_little_endian = |values: &[u8]| {
+            values
+                .iter()
+                .rev()
+                .fold(0u64, |a, v| (a << 8) | u64::from(*v))
+        };
+        assert!(actual.state_index == from_little_endian(&bytes[start..start + i]));
+        assert!(actual.count == from_little_endian(&bytes[start + i..start + i + c]));
+        observed += 1;
+    }
+    assert!(observed == rows);
+    kani::cover!(observed == 3 && iw != cw);
+}
+
 fn validate_entry(
     n_qubits: u16,
     previous: Option<u64>,
@@ -477,6 +682,39 @@ fn validate_entry(
         });
     }
     Ok(())
+}
+
+#[cfg(kani)]
+#[kani::proof]
+fn validate_entry_matches_v1() {
+    use CompactNativeCountsError::{NonCanonicalOrder, StateIndexOutOfRange, ZeroCount};
+
+    let n_qubits: u16 = kani::any();
+    kani::assume((1..=63).contains(&n_qubits));
+    let previous: Option<u64> = kani::any();
+    let state_index: u64 = kani::any();
+    let count: u64 = kani::any();
+
+    let entry = CompactNativeCount { state_index, count };
+    let result = validate_entry(n_qubits, previous, entry);
+    // None sorts before every Some; only the low n_qubits may be set.
+    match (count, previous < Some(state_index), state_index >> n_qubits) {
+        (0, _, _) => assert!(matches!(result, Err(ZeroCount))),
+        (_, false, _) => assert!(matches!(result, Err(NonCanonicalOrder))),
+        (_, _, 0) => assert!(result.is_ok()),
+        _ => assert!(
+            matches!(result, Err(StateIndexOutOfRange { state_index: i, n_qubits: n })
+            if i == state_index && n == n_qubits)
+        ),
+    }
+
+    kani::cover!(n_qubits == 1 && previous == Some(0) && state_index == 0 && count == 1);
+    kani::cover!(n_qubits == 1 && previous == Some(2) && state_index == 2 && count == 0);
+    kani::cover!(n_qubits == 1 && previous == Some(2) && state_index == 2 && count == 1);
+    kani::cover!(
+        n_qubits == 63 && previous.is_none() && state_index == (1 << 63) - 1 && count == u64::MAX
+    );
+    kani::cover!(n_qubits == 63 && previous.is_none() && state_index == 1 << 63 && count == 1);
 }
 
 fn validate_total(
@@ -527,6 +765,19 @@ fn encoded_len(
         .ok_or(CompactNativeCountsError::LengthOverflow)
 }
 
+#[cfg(kani)]
+#[kani::proof]
+fn encoded_len_matches_v1() {
+    let n: usize = kani::any();
+    kani::assume(n <= 1 << 24);
+    let index_width: u8 = if kani::any() { 4 } else { 8 };
+    let count_width: u8 = if kani::any() { 4 } else { 8 };
+    kani::cover!(n == 1 << 24 && index_width == 8 && count_width == 8);
+
+    let expected = 36 + (n as u128) * (u128::from(index_width) + u128::from(count_width));
+    assert!(matches!(encoded_len(n, index_width, count_width), Ok(len) if len as u128 == expected));
+}
+
 fn canonical_width(value: u64) -> u8 {
     if value <= u64::from(u32::MAX) {
         U32_WIDTH
@@ -557,6 +808,31 @@ fn read_width(bytes: &[u8], offset: usize, width: u8) -> u64 {
         U64_WIDTH => read_u64(bytes, offset),
         _ => unreachable!("width was validated before table access"),
     }
+}
+
+#[cfg(kani)]
+#[kani::proof]
+#[kani::unwind(9)]
+fn integer_field_matches_v1() {
+    let value: u64 = kani::any();
+    let fits = value < 1 << 32;
+    assert!(canonical_width(value) == if fits { 4 } else { 8 });
+
+    // A larger entry in the same column can force a small value to use eight bytes.
+    let width = if fits && kani::any() { 4 } else { 8 };
+    kani::cover!(width == 4 && value == (1 << 32) - 1);
+    kani::cover!(width == 8 && value == 1 << 32);
+    kani::cover!(width == 8 && value == 0);
+    let mut bytes = Vec::with_capacity(9);
+    bytes.push(0xa5);
+    write_width(&mut bytes, value, width);
+    assert!(bytes.len() == 1 + usize::from(width) && bytes[0] == 0xa5);
+    let mut rest = value;
+    for i in 1..=usize::from(width) {
+        assert!(u64::from(bytes[i]) == rest % 256);
+        rest /= 256;
+    }
+    assert!(read_width(&bytes, 1, width) == value);
 }
 
 fn read_u16(bytes: &[u8], offset: usize) -> u16 {
@@ -599,6 +875,43 @@ fn crc32_byte(mut crc: u32, byte: u8) -> u32 {
 
 fn crc32_ieee(bytes: &[u8]) -> u32 {
     !bytes.iter().copied().fold(!0u32, crc32_byte)
+}
+
+#[cfg(kani)]
+#[kani::proof]
+#[kani::unwind(9)]
+fn crc32_ieee_matches_v1() {
+    let bytes: [u8; 2] = kani::any();
+    // Use the normal polynomial with explicit input and output reflection.
+    let mut remainder = u32::MAX;
+    for byte in bytes {
+        remainder ^= u32::from(byte.reverse_bits()) << 24;
+        for _ in 0..8 {
+            let top = remainder >> 31;
+            remainder <<= 1;
+            if top != 0 {
+                remainder ^= 0x04c1_1db7;
+            }
+        }
+    }
+    assert!(crc32_ieee(&bytes) == !remainder.reverse_bits());
+}
+
+#[cfg(kani)]
+#[kani::proof]
+#[kani::unwind(9)]
+fn crc32_ieee_byte_preserves_arbitrary_reflected_remainder() {
+    let seed: u32 = kani::any();
+    let byte: u8 = kani::any();
+    let mut normal = seed.reverse_bits() ^ (u32::from(byte.reverse_bits()) << 24);
+    for _ in 0..8 {
+        let top = normal >> 31;
+        normal <<= 1;
+        if top != 0 {
+            normal ^= 0x04c1_1db7;
+        }
+    }
+    assert!(crc32_byte(seed, byte).reverse_bits() == normal);
 }
 
 #[cfg(test)]

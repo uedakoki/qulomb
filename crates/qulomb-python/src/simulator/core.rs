@@ -19,6 +19,10 @@ use super::request::OwnedInitialState;
 pub(super) const CUDA_UNSUPPORTED_OPERATION: &str =
     "requested native operation is not supported on cuda";
 
+#[cfg(feature = "vulkan")]
+pub(super) const VULKAN_UNSUPPORTED_OPERATION: CoreError =
+    CoreError::UnsupportedCapability("requested native operation is not supported on vulkan");
+
 /// Core output for a statevector execution before Python materialization.
 pub(super) struct StateVectorCoreResult {
     pub(super) device: Device,
@@ -27,9 +31,15 @@ pub(super) struct StateVectorCoreResult {
     pub(super) kernel_dispatch_count: Option<usize>,
 }
 
+pub(super) enum ProbabilityValues {
+    F32(Vec<f32>),
+    #[cfg(any(feature = "cuda", feature = "vulkan"))]
+    F64(Vec<f64>),
+}
+
 /// Core output for a probability-vector execution.
 pub(super) struct ProbabilityCoreResult {
-    pub(super) probabilities: Vec<f32>,
+    pub(super) probabilities: ProbabilityValues,
     pub(super) host_device_transfer_seconds: f64,
 }
 
@@ -121,7 +131,12 @@ pub(super) fn run_statevector(
         }
         #[cfg(feature = "cuda")]
         Device::Cuda => {
-            let state = qulomb_core::simulator::run_cuda_f32(circuit, options, gate_fusion)?;
+            let state = qulomb_core::simulator::run_cuda(circuit, options, gate_fusion)?;
+            (state, 0.0, None)
+        }
+        #[cfg(feature = "vulkan")]
+        Device::Vulkan => {
+            let state = qulomb_core::simulator::run_vulkan(circuit, options, gate_fusion)?;
             (state, 0.0, None)
         }
     };
@@ -152,6 +167,8 @@ pub(super) fn run_shots(
                 Err(CoreError::DeviceUnavailable("metal"))
             }
         }
+        #[cfg(feature = "vulkan")]
+        Device::Vulkan => qulomb_core::simulator::run_vulkan_shots(circuit, shots, precision, seed),
         #[cfg(feature = "cuda")]
         Device::Cuda => qulomb_core::simulator::run_cuda_shots(circuit, shots, precision, seed),
     }
@@ -189,6 +206,8 @@ pub(super) fn run_trajectory(
                 Err(CoreError::DeviceUnavailable("metal"))
             }
         }
+        #[cfg(feature = "vulkan")]
+        Device::Vulkan => qulomb_core::simulator::trajectory::run_vulkan(request),
         #[cfg(feature = "cuda")]
         Device::Cuda => qulomb_core::simulator::trajectory::run_cuda(request),
     }
@@ -201,15 +220,13 @@ pub(super) fn probabilities(
     circuit: &Circuit,
     initial_state: &OwnedInitialState,
 ) -> Result<ProbabilityCoreResult, CoreError> {
+    let options = RunOptions {
+        precision,
+        initial_state: initial_state.as_borrowed(),
+    };
     let (probabilities, host_device_transfer_seconds) = match device {
         Device::Cpu => {
-            let state = cpu::run_with_options(
-                circuit,
-                cpu::RunOptions {
-                    precision,
-                    initial_state: initial_state.as_borrowed(),
-                },
-            )?;
+            let state = cpu::run_with_options(circuit, options)?;
             let StateVectorParts::F32 { re, im } = state.parts() else {
                 return Err(CoreError::BackendExecutionFailed(
                     "CPU probability execution returned non-f32 statevector".to_owned(),
@@ -220,7 +237,7 @@ pub(super) fn probabilities(
                 .zip(im)
                 .map(|(re, im)| re * re + im * im)
                 .collect();
-            (probabilities, 0.0)
+            (ProbabilityValues::F32(probabilities), 0.0)
         }
         Device::Metal => {
             #[cfg(not(feature = "metal"))]
@@ -229,29 +246,41 @@ pub(super) fn probabilities(
             }
             #[cfg(feature = "metal")]
             {
-                let result = metal::probabilities_with_metrics(
-                    circuit,
-                    qulomb_core::simulator::RunOptions {
-                        precision,
-                        initial_state: initial_state.as_borrowed(),
-                    },
-                )?;
-                (result.probabilities, result.host_device_transfer_seconds)
+                let result = metal::probabilities_with_metrics(circuit, options)?;
+                (
+                    ProbabilityValues::F32(result.probabilities),
+                    result.host_device_transfer_seconds,
+                )
             }
         }
-        #[cfg(feature = "cuda")]
-        Device::Cuda => {
-            let (probabilities, transfer_seconds, _transfer_bytes) =
-                qulomb_core::simulator::cuda_probabilities_f32(
-                    circuit,
-                    qulomb_core::simulator::RunOptions {
-                        precision,
-                        initial_state: initial_state.as_borrowed(),
-                    },
-                    true,
-                )?;
-            (probabilities, transfer_seconds)
+        #[cfg(feature = "vulkan")]
+        Device::Vulkan => {
+            let (values, seconds, _) =
+                qulomb_core::simulator::vulkan_probabilities(circuit, options, true)?;
+            let probabilities = match precision {
+                Precision::F32 => {
+                    let mut single =
+                        super::trajectory::try_reserve(values.len(), "Vulkan f32 probabilities")?;
+                    single.extend(values.into_iter().map(|value| value as f32));
+                    ProbabilityValues::F32(single)
+                }
+                Precision::F64 => ProbabilityValues::F64(values),
+            };
+            (probabilities, seconds)
         }
+        #[cfg(feature = "cuda")]
+        Device::Cuda => match precision {
+            Precision::F32 => {
+                let (values, seconds, _) =
+                    qulomb_core::simulator::cuda_probabilities_f32(circuit, options, true)?;
+                (ProbabilityValues::F32(values), seconds)
+            }
+            Precision::F64 => {
+                let (values, seconds, _) =
+                    qulomb_core::simulator::cuda_probabilities(circuit, options, true)?;
+                (ProbabilityValues::F64(values), seconds)
+            }
+        },
     };
     Ok(ProbabilityCoreResult {
         probabilities,
@@ -289,6 +318,8 @@ pub(super) fn sample_counts(
                 })
             }
         }
+        #[cfg(feature = "vulkan")]
+        Device::Vulkan => Err(VULKAN_UNSUPPORTED_OPERATION),
         #[cfg(feature = "cuda")]
         Device::Cuda => Err(CoreError::UnsupportedCapability(CUDA_UNSUPPORTED_OPERATION)),
     }
@@ -337,6 +368,8 @@ pub(super) fn compact_sample_counts(
                     )
                 }
             }
+            #[cfg(feature = "vulkan")]
+            Device::Vulkan => return Err(VULKAN_UNSUPPORTED_OPERATION),
             #[cfg(feature = "cuda")]
             Device::Cuda => {
                 return Err(CoreError::UnsupportedCapability(CUDA_UNSUPPORTED_OPERATION))
@@ -386,6 +419,8 @@ pub(super) fn ideal_counts(
                 })
             }
         }
+        #[cfg(feature = "vulkan")]
+        Device::Vulkan => Err(VULKAN_UNSUPPORTED_OPERATION),
         #[cfg(feature = "cuda")]
         Device::Cuda => Err(CoreError::UnsupportedCapability(CUDA_UNSUPPORTED_OPERATION)),
     }
@@ -425,6 +460,8 @@ pub(super) fn single_term_z_expectation(
                 })
             }
         }
+        #[cfg(feature = "vulkan")]
+        Device::Vulkan => Err(VULKAN_UNSUPPORTED_OPERATION),
         #[cfg(feature = "cuda")]
         Device::Cuda => Err(CoreError::UnsupportedCapability(CUDA_UNSUPPORTED_OPERATION)),
     }
@@ -471,8 +508,9 @@ pub(super) fn multi_term_z_expectations(
                 values,
                 host_device_transfer_seconds: 0.0,
                 host_device_transfer_bytes: z_qubit_terms.len() * bytes_per_expectation,
-                reduction_dispatch_count: 0,
-                temporary_buffer_bytes: 0,
+                // The CPU plan validated one five-word mask per term before launch.
+                reduction_dispatch_count: 1,
+                temporary_buffer_bytes: z_qubit_terms.len() * size_of::<[u32; 5]>(),
             })
         }
         Device::Metal => {
@@ -492,6 +530,8 @@ pub(super) fn multi_term_z_expectations(
                 })
             }
         }
+        #[cfg(feature = "vulkan")]
+        Device::Vulkan => Err(VULKAN_UNSUPPORTED_OPERATION),
         #[cfg(feature = "cuda")]
         Device::Cuda => Err(CoreError::UnsupportedCapability(CUDA_UNSUPPORTED_OPERATION)),
     }
@@ -540,6 +580,8 @@ pub(super) fn run_no_readback(
                 metal::run_no_readback_with_options(circuit, options, gate_fusion)
             }
         }
+        #[cfg(feature = "vulkan")]
+        Device::Vulkan => Err(VULKAN_UNSUPPORTED_OPERATION),
         #[cfg(feature = "cuda")]
         Device::Cuda => Err(CoreError::UnsupportedCapability(CUDA_UNSUPPORTED_OPERATION)),
     }
@@ -569,14 +611,9 @@ pub(super) fn prepare_state(
             }
         }
         #[cfg(feature = "cuda")]
-        Device::Cuda => {
-            if precision != Precision::F32 {
-                return Err(CoreError::UnsupportedCapability(
-                    "unsupported precision for device: cuda does not support f64",
-                ));
-            }
-            qulomb_core::simulator::prepare_cuda_f32(circuit, options, gate_fusion)
-        }
+        Device::Cuda => qulomb_core::simulator::prepare_cuda(circuit, options, gate_fusion),
+        #[cfg(feature = "vulkan")]
+        Device::Vulkan => qulomb_core::simulator::prepare_vulkan(circuit, options, gate_fusion),
     }
 }
 

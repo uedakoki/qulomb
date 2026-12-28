@@ -4,6 +4,109 @@
 
 use cubecl::prelude::*;
 
+use crate::{error::CoreError, gate::Gate, statevector::logical_qubit_mask};
+
+/// Encode the gate's two selectors, control mask and four diagonal coefficients.
+pub(crate) fn encode_diagonal_gate<F: Float>(
+    gate: &Gate,
+    descriptors: &mut Vec<u32>,
+    phase_re: &mut Vec<F>,
+    phase_im: &mut Vec<F>,
+) -> Result<(), CoreError> {
+    let mask = |targets: &[usize]| {
+        targets.iter().try_fold(0u64, |bits, &target| {
+            logical_qubit_mask(target).map(|bit| bits | bit)
+        })
+    };
+    let one = (1.0, 0.0);
+    let (kind, selector0, selector1, condition, phases) = if let Some((target, matrix)) =
+        gate.single_qubit_matrix_f64()
+    {
+        (
+            0,
+            logical_qubit_mask(target)?,
+            0,
+            0,
+            [
+                (matrix.re[0], matrix.im[0]),
+                (matrix.re[3], matrix.im[3]),
+                one,
+                one,
+            ],
+        )
+    } else if let Some((targets, matrix)) = gate.two_qubit_matrix_f64() {
+        (
+            0,
+            logical_qubit_mask(targets[0])?,
+            logical_qubit_mask(targets[1])?,
+            0,
+            [0, 5, 10, 15].map(|i| (matrix.re[i], matrix.im[i])),
+        )
+    } else {
+        match gate {
+            Gate::GlobalPhase { phi } => {
+                let (im, re) = phi.sin_cos();
+                (0, 0, 0, 0, [(re, im); 4])
+            }
+            Gate::Cz { control, target } => (
+                0,
+                logical_qubit_mask(*control)?,
+                logical_qubit_mask(*target)?,
+                0,
+                [one, one, one, (-1.0, 0.0)],
+            ),
+            Gate::Pauli { targets, .. } => (1, mask(targets)?, 0, 0, [one, (-1.0, 0.0), one, one]),
+            Gate::PauliRotation { targets, angle, .. } => {
+                let (sine, cosine) = (angle * 0.5).sin_cos();
+                (
+                    1,
+                    mask(targets)?,
+                    0,
+                    0,
+                    [(cosine, -sine), (cosine, sine), one, one],
+                )
+            }
+            Gate::MultiControlled {
+                controls,
+                target,
+                matrix,
+            } => (
+                0,
+                logical_qubit_mask(*target)?,
+                0,
+                mask(controls)?,
+                [
+                    (matrix.re[0], matrix.im[0]),
+                    (matrix.re[3], matrix.im[3]),
+                    one,
+                    one,
+                ],
+            ),
+            _ => {
+                return Err(CoreError::BackendExecutionFailed(
+                    "diagonal lowering received an ineligible gate".to_owned(),
+                ))
+            }
+        }
+    };
+    descriptors.extend_from_slice(&[
+        kind,
+        selector0 as u32,
+        (selector0 >> 32) as u32,
+        selector1 as u32,
+        (selector1 >> 32) as u32,
+        condition as u32,
+        (condition >> 32) as u32,
+    ]);
+    let convert =
+        |value: f64| F::from(value).ok_or(CoreError::InvalidGateParameter("diagonal coefficient"));
+    for (re, im) in phases {
+        phase_re.push(convert(re)?);
+        phase_im.push(convert(im)?);
+    }
+    Ok(())
+}
+
 #[cube]
 fn masked_parity(index_low: u32, index_high: u32, mask_low: u32, mask_high: u32) -> usize {
     let mut bits = (index_low & mask_low) ^ (index_high & mask_high);
@@ -17,12 +120,12 @@ fn masked_parity(index_low: u32, index_high: u32, mask_low: u32, mask_high: u32)
 
 #[cube(launch_unchecked, address_type = "dynamic")]
 /// Apply one contiguous diagonal run in place from compact phase descriptors.
-pub fn apply_diagonal_run_kernel(
-    re: &mut [f32],
-    im: &mut [f32],
+pub fn apply_diagonal_run_kernel<F: Float>(
+    re: &mut [F],
+    im: &mut [F],
     descriptors: &[u32],
-    phase_re: &[f32],
-    phase_im: &[f32],
+    phase_re: &[F],
+    phase_im: &[F],
     len: usize,
     run_start: usize,
     run_gate_count: usize,
@@ -35,8 +138,8 @@ pub fn apply_diagonal_run_kernel(
     let index_u64 = index as u64;
     let index_low = index_u64 as u32;
     let index_high = (index_u64 >> 32) as u32;
-    let mut accumulated_re = 1.0;
-    let mut accumulated_im = 0.0;
+    let mut accumulated_re = F::new(1.0f32);
+    let mut accumulated_im = F::new(0.0f32);
     let mut local_gate = 0usize;
     while local_gate < run_gate_count {
         let gate = run_start + local_gate;

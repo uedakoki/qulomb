@@ -26,6 +26,7 @@ classifiers = [
 
 [project.urls]
 Repository = "https://github.com/uedakoki/qulomb"
+Documentation = "https://uedakoki.github.io/qulomb/en/"
 Issues = "https://github.com/uedakoki/qulomb/issues"
 
 [project.optional-dependencies]

@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Literal
 
 ROOT = Path(__file__).resolve().parents[2]
-MSRV = "1.85.0"
+MSRV = "1.95.0"
 EXIT_OK = 0
 EXIT_EXECUTION_ERROR = 1
 EXIT_VULNERABILITY = 2
@@ -182,98 +182,94 @@ def _render_result(result: CheckResult) -> None:
             print(result.output)
 
 
-def run_msrv_checks(root: Path = ROOT) -> list[CheckResult]:
-    """Run the exact Rust 1.85.0 checks in separate target directories."""
-    checks = (
-        (
-            "msrv-test",
-            (
+def _toolchain_check(root: Path, toolchain: str, target: str, *cargo_args: str) -> CheckResult:
+    name = "latest-all-features-check" if toolchain == "stable" else target
+    env = os.environ.copy()
+    for variable in ("RUSTUP_TOOLCHAIN", "RUSTC", "RUSTDOC"):
+        env.pop(variable, None)
+    try:
+        if toolchain == "stable":
+            env["RUSTUP_HOME"] = str(root / "target/rustup-stable")
+            command = (
                 "rustup",
-                "run",
-                "--install",
-                MSRV,
-                "cargo",
-                "test",
-                "--locked",
-                "-p",
-                "qulomb-core",
-                "--no-default-features",
-            ),
-            root / "target" / "msrv-test",
-        ),
-        (
-            "msrv-check",
-            (
-                "rustup",
-                "run",
-                "--install",
-                MSRV,
-                "cargo",
-                "check",
-                "--locked",
-                "--workspace",
-                "--all-targets",
-                "--no-default-features",
-            ),
-            root / "target" / "msrv-check",
-        ),
-    )
-    # Let rustup resolve rustc from the pinned toolchain instead of caller overrides.
-    msrv_env = {
-        key: value for key, value in os.environ.items() if key not in {"RUSTC", "RUSTUP_TOOLCHAIN"}
-    }
-    results: list[CheckResult] = []
-    for name, command, target in checks:
-        target.mkdir(parents=True, exist_ok=True)
-        try:
-            process = subprocess.run(
-                list(command),
-                cwd=root,
-                env=msrv_env | {"CARGO_TARGET_DIR": str(target)},
-                capture_output=True,
-                text=True,
-                check=False,
+                "toolchain",
+                "install",
+                "stable",
+                "--profile",
+                "minimal",
+                "--no-self-update",
             )
-            status = process.returncode
-            output = (process.stdout + process.stderr).strip()
-        except OSError as exc:
-            status = 127
-            output = f"{type(exc).__name__}: {exc}"
-        results.append(_classify_command(name, command, status, output))
-    return results
+            update = subprocess.run(
+                list(command), cwd=root, env=env, capture_output=True, text=True
+            )
+            if update.returncode:
+                return CheckResult(name, "execerror", command, update.stderr.strip())
+        command = ("rustup", "run", "--install", toolchain, "rustc", "--print", "sysroot")
+        result = subprocess.run(list(command), cwd=root, env=env, capture_output=True, text=True)
+        if result.returncode or not Path(result.stdout.strip()).is_absolute():
+            return CheckResult(
+                name, "execerror", command, result.stderr.strip() or "no Rust sysroot"
+            )
+        # rustup selects Cargo, but Cargo may still find the Nix compiler on PATH.
+        binaries = Path(result.stdout.strip()) / "bin"
+        command = ("rustup", "run", toolchain, "cargo", *cargo_args)
+        process = subprocess.run(
+            list(command),
+            cwd=root,
+            env=env
+            | {
+                "RUSTC": str(binaries / "rustc"),
+                "RUSTDOC": str(binaries / "rustdoc"),
+                "CARGO_TARGET_DIR": str(root / "target" / target),
+            },
+            capture_output=True,
+            text=True,
+        )
+    except OSError as exc:
+        return CheckResult(name, "execerror", command, f"{type(exc).__name__}: {exc}")
+    return _classify_command(
+        name, command, process.returncode, (process.stdout + process.stderr).strip()
+    )
+
+
+def run_msrv_checks(root: Path = ROOT) -> list[CheckResult]:
+    """Run both CPU checks with the minimum supported compiler."""
+    return [
+        _toolchain_check(
+            root,
+            MSRV,
+            "msrv-test",
+            "test",
+            "--locked",
+            "-p",
+            "qulomb-core",
+            "--no-default-features",
+        ),
+        _toolchain_check(
+            root,
+            MSRV,
+            "msrv-check",
+            "check",
+            "--locked",
+            "--workspace",
+            "--all-targets",
+            "--no-default-features",
+        ),
+    ]
 
 
 def run_latest_check(root: Path = ROOT) -> CheckResult:
-    """Compile all targets with all features using the Nix-provided stable Rust."""
-    command = (
-        "cargo",
+    """Compile all targets and features on rustup's stable channel."""
+    return _toolchain_check(
+        root,
+        "stable",
+        "latest-all-features",
         "check",
         "--locked",
         "--workspace",
         "--all-targets",
         "--all-features",
     )
-    target = root / "target" / "latest-all-features"
-    target.mkdir(parents=True, exist_ok=True)
-    try:
-        process = subprocess.run(
-            list(command),
-            cwd=root,
-            env={**__import__("os").environ, "CARGO_TARGET_DIR": str(target)},
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        return _classify_command(
-            "latest-all-features-check",
-            command,
-            process.returncode,
-            (process.stdout + process.stderr).strip(),
-        )
-    except OSError as exc:
-        return CheckResult(
-            "latest-all-features-check", "execerror", command, f"{type(exc).__name__}: {exc}"
-        )
 
 
 def _main_audit(root: Path) -> int:

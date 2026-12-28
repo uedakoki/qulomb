@@ -1,5 +1,7 @@
-//! Linux-only, explicit Vulkan/SPIR-V prototype. No default-device fallback.
+//! Linux Vulkan/SPIR-V adapter and the original f32 diagnostic path.
+use std::collections::BTreeMap;
 use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::sync::Mutex;
 
 use cubecl::{prelude::*, WgpuCompilationOptions};
 use cubecl_wgpu::{init_device_with_api, vulkan, RuntimeOptions, Vulkan, WgpuSetup};
@@ -47,6 +49,58 @@ fn allocate<T>(requested_bytes: usize, work: impl FnOnce(usize) -> T) -> Result<
     })
 }
 
+fn admit_precision(features: wgpu::Features, precision: Precision) -> Result<(), CoreError> {
+    if precision == Precision::F64 && !features.contains(wgpu::Features::SHADER_F64) {
+        return Err(CoreError::UnsupportedCapability(
+            "vulkan f64 requires SHADER_F64 on the logical device",
+        ));
+    }
+    Ok(())
+}
+
+pub(super) fn public_client(precision: Precision) -> Result<(Client, usize), CoreError> {
+    // CubeCL registers a new server for each initialization. Share that registration
+    // across precisions, but never reuse one for a different requested adapter.
+    static CONTEXTS: Mutex<BTreeMap<String, VulkanContext>> = Mutex::new(BTreeMap::new());
+    let name = std::env::var("QULOMB_VULKAN_ADAPTER")
+        .ok()
+        .filter(|s| !s.is_empty())
+        .ok_or(CoreError::DeviceUnavailable("vulkan"))?;
+    let mut contexts = CONTEXTS
+        .lock()
+        .map_err(|_| CoreError::DeviceUnavailable("vulkan"))?;
+    let context = match contexts.entry(name) {
+        std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
+        std::collections::btree_map::Entry::Vacant(entry) => {
+            let context = VulkanContext::new(entry.key()).map_err(|error| match error {
+                CoreError::BackendExecutionFailed(_) => CoreError::DeviceUnavailable("vulkan"),
+                other => other,
+            })?;
+            entry.insert(context)
+        }
+    };
+    admit_precision(context.features, precision)?;
+    let limits = &context.limits;
+    let memory = &context.client.properties().memory;
+    let alignment = memory
+        .alignment
+        .max(u64::from(limits.min_storage_buffer_offset_alignment))
+        .max(u64::from(limits.min_uniform_buffer_offset_alignment));
+    if !alignment.is_power_of_two() {
+        return Err(CoreError::BackendExecutionFailed(
+            "invalid Vulkan alignment".to_owned(),
+        ));
+    }
+    let cap = memory
+        .max_page_size
+        .min(limits.max_buffer_size)
+        .min(limits.max_storage_buffer_binding_size);
+    Ok((
+        context.client.clone(),
+        usize::try_from(cap - cap % alignment).unwrap_or(usize::MAX),
+    ))
+}
+
 impl VulkanContext {
     // Select an exact adapter name rather than accepting an implicit CPU adapter.
     pub(crate) fn new(adapter_name: &str) -> Result<Self, CoreError> {
@@ -69,6 +123,12 @@ impl VulkanContext {
         );
         let adapter = adapters
             .into_iter()
+            .filter(|adapter| {
+                matches!(
+                    adapter.get_info().device_type,
+                    wgpu::DeviceType::DiscreteGpu | wgpu::DeviceType::IntegratedGpu
+                )
+            })
             .find(|adapter| {
                 let info = adapter.get_info();
                 info.backend == wgpu::Backend::Vulkan && info.name == adapter_name
@@ -275,7 +335,7 @@ fn dimensions(items: usize) -> (CubeCount, CubeDim) {
 
 fn decode(bytes: &[u8], len: usize) -> Result<&[f32], CoreError> {
     if bytes.len() != checked_bytes(len)?
-        || bytes.as_ptr() as usize % std::mem::align_of::<f32>() != 0
+        || !(bytes.as_ptr() as usize).is_multiple_of(std::mem::align_of::<f32>())
     {
         return Err(CoreError::BackendExecutionFailed(
             "vulkan readback shape/alignment mismatch".to_owned(),
@@ -331,7 +391,9 @@ impl VulkanContext {
                     let (count, dim) = dimensions(len / 2);
                     // SAFETY: Validated gate target gives disjoint pairs within two len-element buffers.
                     unsafe {
-                        crate::kernels::single_qubit::apply_single_qubit_kernel::launch_unchecked(
+                        crate::kernels::single_qubit::apply_single_qubit_kernel::launch_unchecked::<
+                            f32,
+                        >(
                             client,
                             count,
                             dim,
@@ -355,7 +417,7 @@ impl VulkanContext {
                     let (count, dim) = dimensions(len);
                     // SAFETY: Validated distinct qubits produce disjoint swaps, bounded by len.
                     unsafe {
-                        crate::kernels::controlled::apply_cnot_kernel::launch_unchecked(
+                        crate::kernels::controlled::apply_cnot_kernel::launch_unchecked::<f32>(
                             client,
                             count,
                             dim,
@@ -374,7 +436,7 @@ impl VulkanContext {
             let (count, dim) = dimensions(len);
             // SAFETY: Preflight checked all len-element buffers and dispatch bounds; the kernels guard excess lanes.
             unsafe {
-                crate::kernels::probability::probabilities_kernel::launch_unchecked(
+                crate::kernels::probability::probabilities_kernel::launch_unchecked::<f32, f32>(
                     client,
                     count.clone(),
                     dim,
@@ -543,6 +605,17 @@ mod tests {
                 "vulkan prototype requires U32 addresses"
             ))
         ));
+    }
+
+    #[test]
+    fn f64_requires_enabled_shader_support_without_disabling_f32() {
+        let features = wgpu::Features::SHADER_INT64 | wgpu::Features::PASSTHROUGH_SHADERS;
+        assert!(matches!(
+            admit_precision(features, Precision::F64),
+            Err(CoreError::UnsupportedCapability(_))
+        ));
+        assert!(admit_precision(features, Precision::F32).is_ok());
+        assert!(admit_precision(features | wgpu::Features::SHADER_F64, Precision::F64).is_ok());
     }
 
     #[test]
@@ -1067,3 +1140,8 @@ mod tests {
         eprintln!("CubeCL registrations: before={before}, initialized={initialized}, after_runs={after_runs}");
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+#[path = "../../../../verification/vulkan-statevector/offline.rs"]
+mod offline_verification;

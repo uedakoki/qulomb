@@ -169,3 +169,68 @@ def test_parametric_execution_is_not_part_of_the_public_adapter_api() -> None:
     assert not hasattr(parametric, "run_native_parametric")
     assert not hasattr(parametric, "build_native_parametric_circuit")
     assert not hasattr(parametric, "run_native_parametric_plan")
+
+
+@pytest.mark.parametrize("linear", [False, True])
+def test_compiled_parametric_reuses_structure_across_valid_and_invalid_points(
+    monkeypatch: pytest.MonkeyPatch, linear: bool
+) -> None:
+    import qulomb_quri.convert as conversion
+    from qulomb_quri import compile_parametric_circuit, convert_circuit
+    from quri_parts.circuit import CONST, ParametricQuantumCircuit, ParametricQuantumCircuitProtocol
+    from quri_parts.core.state import ParametricCircuitQuantumState
+
+    if linear:
+        circuit = _four_family_circuit()
+        first, second = circuit.param_mapping.in_params
+        circuit.add_ParametricRY_gate(1, {first: 2, second: -0.3, CONST: 0.31})
+    else:
+        circuit = ParametricQuantumCircuit(3)
+        circuit.add_ParametricRY_gate(1)
+        circuit.add_Identity_gate(2)
+        circuit.add_H_gate(0)
+        circuit.add_ParametricPauliRotation_gate((1, 0), (1, 2))
+    circuit.add_CNOT_gate(0, 2)
+    simulator = Simulator(device="cpu", precision="f64")
+    points = ((0.42, -0.23), (-1.12, 0.9))
+    expected = [simulator.run(convert_parametric_circuit(circuit, p)).to_numpy() for p in points]
+    compiled = compile_parametric_circuit(circuit)
+    assert isinstance(compiled, ParametricQuantumCircuitProtocol)
+    state = ParametricCircuitQuantumState(3, compiled)
+    circuit.add_X_gate(2)
+
+    def reject_conversion(*args: object, **kwargs: object) -> None:
+        pytest.fail("compiled parametric circuit was converted again")
+
+    monkeypatch.setattr(conversion, "_convert_circuit", reject_conversion)
+    snapshots = []
+    for point, reference in zip(points, expected, strict=True):
+        for bad in ((), (1,), (1, 2, 3), (np.nan, 0), (0, np.inf), (True, 0)):
+            with pytest.raises(CircuitConversionError):
+                compiled.bind(bad)
+        bound = state.bind_parameters(point)
+        for snapshot in (
+            convert_parametric_circuit(compiled, point),
+            convert_circuit(bound.circuit),
+        ):
+            snapshots.append((snapshot, reference))
+            np.testing.assert_allclose(simulator.run(snapshot).to_numpy(), reference, atol=1e-12)
+
+    # Replay after later successes and failures to catch aliased native storage.
+    with pytest.raises(CircuitConversionError):
+        compiled.bind([np.nan, 0])
+    for snapshot, reference in snapshots:
+        np.testing.assert_allclose(simulator.run(snapshot).to_numpy(), reference, atol=1e-12)
+
+
+def test_compiled_parametric_rejects_overflow_in_affine_map() -> None:
+    from qulomb_quri import compile_parametric_circuit
+    from quri_parts.circuit import LinearMappedParametricQuantumCircuit
+
+    circuit = LinearMappedParametricQuantumCircuit(1)
+    parameter = circuit.add_parameter("angle")
+    circuit.add_ParametricRX_gate(0, {parameter: 2.0})
+    compiled = compile_parametric_circuit(circuit)
+    with pytest.raises(CircuitConversionError):
+        compiled.bind([1e308])
+    np.testing.assert_allclose(Simulator(device="cpu").run(compiled.bind([0])).to_numpy(), [1, 0])

@@ -8,20 +8,75 @@ use crate::{
     error::CoreError,
     gate::Gate,
     simulator::{
-        cpu::{
-            advance_distribution, apply_gate_f32, apply_gate_f64, complex_mul_f32, complex_mul_f64,
-            initialize_rng, next_random, scan_distribution,
-        },
-        density::{
-            embed_local, try_schedule, validate_kraus_channel_values, KrausChannel, Scheduled,
-        },
+        cpu::{advance_distribution, launch_f32, launch_f64, next_random, scan_distribution},
+        density::{validate_kraus_channel_values, KrausChannel},
         plan::ValidatedInitialState,
         reduction::CompensatedSum,
+        runtime::host,
         InitialState, PlanBackendKind, RunOptions,
     },
-    statevector::{state_len, try_reserve_vec, Precision, StateVector, StateVectorPartsMut},
+    statevector::{state_len, try_reserve_vec, StateVector, StateVectorPartsMut},
 };
 use std::mem::size_of;
+
+mod cpu;
+#[cfg(any(feature = "cuda", all(feature = "vulkan", target_os = "linux")))]
+mod gpu;
+
+pub(super) struct PreparedOperator {
+    pub(super) real: cubecl::server::Handle,
+    pub(super) imaginary: cubecl::server::Handle,
+}
+
+pub(super) struct PreparedChannel {
+    pub(super) targets: cubecl::server::Handle,
+    pub(super) dimension: usize,
+    pub(super) target_count: usize,
+    pub(super) operators: Vec<PreparedOperator>,
+}
+
+#[cfg(any(feature = "metal", feature = "cuda"))]
+pub(super) fn gpu_initial_state_parts(
+    initial: InitialState<'_>,
+    len: usize,
+    backend: &'static str,
+) -> Result<(Vec<f32>, Vec<f32>), CoreError> {
+    let mut real = try_reserve_vec::<f32>(len)?;
+    let mut imaginary = try_reserve_vec::<f32>(len)?;
+    real.resize(len, 0.0);
+    imaginary.resize(len, 0.0);
+    match initial {
+        InitialState::Zero => real[0] = 1.0,
+        InitialState::Basis(index) => real[index] = 1.0,
+        InitialState::F32StateVector { re, im } => {
+            real.copy_from_slice(re);
+            imaginary.copy_from_slice(im);
+        }
+        InitialState::F64StateVector { .. } => {
+            return Err(CoreError::BackendExecutionFailed(format!(
+                "validated {backend} trajectory has f64 initial state"
+            )));
+        }
+    }
+    Ok((real, imaginary))
+}
+
+#[cfg(any(feature = "metal", feature = "cuda"))]
+pub(super) fn increment_gpu_count(
+    counts: &mut Vec<(u64, u64)>,
+    outcome: u64,
+    overflow: impl FnOnce() -> CoreError,
+) -> Result<(), CoreError> {
+    match counts.binary_search_by_key(&outcome, |(index, _)| *index) {
+        Ok(position) => {
+            counts[position].1 = counts[position].1.checked_add(1).ok_or_else(overflow)?;
+        }
+        Err(position) => {
+            counts.insert(position, (outcome, 1));
+        }
+    }
+    Ok(())
+}
 
 /// Apply a QURI-independent Kraus channel after the given number of gates.
 ///
@@ -59,7 +114,7 @@ impl<'a> StochasticApplication<'a> {
 pub struct StochasticRequest<'a> {
     /// Immutable circuit to execute for each shot.
     pub circuit: &'a Circuit,
-    /// CPU precision and run-scoped pure initial state.
+    /// Simulation precision and run-scoped pure initial state.
     pub options: RunOptions<'a>,
     /// Ordered Kraus applications at circuit gate boundaries.
     pub applications: &'a [StochasticApplication<'a>],
@@ -131,49 +186,86 @@ pub fn run_cpu(request: StochasticRequest<'_>) -> Result<StochasticResult, CoreE
     let probability_bytes =
         checked_bytes::<f64>(max_operator_count, "trajectory branch probabilities")?;
     let result_bytes = checked_bytes::<(u64, u64)>(max_count_entries, "trajectory result counts")?;
+    let workspace = cpu_workspace_bytes(&request, result_bytes)?;
+    // Initial snapshot, active and candidate planes, and host readback.
     state_bytes
-        .checked_mul(2)
+        .checked_mul(4)
         .and_then(|bytes| bytes.checked_add(probability_bytes))
-        .and_then(|bytes| bytes.checked_add(result_bytes))
+        .and_then(|bytes| bytes.checked_add(workspace))
         .ok_or(CoreError::ResourceSizeOverflow {
             operation: "trajectory peak bytes",
         })?;
 
     let mut state = StateVector::try_zero_with_validated_len(len, request.options.precision)?;
-    let mut scratch = StateVector::try_zero_with_validated_len(len, request.options.precision)?;
+    initialize_state(&mut state, request.options.initial_state)?;
     let mut branch_probabilities = try_reserve_vec::<f64>(max_operator_count)?;
     branch_probabilities.resize(max_operator_count, 0.0);
-    let mut counts = Vec::new();
-    let mut rng = initialize_rng(request.seed)?;
-
-    for _ in 0..shots {
-        initialize_state(&mut state, request.options.initial_state)?;
-        try_schedule(
-            request.circuit.gates(),
-            request.applications,
-            |a| a.after_gate,
-            &mut |step| match step {
-                Scheduled::Channel(application) => apply_channel(
-                    &mut state,
-                    &mut scratch,
-                    &mut branch_probabilities,
-                    application.channel,
-                    request.options.precision,
-                    &mut rng,
-                ),
-                Scheduled::Gate(gate) => match state.parts_mut() {
-                    StateVectorPartsMut::F32 { re, im } => apply_gate_f32(re, im, gate),
-                    StateVectorPartsMut::F64 { re, im } => apply_gate_f64(re, im, gate),
-                },
-            },
-        )?;
-        let outcome = terminal_outcome(&state, &mut rng)?;
-        increment_count(&mut counts, outcome)?;
-    }
-    Ok(StochasticResult { counts })
+    host::with_client(|client| match state.parts_mut() {
+        StateVectorPartsMut::F32 { re, im } => cpu::run(
+            client,
+            &request,
+            shots,
+            (re, im),
+            &mut branch_probabilities,
+            launch_f32,
+            |value| value as f32,
+        ),
+        StateVectorPartsMut::F64 { re, im } => cpu::run(
+            client,
+            &request,
+            shots,
+            (re, im),
+            &mut branch_probabilities,
+            launch_f64,
+            std::convert::identity,
+        ),
+    })
 }
 
-/// Execute an explicit CUDA f32 trajectory request for native bridges.
+fn cpu_workspace_bytes(
+    request: &StochasticRequest<'_>,
+    result_bytes: usize,
+) -> Result<usize, CoreError> {
+    const OVERFLOW: CoreError = CoreError::ResourceSizeOverflow {
+        operation: "trajectory channel and gate buffers",
+    };
+    let precision = request.options.precision;
+    let mut resident = checked_bytes::<(&StochasticApplication<'_>, PreparedChannel)>(
+        request.applications.len(),
+        "trajectory application descriptors",
+    )?;
+    let mut preparation = 0;
+    for application in request.applications {
+        let channel = application.channel();
+        let targets = checked_bytes::<u32>(channel.targets().len(), "trajectory target indices")?;
+        let plane = channel
+            .dimension()
+            .checked_mul(channel.dimension())
+            .and_then(|n| n.checked_mul(precision.scalar_bytes()))
+            .ok_or(OVERFLOW)?;
+        let operators = plane
+            .checked_mul(2)
+            .and_then(|bytes| bytes.checked_add(size_of::<PreparedOperator>()))
+            .and_then(|bytes| bytes.checked_mul(channel.operators().len()))
+            .ok_or(OVERFLOW)?;
+        resident = resident
+            .checked_add(operators)
+            .and_then(|bytes| bytes.checked_add(targets))
+            .ok_or(OVERFLOW)?;
+        // prepare_channel converts one plane at a time, then uploads the
+        // target indices. Each temporary overlaps the retained prefix only.
+        preparation = preparation.max(resident.checked_add(plane.max(targets)).ok_or(OVERFLOW)?);
+    }
+    let gate =
+        super::plan::cpu_gate_scratch(request.circuit, &super::PlanBackend::CpuDirect, precision)?;
+    let execution = resident
+        .checked_add(result_bytes)
+        .and_then(|bytes| bytes.checked_add(gate.total_bytes))
+        .ok_or(OVERFLOW)?;
+    Ok(preparation.max(execution))
+}
+
+/// Execute an explicit CUDA trajectory request for native bridges.
 ///
 /// The function is hidden from generated documentation because CUDA remains an
 /// opt-in backend, while the native Python bridge must cross the crate boundary.
@@ -181,7 +273,29 @@ pub fn run_cpu(request: StochasticRequest<'_>) -> Result<StochasticResult, CoreE
 #[cfg(feature = "cuda")]
 #[doc(hidden)]
 pub fn run_cuda(request: StochasticRequest<'_>) -> Result<StochasticResult, CoreError> {
-    crate::simulator::runtime::run_cuda_trajectory(request)
+    match request.options.precision {
+        crate::statevector::Precision::F32 => {
+            crate::simulator::runtime::run_cuda_trajectory(request)
+        }
+        crate::statevector::Precision::F64 => gpu::run(super::gpu::Gpu::Cuda, request),
+    }
+}
+
+/// Execute a trajectory on the explicitly selected Vulkan adapter.
+#[cfg(feature = "vulkan")]
+#[doc(hidden)]
+pub fn run_vulkan(request: StochasticRequest<'_>) -> Result<StochasticResult, CoreError> {
+    #[cfg(target_os = "linux")]
+    {
+        gpu::run(super::gpu::Gpu::Vulkan, request)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = request;
+        Err(CoreError::UnsupportedCapability(
+            "vulkan is supported only on linux",
+        ))
+    }
 }
 
 /// Validate shared trajectory inputs before backend allocation or execution.
@@ -309,189 +423,6 @@ fn select_and_collapse<W, E>(
     Ok(())
 }
 
-fn apply_channel(
-    state: &mut StateVector,
-    scratch: &mut StateVector,
-    probabilities: &mut [f64],
-    channel: &KrausChannel,
-    precision: Precision,
-    rng: &mut u64,
-) -> Result<(), CoreError> {
-    let operator_count = channel.operators().len();
-    let probabilities = probabilities.get_mut(..operator_count).ok_or_else(|| {
-        CoreError::BackendExecutionFailed(
-            "trajectory branch probability scratch is smaller than planned".to_owned(),
-        )
-    })?;
-    let pick = |weights: &[f64]| select_branch(weights, rng);
-    match (precision, state.parts_mut(), scratch.parts_mut()) {
-        (
-            Precision::F32,
-            StateVectorPartsMut::F32 { re, im },
-            StateVectorPartsMut::F32 {
-                re: out_re,
-                im: out_im,
-            },
-        ) => select_and_collapse(probabilities, pick, &mut |visit| {
-            let (operator, collapse) = match visit {
-                BranchVisit::Weight(operator) => (operator, false),
-                BranchVisit::Collapse(operator) => (operator, true),
-            };
-            let norm = apply_kraus_f32(re, im, out_re, out_im, channel, operator)?;
-            if collapse {
-                normalize_f32(out_re, out_im, norm)?;
-                re.copy_from_slice(out_re);
-                im.copy_from_slice(out_im);
-            }
-            Ok(norm)
-        }),
-        (
-            Precision::F64,
-            StateVectorPartsMut::F64 { re, im },
-            StateVectorPartsMut::F64 {
-                re: out_re,
-                im: out_im,
-            },
-        ) => select_and_collapse(probabilities, pick, &mut |visit| {
-            let (operator, collapse) = match visit {
-                BranchVisit::Weight(operator) => (operator, false),
-                BranchVisit::Collapse(operator) => (operator, true),
-            };
-            let norm = apply_kraus_f64(re, im, out_re, out_im, channel, operator)?;
-            if collapse {
-                normalize_f64(out_re, out_im, norm)?;
-                re.copy_from_slice(out_re);
-                im.copy_from_slice(out_im);
-            }
-            Ok(norm)
-        }),
-        _ => Err(CoreError::BackendExecutionFailed(
-            "trajectory state precision changed during execution".to_owned(),
-        )),
-    }
-}
-
-fn apply_kraus_f32(
-    re: &[f32],
-    im: &[f32],
-    out_re: &mut [f32],
-    out_im: &mut [f32],
-    channel: &KrausChannel,
-    operator_index: usize,
-) -> Result<f64, CoreError> {
-    out_re.fill(0.0);
-    out_im.fill(0.0);
-    let operator = &channel.operators()[operator_index];
-    let targets = channel.targets();
-    let dimension = channel.dimension();
-    let mut norm = CompensatedSum::default();
-    for base in 0..re.len() {
-        if targets
-            .iter()
-            .any(|target| (base & (1usize << target)) != 0)
-        {
-            continue;
-        }
-        for row in 0..dimension {
-            let mut result_re = 0.0f32;
-            let mut result_im = 0.0f32;
-            for column in 0..dimension {
-                let input_index = embed_local(base, column, targets);
-                let matrix_index = row * dimension + column;
-                let matrix_re = operator.real()[matrix_index] as f32;
-                let matrix_im = operator.imaginary()[matrix_index] as f32;
-                let (real, imaginary) =
-                    complex_mul_f32((matrix_re, matrix_im), (re[input_index], im[input_index]));
-                result_re += real;
-                result_im += imaginary;
-            }
-            let output_index = embed_local(base, row, targets);
-            out_re[output_index] = result_re;
-            out_im[output_index] = result_im;
-            norm.add(
-                f64::from(result_re) * f64::from(result_re)
-                    + f64::from(result_im) * f64::from(result_im),
-            );
-        }
-    }
-    let norm = norm.finish();
-    if !norm.is_finite() || norm < 0.0 {
-        return Err(invalid_branch_probability());
-    }
-    Ok(norm)
-}
-
-fn apply_kraus_f64(
-    re: &[f64],
-    im: &[f64],
-    out_re: &mut [f64],
-    out_im: &mut [f64],
-    channel: &KrausChannel,
-    operator_index: usize,
-) -> Result<f64, CoreError> {
-    out_re.fill(0.0);
-    out_im.fill(0.0);
-    let operator = &channel.operators()[operator_index];
-    let targets = channel.targets();
-    let dimension = channel.dimension();
-    let mut norm = CompensatedSum::default();
-    for base in 0..re.len() {
-        if targets
-            .iter()
-            .any(|target| (base & (1usize << target)) != 0)
-        {
-            continue;
-        }
-        for row in 0..dimension {
-            let mut result_re = 0.0;
-            let mut result_im = 0.0;
-            for column in 0..dimension {
-                let input_index = embed_local(base, column, targets);
-                let matrix_index = row * dimension + column;
-                let matrix_re = operator.real()[matrix_index];
-                let matrix_im = operator.imaginary()[matrix_index];
-                let (real, imaginary) =
-                    complex_mul_f64((matrix_re, matrix_im), (re[input_index], im[input_index]));
-                result_re += real;
-                result_im += imaginary;
-            }
-            let output_index = embed_local(base, row, targets);
-            out_re[output_index] = result_re;
-            out_im[output_index] = result_im;
-            norm.add(result_re * result_re + result_im * result_im);
-        }
-    }
-    let norm = norm.finish();
-    if !norm.is_finite() || norm < 0.0 {
-        return Err(invalid_branch_probability());
-    }
-    Ok(norm)
-}
-
-fn normalize_f32(re: &mut [f32], im: &mut [f32], norm: f64) -> Result<(), CoreError> {
-    if !norm.is_finite() || norm <= 0.0 {
-        return Err(invalid_branch_probability());
-    }
-    let scale = norm.sqrt().recip();
-    for (real, imaginary) in re.iter_mut().zip(im) {
-        *real = (f64::from(*real) * scale) as f32;
-        *imaginary = (f64::from(*imaginary) * scale) as f32;
-    }
-    Ok(())
-}
-
-fn normalize_f64(re: &mut [f64], im: &mut [f64], norm: f64) -> Result<(), CoreError> {
-    if !norm.is_finite() || norm <= 0.0 {
-        return Err(invalid_branch_probability());
-    }
-    let scale = norm.sqrt().recip();
-    for (real, imaginary) in re.iter_mut().zip(im) {
-        *real *= scale;
-        *imaginary *= scale;
-    }
-    Ok(())
-}
-
 pub(super) fn select_branch(probabilities: &[f64], rng: &mut u64) -> Result<usize, CoreError> {
     let mut total = CompensatedSum::default();
     for &probability in probabilities {
@@ -509,18 +440,6 @@ pub(super) fn select_branch(probabilities: &[f64], rng: &mut u64) -> Result<usiz
         advance_distribution(&mut threshold, probability)
     })
     .ok_or_else(invalid_branch_probability)
-}
-
-fn sample_terminal_f32(re: &[f32], im: &[f32], rng: &mut u64) -> Result<usize, CoreError> {
-    sample_terminal(re.len(), rng, |index| {
-        f64::from(re[index]) * f64::from(re[index]) + f64::from(im[index]) * f64::from(im[index])
-    })
-}
-
-fn sample_terminal_f64(re: &[f64], im: &[f64], rng: &mut u64) -> Result<usize, CoreError> {
-    sample_terminal(re.len(), rng, |index| {
-        re[index] * re[index] + im[index] * im[index]
-    })
 }
 
 fn sample_terminal(
@@ -560,16 +479,6 @@ fn sample_terminal(
         CoreError::BackendExecutionFailed(
             "trajectory terminal distribution has no positive outcome".to_owned(),
         )
-    })
-}
-
-fn terminal_outcome(state: &StateVector, rng: &mut u64) -> Result<u64, CoreError> {
-    let outcome = match state.parts() {
-        crate::statevector::StateVectorParts::F32 { re, im } => sample_terminal_f32(re, im, rng)?,
-        crate::statevector::StateVectorParts::F64 { re, im } => sample_terminal_f64(re, im, rng)?,
-    };
-    u64::try_from(outcome).map_err(|_| CoreError::ResourceSizeOverflow {
-        operation: "trajectory terminal basis index conversion",
     })
 }
 
@@ -618,7 +527,9 @@ mod tests {
     #![allow(clippy::unwrap_used)]
 
     use super::*;
-    use crate::{circuit::CircuitBuilder, simulator::density::KrausOperator};
+    use crate::{
+        circuit::CircuitBuilder, simulator::density::KrausOperator, statevector::Precision,
+    };
 
     #[test]
     fn kraus_branch_scales_half_open_boundary() {
@@ -683,6 +594,89 @@ mod tests {
         .unwrap();
 
         assert_eq!(result.counts(), &[(1, 1)]);
+    }
+
+    #[test]
+    fn cpu_workspace_retains_each_channel_and_reuses_conversion_storage() {
+        let mut matrix = [0.0; 64];
+        for row in 0..8 {
+            matrix[row * 9] = 1.0;
+        }
+        let mut builder = CircuitBuilder::new(3).unwrap();
+        builder
+            .unitary_matrix_f64(&[2, 0, 1], &matrix, &[0.0; 64])
+            .unwrap();
+        let circuit = builder.build().unwrap();
+        let empty = CircuitBuilder::new(3).unwrap().build().unwrap();
+        let zero = KrausOperator::new(vec![1.0, 0.0, 0.0, 0.0], vec![0.0; 4]).unwrap();
+        let one = KrausOperator::new(vec![0.0, 0.0, 0.0, 1.0], vec![0.0; 4]).unwrap();
+        let channel = KrausChannel::new(vec![0], vec![zero, one]).unwrap();
+        let applications = [StochasticApplication::new(0, &channel); 2];
+        for precision in [Precision::F32, Precision::F64] {
+            let mut request = StochasticRequest {
+                circuit: &empty,
+                options: RunOptions {
+                    precision,
+                    initial_state: InitialState::Zero,
+                },
+                applications: &applications,
+                shots: 1,
+                seed: Some(0),
+            };
+            let scalar = precision.scalar_bytes();
+            let resident = 2
+                * (size_of::<(&StochasticApplication<'_>, PreparedChannel)>()
+                    + 2 * size_of::<PreparedOperator>()
+                    + 4
+                    + 2 * 2 * 4 * scalar);
+            assert_eq!(
+                cpu_workspace_bytes(&request, 16).unwrap(),
+                resident + 4 * scalar
+            );
+            assert!(matches!(
+                cpu_workspace_bytes(&request, usize::MAX),
+                Err(CoreError::ResourceSizeOverflow { .. })
+            ));
+            request.circuit = &circuit;
+            let gate = 2 * 8 * scalar + 3 * 64 * scalar + 4 * 3 * size_of::<u32>();
+            assert_eq!(
+                cpu_workspace_bytes(&request, 16).unwrap(),
+                resident + 16 + gate
+            );
+            request.applications = &[];
+            assert!(matches!(
+                cpu_workspace_bytes(&request, usize::MAX),
+                Err(CoreError::ResourceSizeOverflow { .. })
+            ));
+        }
+    }
+
+    #[test]
+    fn cpu_keeps_tiny_positive_branch_weights_in_binary64() {
+        let circuit = CircuitBuilder::new(1).unwrap().build().unwrap();
+        for (precision, exponent) in [(Precision::F32, -100), (Precision::F64, -300)] {
+            // The first draw at seed zero is exactly zero. Squaring the first
+            // branch in f32 or narrowing the f64 coefficient would skip it.
+            let tiny = KrausOperator::new(
+                vec![1.0, 0.0, 0.0, 0.0],
+                vec![0.0, 0.0, 0.0, 2f64.powi(exponent)],
+            )
+            .unwrap();
+            let jump = KrausOperator::new(vec![0.0, 1.0, 0.0, 0.0], vec![0.0; 4]).unwrap();
+            let channel = KrausChannel::new(vec![0], vec![tiny, jump]).unwrap();
+            let result = run_cpu(StochasticRequest {
+                circuit: &circuit,
+                options: RunOptions {
+                    precision,
+                    initial_state: InitialState::Basis(1),
+                },
+                applications: &[StochasticApplication::new(0, &channel)],
+                shots: 1,
+                seed: Some(0),
+            })
+            .unwrap();
+            assert_eq!(result.counts(), &[(1, 1)], "{precision:?}");
+        }
     }
 
     #[test]
@@ -828,10 +822,9 @@ mod tests {
                 .iter()
                 .find_map(|(index, count)| (*index == 0).then_some(*count))
                 .unwrap_or(0);
-            assert!(
-                (400..=624).contains(&reset_count),
-                "precision={precision:?}, count={reset_count}"
-            );
+            // The first of each pair of draws selects a branch. The second
+            // samples the terminal basis state, even for deterministic states.
+            assert_eq!(reset_count, 488, "precision={precision:?}");
             assert_eq!(run_cpu(request()).unwrap(), result);
         }
     }

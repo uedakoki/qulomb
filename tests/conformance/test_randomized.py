@@ -125,27 +125,28 @@ def test_gpu_supported_seeded_subset_matches_cpu_and_reference(
     supported_backend,
     backend_simulator,
 ) -> None:
-    """Compare only the explicit f32 subset supported by both GPU backends."""
-    case = make_case(seed, gpu=True, precision="f32")
+    precision = supported_backend.precision.value
+    atol = _tolerance(precision)
+    case = make_case(seed, gpu=True, precision=precision)
     circuit = build_qulomb(case)
-    initial_state = case.initial_state("f32")
+    initial_state = case.initial_state(precision)
     actual = backend_simulator.run(circuit, initial_state=initial_state).to_numpy()
     cpu = (
-        Simulator(device=Device.CPU, precision=Precision.F32)
+        Simulator(device=Device.CPU, precision=precision)
         .run(
             circuit,
-            initial_state=case.initial_state("f32"),
+            initial_state=case.initial_state(precision),
         )
         .to_numpy()
     )
-    expected = ReferenceSimulator("f32").run(
+    expected = ReferenceSimulator(precision).run(
         build_reference(case),
-        initial_state=case.initial_state("f32"),
+        initial_state=case.initial_state(precision),
     )
-    message = _case_error(case, backend=supported_backend.name, precision="f32")
+    message = _case_error(case, backend=supported_backend.name, precision=precision)
 
-    np.testing.assert_allclose(actual, cpu, atol=1e-5, rtol=1e-5, err_msg=message)
-    np.testing.assert_allclose(actual, expected, atol=1e-5, rtol=1e-5, err_msg=message)
+    np.testing.assert_allclose(actual, cpu, atol=atol, rtol=atol, err_msg=message)
+    np.testing.assert_allclose(actual, expected, atol=atol, rtol=atol, err_msg=message)
 
 
 @pytest.mark.skipif(os.environ.get("QULOMB_STRESS") != "1", reason="QULOMB_STRESS=1 required")

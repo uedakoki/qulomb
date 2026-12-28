@@ -1,0 +1,125 @@
+// Replay the production arithmetic as Rust with explicit lane indices.
+// CubeCL code generation, scheduling and device execution are out of scope.
+#![allow(dead_code)]
+mod proof {
+    #[derive(Debug)]
+    enum CoreError {
+        QubitIndexTooLarge(usize),
+        ResourceSizeOverflow { operation: &'static str },
+        BackendExecutionFailed(String),
+    }
+    struct SingleQubitMatrix { re: [f32; 4], im: [f32; 4] }
+    struct SingleQubitMatrixF64 { re: [f64; 4], im: [f64; 4] }
+    @MATRIX@
+    const CUBE_COUNT_X: u32 = 1;
+    trait LaunchArg {}
+    trait Float: Copy + Into<f64> + std::ops::Mul<Output=Self> +
+        std::ops::Add<Output=Self> + std::ops::Sub<Output=Self> + std::ops::AddAssign {
+        fn new(value: f32) -> Self;
+        fn fused(self, b: Self, c: Self) -> Self;
+        fn cast_from<T: Into<f64>>(value: T) -> Self;
+    }
+    impl LaunchArg for f32 {}
+    impl LaunchArg for f64 {}
+    impl Float for f32 {
+        fn fused(self, b: Self, c: Self) -> Self { self.mul_add(b, c) }
+        fn new(value: f32) -> Self { value }
+        fn cast_from<T: Into<f64>>(value: T) -> Self { value.into() as f32 }
+    }
+    impl Float for f64 {
+        fn fused(self, b: Self, c: Self) -> Self { self.mul_add(b, c) }
+        fn new(value: f32) -> Self { f64::from(value) }
+        fn cast_from<T: Into<f64>>(value: T) -> Self { value.into() }
+    }
+    fn select<T>(test: bool, yes: T, no: T) -> T { if test { yes } else { no } }
+    fn fma<F: Float>(a: F, b: F, c: F) -> F { a.fused(b, c) }
+    @KERNEL@
+    @MASS@
+    @RNG@
+    @MEAS@
+
+    fn apply<F: Float + LaunchArg>(re: &mut [F], im: &mut [F], t: usize, r: [F; 4], i: [F; 4]) {
+        apply_single_qubit_kernel(0, re, im, 1 << t, 0, 1,
+            r[0], i[0], r[1], i[1], r[2], i[2], r[3], i[3]);
+    }
+
+    fn collapse<F: Float>(re: &mut [F], im: &mut [F], outcome: usize) {
+        let mut norm = [0.0f64];
+        cpu_measurement_norm_kernel(re, im, &[0], &mut norm, 2, 1, outcome);
+        let scale = collapse_scale_f64(norm[0]).unwrap();
+        for lane in 0..2 {
+            cpu_measurement_collapse_kernel(lane, re, im, &[0], 2, 1, outcome, scale);
+        }
+    }
+
+    // Exact rational certificates in CpuHadamard.lean. The magnitudes and
+    // both signs are checked against the live Rust leaves, not inferred
+    // from the public probabilities.
+    pub fn check() {
+        let (t32, m32) = stock32(&0).unwrap();
+        let (t64, m64) = stock64(&0).unwrap();
+        assert_eq!(m32.re[0].to_bits(), 0x3f3504f3);
+        assert_eq!(m64.re[0].to_bits(), 0x3fe6a09e667f3bcd);
+        assert_eq!(m64.re.map(coefficient32), m32.re);
+        assert_eq!(m64.im.map(coefficient32), m32.im);
+        let a32 = f64::from(m32.re[0]);
+        let a64 = m64.re[0];
+        for (a, expected) in [
+            (a32, [0x3fdfffffed9faa40, 0x4000000009302ae5, 0x3ff6a09e6cfe779b]),
+            (a64, [0x3fe0000000000001, 0x3ffffffffffffffe, 0x3ff6a09e667f3bcc]),
+        ] {
+            let w = a * a;
+            let r = 1.0 / w;
+            assert_eq!([w.to_bits(), r.to_bits(), r.sqrt().to_bits()], expected);
+            assert_eq!(a * r.sqrt(), 1.0);
+            let mut total = CompensatedSum::default();
+            total.add(w);
+            total.add(w);
+            assert_eq!(total.finish(), 2.0 * w);
+        }
+        for bit in [0, 1] {
+            for sign in [1.0_f64, -1.0] {
+                for next in [0, 1] {
+                    let mut re32 = [0.0; 2];
+                    let mut re64 = [0.0; 2];
+                    let mut im32 = [0.0; 2];
+                    let mut im64 = [0.0; 2];
+                    re32[bit] = sign as f32;
+                    re64[bit] = sign;
+                    apply(&mut re32, &mut im32, t32, m64.re.map(coefficient32), m64.im.map(coefficient32));
+                    apply(&mut re64, &mut im64, t64, m64.re.map(coefficient64), m64.im.map(coefficient64));
+                    let second = if bit == 1 { -sign } else { sign };
+                    assert_eq!(re32.map(f64::from), [sign * a32, second * a32]);
+                    assert_eq!(re64, [sign * a64, second * a64]);
+                    assert_eq!(im32, [0.0; 2]);
+                    assert_eq!(im64, [0.0; 2]);
+
+                    // LCG inverse puts the two real RNG calls just below
+                    // the cut and at the cut. No RNG or selector stub.
+                    let stepped = if next == 0 { (1u64 << 63) - 1 } else { 1u64 << 63 };
+                    let seed = stepped.wrapping_sub(1).wrapping_mul(13877824140714322085_u64);
+                    let (mut s32, mut s64) = (seed, seed);
+                    let (mut w32, mut w64) = ([0.0; 2], [0.0; 2]);
+                    cpu_marginal_probabilities_kernel(0, &re32, &im32, &[0], &mut w32, 2, 2, 1);
+                    assert_eq!(select_measurement_outcome(&w32, &mut s32).unwrap(), next);
+                    cpu_marginal_probabilities_kernel(0, &re64, &im64, &[0], &mut w64, 2, 2, 1);
+                    assert_eq!(select_measurement_outcome(&w64, &mut s64).unwrap(), next);
+                    assert_eq!(w32, [a32 * a32; 2]);
+                    assert_eq!(w64, [a64 * a64; 2]);
+                    assert_eq!([s32, s64], [stepped; 2]);
+
+                    collapse(&mut re32, &mut im32, next);
+                    collapse(&mut re64, &mut im64, next);
+                    let mut expected = [0.0; 2];
+                    expected[next] = if next == 0 { sign } else { second };
+                    assert_eq!(re32.map(f64::from), expected);
+                    assert_eq!(re64, expected);
+                    assert_eq!(im32, [0.0; 2]);
+                    assert_eq!(im64, [0.0; 2]);
+                }
+            }
+        }
+        println!("actual CPU f32/f64 H, positive mass, adjacent ticks and both signed collapses");
+    }
+}
+fn main() { proof::check(); }

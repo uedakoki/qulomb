@@ -5,12 +5,13 @@ use crate::{
     gate::{Gate, Pauli},
     simulator::{
         density::{
-            estimate_cuda_density_peak_bytes, DensityChannelApplication, DensityOutputRequest,
-            DensityRequest, DensityResult, KrausChannel,
+            channel_shapes, estimate_cuda_density_peak_bytes, output_parts,
+            DensityChannelApplication, DensityRequest, DensityResult, KrausChannel,
         },
+        runtime::pauli::pauli_masks,
         InitialState,
     },
-    statevector::{logical_qubit_mask, state_len, try_reserve_vec, Precision},
+    statevector::{state_len, try_reserve_vec, Precision},
 };
 
 use super::{catch_stage, execution, kernels, resource, CudaContext, CudaDispatch, LifecycleStage};
@@ -30,7 +31,7 @@ fn run_cuda_density(
 ) -> Result<DensityResult, CoreError> {
     if request.options.precision != Precision::F32 {
         return Err(CoreError::UnsupportedCapability(
-            "unsupported precision for device: cuda does not support f64",
+            "cuda density-matrix noise execution supports only f32",
         ));
     }
     execution::validate_f32_density_gates(request.circuit.n_qubits(), request.circuit.gates())?;
@@ -42,11 +43,8 @@ fn run_cuda_density(
             operation: "CUDA density matrix element count",
         })?;
     let channel_shapes = channel_shapes(&request)?;
-    let (probability_count, expectation_terms) = match request.output {
-        DensityOutputRequest::DiagonalProbabilities => (len, None),
-        DensityOutputRequest::PauliExpectations(terms) => (0, Some(terms)),
-        DensityOutputRequest::ProbabilitiesAndPauliExpectations(terms) => (len, Some(terms)),
-    };
+    let (want_probabilities, expectation_terms) = output_parts(request.output);
+    let probability_count = if want_probabilities { len } else { 0 };
     let expectation_count = expectation_terms.map_or(0, <[Vec<(Pauli, usize)>]>::len);
     let has_initial_state_vector = matches!(
         request.options.initial_state,
@@ -137,7 +135,8 @@ fn run_cuda_density(
     )?;
     if let Some(terms) = expectation_terms {
         for (index, term) in terms.iter().enumerate() {
-            let (flip_mask, parity_mask, y_count_mod_four) = pauli_masks(term)?;
+            let (flip_mask, parity_mask, y_count_mod_four) =
+                pauli_masks(request.circuit.n_qubits(), term)?;
             launch_pauli_reduction(
                 &context,
                 &state,
@@ -195,17 +194,6 @@ fn run_cuda_density(
         probabilities,
         scalar_values,
     ))
-}
-
-fn channel_shapes(request: &DensityRequest<'_>) -> Result<Vec<(usize, usize)>, CoreError> {
-    let mut shapes = try_reserve_vec(request.channel_applications.len())?;
-    shapes.extend(request.channel_applications.iter().map(|application| {
-        (
-            application.channel().targets().len(),
-            application.channel().operators().len(),
-        )
-    }));
-    Ok(shapes)
 }
 
 fn preflight_device_allocations(
@@ -542,25 +530,6 @@ fn launch_pauli_reduction(
     catch_stage("cuda", LifecycleStage::Launch, || {
         kernels::launch_copy_expectation_scalar(context, contribution, scalar_output, output_index)
     })
-}
-
-fn pauli_masks(term: &[(Pauli, usize)]) -> Result<(u64, u64, usize), CoreError> {
-    let mut flip_mask = 0u64;
-    let mut parity_mask = 0u64;
-    let mut y_count = 0usize;
-    for &(pauli, qubit) in term {
-        let mask = logical_qubit_mask(qubit)?;
-        match pauli {
-            Pauli::X => flip_mask |= mask,
-            Pauli::Y => {
-                flip_mask |= mask;
-                parity_mask |= mask;
-                y_count += 1;
-            }
-            Pauli::Z => parity_mask |= mask,
-        }
-    }
-    Ok((flip_mask, parity_mask, y_count % 4))
 }
 
 fn read_f32_as_f64(

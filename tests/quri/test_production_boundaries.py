@@ -17,6 +17,8 @@ _ADAPTER_ROOT = _REPOSITORY_ROOT / "python" / "qulomb_quri"
 # widen the boundary by reusing an already-approved method name.
 _APPROVED_PRIVATE_BRIDGE_CALLS = Counter(
     {
+        ("_estimator_batch.py", "_estimate_batch"): 1,
+        ("convert.py", "_gate_records"): 1,
         ("_estimator_execution.py", "_general_pauli_expectations"): 1,
         ("_estimator_execution.py", "_multi_term_z_expectations"): 1,
         ("_estimator_execution.py", "_prepare_state"): 3,
@@ -27,9 +29,12 @@ _APPROVED_PRIVATE_BRIDGE_CALLS = Counter(
         ("_sampling_backend.py", "_sample_compact_counts"): 2,
         ("sampler.py", "_run_trajectory"): 1,
         ("convert.py", "_multi_controlled"): 1,
+        ("parametric.py", "_compile_rotations"): 1,
         ("density.py", "_preflight_density_matrix"): 1,
         ("density.py", "_run_density_matrix"): 1,
-        ("estimator.py", "_prepare_state"): 1,
+        ("estimator.py", "_prepare_state"): 2,
+        ("estimator.py", "_prepare_overlap_bra"): 1,
+        ("estimator.py", "_inner_product"): 1,
         # Independent, re-entry-checked host copy for public state evaluation only.
         ("state.py", "_to_reusable_numpy"): 1,
     }

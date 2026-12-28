@@ -8,10 +8,11 @@ use crate::{
     circuit::Circuit,
     error::CoreError,
     gate::Gate,
-    statevector::{
-        state_len, try_reserve_vec, Precision, ResourceEstimate, StateVector, StateVectorParts,
-        StateVectorPartsMut,
+    simulator::{
+        dispatch::PlanBackend, fusion::StorageAllocationSummary, plan::cpu_gate_scratch,
+        runtime::host,
     },
+    statevector::{state_len, try_reserve_vec, Precision, ResourceEstimate},
 };
 use std::{
     mem::size_of,
@@ -19,13 +20,11 @@ use std::{
     time::{Instant, SystemTime, UNIX_EPOCH},
 };
 
-use super::super::compact_counts::encode_dense_sample_counts;
+use super::super::compact_counts::encode_dense_sample_counts_with_entry_count;
 use super::{
-    apply_gate_f32, apply_gate_f64,
+    launch_f32, launch_f64,
     measurement::{
-        collapse_measurement_f32, collapse_measurement_f64, measurement_outcome_count,
-        sample_measurement_f32, sample_measurement_f64, select_measurement_outcome,
-        write_measurement_outcome,
+        measurement_outcome_count, select_measurement_outcome, write_measurement_outcome, Shot,
     },
     sequence::try_gates,
     RunOptions,
@@ -66,6 +65,40 @@ pub struct CpuCompactSampleCountsResult {
 }
 
 #[derive(Debug, Clone, Copy)]
+struct ShotScratch {
+    probability_count: usize,
+    target_count: usize,
+    classical_bytes: usize,
+    gate: StorageAllocationSummary,
+}
+
+impl ShotScratch {
+    fn for_circuit(
+        circuit: &Circuit,
+        precision: Precision,
+        classical_bytes: usize,
+    ) -> Result<Self, CoreError> {
+        let width = circuit
+            .gates()
+            .iter()
+            .filter_map(|gate| match gate {
+                Gate::Measurement { targets, .. } => Some(targets.len()),
+                _ => None,
+            })
+            .max();
+        Ok(Self {
+            probability_count: width
+                .map(measurement_outcome_count)
+                .transpose()?
+                .unwrap_or(0),
+            target_count: width.unwrap_or(0),
+            classical_bytes,
+            gate: cpu_gate_scratch(circuit, &PlanBackend::CpuDirect, precision)?,
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
 struct ShotResourceEstimate {
     required_state_bytes: usize,
     persistent_bytes: usize,
@@ -79,8 +112,7 @@ impl ShotResourceEstimate {
         n_qubits: usize,
         precision: Precision,
         circuit_snapshot_bytes: usize,
-        probability_scratch_bytes: usize,
-        classical_scratch_bytes: usize,
+        scratch: ShotScratch,
         sparse_counts_bytes: usize,
     ) -> Result<Self, CoreError> {
         let state = ResourceEstimate::for_statevector(n_qubits, precision)?;
@@ -90,10 +122,32 @@ impl ShotResourceEstimate {
             .ok_or(CoreError::ResourceSizeOverflow {
                 operation: "shot persistent allocation sum",
             })?;
+        let probability_bytes = scratch
+            .probability_count
+            .checked_mul(size_of::<f64>())
+            .ok_or(CoreError::ResourceSizeOverflow {
+                operation: "measurement probability scratch storage",
+            })?;
+        let target_bytes = scratch.target_count.checked_mul(size_of::<u32>()).ok_or(
+            CoreError::ResourceSizeOverflow {
+                operation: "measurement target storage",
+            },
+        )?;
+        // The host probability vector lives across all gates. A marginal launch
+        // also owns an f64 output and both the host and runtime target arrays.
+        // Collapse reuses the runtime targets and needs only one f64 for norm.
+        // Gate scratch and measurement buffers are never live together.
+        let measurement_bytes = target_bytes
+            .checked_mul(2)
+            .and_then(|sum| sum.checked_add(probability_bytes))
+            .ok_or(CoreError::ResourceSizeOverflow {
+                operation: "shot temporary allocation sum",
+            })?;
         let temporary_bytes = required_state_bytes
-            .checked_add(probability_scratch_bytes)
-            .and_then(|sum| sum.checked_add(classical_scratch_bytes))
+            .checked_add(probability_bytes)
+            .and_then(|sum| sum.checked_add(scratch.classical_bytes))
             .and_then(|sum| sum.checked_add(size_of::<u64>()))
+            .and_then(|sum| sum.checked_add(measurement_bytes.max(scratch.gate.total_bytes)))
             .ok_or(CoreError::ResourceSizeOverflow {
                 operation: "shot temporary allocation sum",
             })?;
@@ -110,8 +164,10 @@ impl ShotResourceEstimate {
             single_allocation_bytes: state
                 .single_allocation_bytes()
                 .max(circuit_snapshot_bytes)
-                .max(probability_scratch_bytes)
-                .max(classical_scratch_bytes)
+                .max(probability_bytes)
+                .max(target_bytes)
+                .max(scratch.gate.largest_bytes)
+                .max(scratch.classical_bytes)
                 .max(sparse_counts_bytes),
         };
         estimate.validate()?;
@@ -143,16 +199,16 @@ fn shot_classical_limb_count(n_clbits: usize) -> Option<usize> {
 // precision-specific and each failed operation aborts before the next one.
 macro_rules! execute_shot_gates {
     (
-        $gates:expr, $measurement:path, $re:ident, $im:ident, $probabilities:expr, $rng:expr, $classical:expr;
-        $sample:ident, $collapse:ident, $apply:ident
+        $gates:expr, $measurement:path, $state:expr, $probabilities:expr, $rng:expr, $classical:expr;
+        $sample:path, $collapse:path, $apply:path
     ) => {
         try_gates($gates, &mut |gate| {
             if let $measurement { targets, cbits } = gate {
-                let outcome = $sample($re, $im, targets, $probabilities, $rng)?;
-                $collapse($re, $im, targets, outcome)?;
+                let (outcome, descriptor) = $sample($state, targets, $probabilities, $rng)?;
+                $collapse($state, descriptor, outcome)?;
                 write_measurement_outcome($classical, cbits, outcome)?;
             } else {
-                $apply($re, $im, gate)?;
+                $apply($state, gate)?;
             }
             Ok(())
         })?;
@@ -196,29 +252,13 @@ pub fn run_shots(
             .ok_or(CoreError::ResourceSizeOverflow {
                 operation: "classical register limb storage",
             })?;
-    let probability_count = circuit
-        .gates()
-        .iter()
-        .filter_map(|gate| match gate {
-            Gate::Measurement { targets, .. } => Some(targets.len()),
-            _ => None,
-        })
-        .try_fold(0usize, |largest, target_count| {
-            measurement_outcome_count(target_count).map(|count| largest.max(count))
-        })?;
-    let probability_scratch_bytes =
-        probability_count
-            .checked_mul(size_of::<f64>())
-            .ok_or(CoreError::ResourceSizeOverflow {
-                operation: "measurement probability scratch storage",
-            })?;
+    let scratch = ShotScratch::for_circuit(circuit, precision, classical_scratch_bytes)?;
     let snapshot_required_bytes = circuit.snapshot_required_bytes()?;
     ShotResourceEstimate::checked(
         circuit.n_qubits(),
         precision,
         snapshot_required_bytes,
-        probability_scratch_bytes,
-        classical_scratch_bytes,
+        scratch,
         0,
     )?;
 
@@ -228,54 +268,48 @@ pub fn run_shots(
         circuit.n_qubits(),
         precision,
         snapshot_storage_bytes,
-        probability_scratch_bytes,
-        classical_scratch_bytes,
+        scratch,
         0,
     )?;
-    let mut probabilities = try_reserve_vec::<f64>(probability_count)?;
-    probabilities.resize(probability_count, 0.0);
+    let mut probabilities = try_reserve_vec::<f64>(scratch.probability_count)?;
+    probabilities.resize(scratch.probability_count, 0.0);
     let mut rng = initialize_rng(seed)?;
     let mut counts = ShotCounts::new();
 
-    try_each_shot(shots, &mut || {
-        let mut classical = try_reserve_vec::<u64>(limb_count)?;
-        classical.resize(limb_count, 0);
-        let mut state = StateVector::try_zero_with_validated_len(state_length, precision)?;
-        match precision {
-            Precision::F32 => {
-                let StateVectorPartsMut::F32 { re, im } = state.parts_mut() else {
-                    return Err(CoreError::BackendExecutionFailed(
-                        "f32 shot state materialized with the wrong precision".to_owned(),
-                    ));
-                };
-                execute_shot_gates!(
-                    circuit.gates(), Gate::Measurement, re, im, &mut probabilities, &mut rng, &mut classical;
-                    sample_measurement_f32, collapse_measurement_f32, apply_gate_f32
-                );
-            }
-            Precision::F64 => {
-                let StateVectorPartsMut::F64 { re, im } = state.parts_mut() else {
-                    return Err(CoreError::BackendExecutionFailed(
-                        "f64 shot state materialized with the wrong precision".to_owned(),
-                    ));
-                };
-                execute_shot_gates!(
-                    circuit.gates(), Gate::Measurement, re, im, &mut probabilities, &mut rng, &mut classical;
-                    sample_measurement_f64, collapse_measurement_f64, apply_gate_f64
-                );
-            }
+    host::with_client(|client| {
+        let mut record = |classical| {
+            resource_estimate = increment_sparse_count(
+                &mut counts,
+                classical,
+                circuit.n_qubits(),
+                precision,
+                snapshot_storage_bytes,
+                scratch,
+                resource_estimate,
+            )?;
+            Ok(())
+        };
+        macro_rules! run_typed {
+            ($scalar:ty, $launch:path) => {{
+                let mut state = Shot::<$scalar>::new(client, state_length)?;
+                let apply = |s: &mut Shot<'_, $scalar>, gate: &Gate| s.apply(gate, $launch);
+                try_each_shot(shots, &mut || {
+                    let mut classical = try_reserve_vec::<u64>(limb_count)?;
+                    classical.resize(limb_count, 0);
+                    state.initialize()?;
+                    execute_shot_gates!(
+                        circuit.gates(), Gate::Measurement, &mut state, &mut probabilities,
+                        &mut rng, &mut classical; Shot::sample, Shot::collapse, apply
+                    );
+                    state.finish()?;
+                    record(classical)
+                })
+            }};
         }
-        resource_estimate = increment_sparse_count(
-            &mut counts,
-            classical,
-            circuit.n_qubits(),
-            precision,
-            snapshot_storage_bytes,
-            probability_scratch_bytes,
-            classical_scratch_bytes,
-            resource_estimate,
-        )?;
-        Ok(())
+        match precision {
+            Precision::F32 => run_typed!(f32, launch_f32),
+            Precision::F64 => run_typed!(f64, launch_f64),
+        }
     })?;
     resource_estimate.validate()?;
     Ok(counts)
@@ -338,20 +372,7 @@ pub fn sample_counts_with_options_and_metrics(
     }
 
     let state = super::execution::run_with_options(circuit, options)?;
-    let mut probabilities = try_reserve_vec::<f64>(state_length)?;
-    probabilities.resize(state_length, 0.0);
-    match state.parts() {
-        StateVectorParts::F32 { re, im } => {
-            for ((probability, re), im) in probabilities.iter_mut().zip(re).zip(im) {
-                *probability = f64::from(*re) * f64::from(*re) + f64::from(*im) * f64::from(*im);
-            }
-        }
-        StateVectorParts::F64 { re, im } => {
-            for ((probability, re), im) in probabilities.iter_mut().zip(re).zip(im) {
-                *probability = *re * *re + *im * *im;
-            }
-        }
-    }
+    let probabilities = super::reduction::probabilities(&state)?;
 
     let mut rng = u64::from(seed);
     try_each_shot(shots, &mut || {
@@ -379,6 +400,28 @@ fn increment_terminal_basis_count(counts: &mut [u32], basis: usize) -> Result<()
     };
     *count = next;
     Ok(())
+}
+
+#[cfg(kani)]
+#[kani::proof]
+#[kani::unwind(64)]
+fn terminal_dense_basis_update_is_checked_and_local() {
+    let before: [u32; 2] = kani::any();
+    let basis: usize = kani::any();
+    let mut after = before;
+    let outcome = increment_terminal_basis_count(&mut after, basis);
+
+    if basis >= before.len() || before[basis] == u32::MAX {
+        assert!(matches!(outcome, Err(CoreError::BackendExecutionFailed(_))));
+        assert_eq!(before, after);
+    } else {
+        assert!(outcome.is_ok());
+        assert_eq!(after[basis], before[basis] + 1);
+        assert_eq!(after[1 - basis], before[1 - basis]);
+    }
+    kani::cover!(basis >= before.len());
+    kani::cover!(basis < before.len() && before[basis] == u32::MAX);
+    kani::cover!(basis == 1 && before[1] < u32::MAX);
 }
 
 /// Execute the CPU terminal sampler and encode its result as compact counts.
@@ -412,10 +455,13 @@ pub fn sample_compact_counts_with_options_and_metrics(
     options: RunOptions<'_>,
 ) -> Result<CpuCompactSampleCountsResult, CoreError> {
     let result = sample_counts_with_options_and_metrics(circuit, shots, seed, options)?;
-    let payload_entry_count = result.counts.iter().filter(|&&count| count != 0).count();
     let encode_started = Instant::now();
-    let payload =
-        encode_dense_sample_counts(circuit.n_qubits(), options.precision, shots, &result.counts)?;
+    let (payload, payload_entry_count) = encode_dense_sample_counts_with_entry_count(
+        circuit.n_qubits(),
+        options.precision,
+        shots,
+        &result.counts,
+    )?;
     Ok(CpuCompactSampleCountsResult {
         payload,
         payload_entry_count,
@@ -469,15 +515,13 @@ fn update_existing_count<K: PartialEq>(counts: &mut [(K, usize)], key: &K) -> Co
     CountUpdate::Missing
 }
 
-#[allow(clippy::too_many_arguments)]
 fn increment_sparse_count(
     counts: &mut ShotCounts,
     classical: Vec<u64>,
     n_qubits: usize,
     precision: Precision,
     snapshot_storage_bytes: usize,
-    probability_scratch_bytes: usize,
-    classical_scratch_bytes: usize,
+    scratch: ShotScratch,
     current_estimate: ShotResourceEstimate,
 ) -> Result<ShotResourceEstimate, CoreError> {
     match update_existing_count(counts, &classical) {
@@ -533,12 +577,49 @@ fn increment_sparse_count(
         n_qubits,
         precision,
         snapshot_storage_bytes,
-        probability_scratch_bytes,
-        classical_scratch_bytes,
+        scratch,
         sparse_counts_bytes,
     )?;
     counts.push((classical, 1));
     Ok(next_estimate)
+}
+
+#[cfg(kani)]
+#[kani::proof]
+#[kani::unwind(2)]
+fn shot_classical_storage_covers_exact_valid_positions() {
+    let width: usize = kani::any();
+    let result = shot_classical_limb_count(width);
+
+    if width > usize::MAX - 63 {
+        assert_eq!(result, None);
+        kani::cover!(width == usize::MAX);
+    } else {
+        let words = result.unwrap();
+        assert_eq!(words, (width >> 6) + usize::from(width & 63 != 0));
+
+        let cbit: usize = kani::any();
+        if cbit < width {
+            assert!((cbit / 64) < words);
+            assert!(cbit % 64 < u64::BITS as usize);
+        }
+        kani::cover!(width == 0 && words == 0);
+        kani::cover!(width == 65 && cbit == 64 && words == 2);
+        kani::cover!(width == usize::MAX - 63);
+    }
+}
+
+#[cfg(kani)]
+#[kani::proof]
+fn next_random_stays_on_half_open_grid() {
+    const GRID_SIZE: u64 = 1 << 53;
+    let mut state = kani::any();
+    let draw = next_random(&mut state);
+    let tick = state / 2048;
+    assert!(draw >= 0.0 && draw < 1.0);
+    assert!(draw * GRID_SIZE as f64 == tick as f64);
+    kani::cover!(tick == 0);
+    kani::cover!(tick == GRID_SIZE - 1);
 }
 
 #[test]
@@ -546,4 +627,412 @@ fn next_random_excludes_one_at_maximum_state() {
     // The next state is u64::MAX, which rounds to 2^64 if cast before shifting.
     let mut state = 0x7ed0_20f1_9ac3_aeb6;
     assert_eq!(next_random(&mut state), 1.0 - f64::EPSILON / 2.0);
+}
+
+#[cfg(kani)]
+#[kani::proof]
+#[kani::unwind(20)]
+fn sparse_counts_actual_insert_or_increment() {
+    let [a, b, c, d, e, f]: [u64; 6] = kani::any();
+    let key1 = vec![a, b];
+    let key2 = vec![c, d];
+    let observed = vec![e, f];
+    let same1 = a == e && b == f;
+    let same2 = c == e && d == f;
+    kani::assume(a != c || b != d);
+    let previous1: u32 = kani::any();
+    let previous2: u32 = kani::any();
+    kani::assume(previous1 > 0 && previous2 > 0);
+    let previous1 = previous1 as usize;
+    let previous2 = previous2 as usize;
+    let mut rows = vec![(key1, previous1), (key2, previous2)];
+    let precision = if kani::any() {
+        Precision::F32
+    } else {
+        Precision::F64
+    };
+    let scratch = ShotScratch {
+        probability_count: 2,
+        target_count: 1,
+        classical_bytes: 16,
+        gate: StorageAllocationSummary::default(),
+    };
+    let estimate = ShotResourceEstimate::checked(1, precision, 0, scratch, 96).unwrap();
+    let next =
+        increment_sparse_count(&mut rows, observed, 1, precision, 0, scratch, estimate).unwrap();
+    assert_eq!(next.temporary_bytes, estimate.temporary_bytes);
+    assert_eq!(rows.len(), if same1 || same2 { 2 } else { 3 });
+    assert_eq!(rows[0].0.as_slice(), &[a, b]);
+    assert_eq!(rows[1].0.as_slice(), &[c, d]);
+    assert_eq!(rows[0].1, previous1 + usize::from(same1));
+    assert_eq!(rows[1].1, previous2 + usize::from(same2));
+    if !same1 && !same2 {
+        assert_eq!(rows[2].0.as_slice(), &[e, f]);
+        assert_eq!(rows[2].1, 1);
+    }
+    let sum: usize = rows.iter().map(|(_, count)| count).sum();
+    assert_eq!(sum, previous1 + previous2 + 1);
+    assert!(next.validate().is_ok());
+    kani::cover!(same1);
+    kani::cover!(same2);
+    kani::cover!(!same1 && !same2);
+}
+
+#[cfg(kani)]
+mod shot_control_proof {
+    use super::{try_gates, write_measurement_outcome, CoreError};
+
+    // Same fields and gate alternatives relevant to the control skeleton,
+    // with fixed payloads to avoid modeling allocator and unrelated ProbeGate variants.
+    enum ProbeGate {
+        Measurement {
+            targets: [usize; 1],
+            cbits: [usize; 1],
+        },
+        X {
+            target: usize,
+        },
+    }
+
+    struct Script {
+        fail_at: usize,
+        phase: u8,
+        outcomes: u8,
+        events: u64,
+    }
+
+    impl Script {
+        fn event(&mut self, step: usize, tag: u8) {
+            self.events = self.events * 16 + ((4 * step) as u64) + u64::from(tag);
+        }
+    }
+
+    fn sample(
+        script: &mut Script,
+        targets: &[usize],
+        _: &mut (),
+        rng: &mut u64,
+    ) -> Result<(usize, usize), CoreError> {
+        let step = targets[0];
+        script.event(step, 1);
+        *rng += 1;
+        if step == script.fail_at && script.phase == 0 {
+            Err(CoreError::InvalidQubitCount)
+        } else {
+            Ok((((script.outcomes >> step) & 1) as usize, step))
+        }
+    }
+
+    fn collapse(script: &mut Script, step: usize, _: usize) -> Result<(), CoreError> {
+        script.event(step, 2);
+        if step == script.fail_at && script.phase == 1 {
+            Err(CoreError::QubitOutOfRange(step))
+        } else {
+            Ok(())
+        }
+    }
+
+    fn apply(script: &mut Script, gate: &ProbeGate) -> Result<(), CoreError> {
+        let ProbeGate::X { target } = gate else {
+            unreachable!("the probe only uses X and measurement");
+        };
+        script.event(*target, 3);
+        if *target == script.fail_at && script.phase < 3 {
+            Err(CoreError::UnsupportedCapability("shot proof gate failure"))
+        } else {
+            Ok(())
+        }
+    }
+
+    fn execute(
+        gates: &[ProbeGate],
+        script: &mut Script,
+        prob: &mut (),
+        rng: &mut u64,
+        classical: &mut [u64],
+    ) -> Result<(), CoreError> {
+        execute_shot_gates!(gates, ProbeGate::Measurement, script, prob, rng, classical; sample, collapse, apply);
+        Ok(())
+    }
+
+    #[kani::proof]
+    #[kani::unwind(5)]
+    fn actual_shot_gate_control_stops_at_first_error() {
+        let length: usize = usize::from(kani::any::<u8>() & 3);
+        let fail_at: usize = usize::from(kani::any::<u8>() & 3);
+        let phase: u8 = kani::any::<u8>() & 3;
+        let operations: u8 = kani::any();
+        let outcomes: u8 = kani::any();
+        let [initial_low, initial_high] = kani::any();
+        let mut classical: [u64; 2] = [initial_low, initial_high];
+        let make_gate = |step: usize| {
+            if operations & (1 << step) != 0 {
+                let destination = if step == fail_at && phase == 2 {
+                    128
+                } else if step == 1 {
+                    64
+                } else {
+                    0
+                };
+                ProbeGate::Measurement {
+                    targets: [step],
+                    cbits: [destination],
+                }
+            } else {
+                ProbeGate::X { target: step }
+            }
+        };
+        let gates = [make_gate(0), make_gate(1), make_gate(2)];
+        let mut script = Script {
+            outcomes,
+            fail_at,
+            phase,
+            events: 0,
+        };
+        let mut rng_count = 0;
+        let actual = execute(
+            &gates[..length],
+            &mut script,
+            &mut (),
+            &mut rng_count,
+            &mut classical,
+        );
+
+        let failure = fail_at < length && phase != 3;
+        let failed_measurement = operations & (1 << fail_at) != 0;
+        let mut events = 0;
+        let mut calls = 0;
+        let mut expected = [initial_low, initial_high];
+        for step in 0..length {
+            let is_measurement = operations & (1 << step) != 0;
+            let before_failure = !failure || step < fail_at;
+            let on_failure = failure && step == fail_at;
+            let code = (step as u64) * 4;
+            if is_measurement && (before_failure || on_failure) {
+                events = events * 16 + code + 1;
+                calls += 1;
+            }
+            if is_measurement && (before_failure || (on_failure && phase > 0)) {
+                events = events * 16 + code + 2;
+            }
+            if !is_measurement && (before_failure || on_failure) {
+                events = events * 16 + code + 3;
+            }
+            if is_measurement && before_failure {
+                let limb = usize::from(step == 1);
+                // The reference replaces the least significant digit arithmetically.
+                expected[limb] = (expected[limb] / 2) * 2 + u64::from((outcomes >> step) % 2);
+            }
+        }
+        assert_eq!(script.events, events);
+        assert_eq!(rng_count, calls);
+        assert_eq!(classical[0], expected[0]);
+        assert_eq!(classical[1], expected[1]);
+
+        if !failure {
+            assert!(actual.is_ok());
+        } else if !failed_measurement {
+            assert!(matches!(actual, Err(CoreError::UnsupportedCapability(_))));
+        } else {
+            assert!(match phase {
+                0 => matches!(actual, Err(CoreError::InvalidQubitCount)),
+                1 => matches!(actual, Err(CoreError::QubitOutOfRange(step)) if step == fail_at),
+                2 => matches!(actual, Err(CoreError::BackendExecutionFailed(_))),
+                _ => false,
+            });
+        }
+        kani::cover!(length == 0);
+        kani::cover!(length == 3 && !failure && operations & 7 == 7);
+        kani::cover!(length == 3 && fail_at == 1 && phase == 0 && failed_measurement);
+        kani::cover!(length == 3 && fail_at == 1 && phase == 1 && failed_measurement);
+        kani::cover!(length == 3 && fail_at == 1 && phase == 2 && failed_measurement);
+        kani::cover!(length == 3 && fail_at == 1 && phase == 1 && !failed_measurement);
+    }
+}
+
+#[cfg(all(kani, target_pointer_width = "64"))]
+#[kani::proof]
+#[kani::unwind(42)]
+fn shot_resources_from_independent_lifetime_byte_sums() {
+    let width: usize = kani::any();
+    let [snapshot, outcomes, targets, classical, rows, gate, largest]: [usize; 7] = kani::any();
+    kani::assume(largest <= gate);
+    let scratch = ShotScratch {
+        probability_count: outcomes,
+        target_count: targets,
+        classical_bytes: classical,
+        gate: StorageAllocationSummary {
+            total_bytes: gate,
+            largest_bytes: largest,
+        },
+    };
+    let (precision, scalar): (Precision, u128) = if kani::any() {
+        (Precision::F32, 4)
+    } else {
+        (Precision::F64, 8)
+    };
+    let actual = ShotResourceEstimate::checked(width, precision, snapshot, scratch, rows);
+    if width >= 64 {
+        assert!(matches!(actual, Err(CoreError::QubitCountTooLarge(n)) if n == width));
+        kani::cover!(width == usize::MAX);
+        return;
+    }
+    let lane = scalar * (1u128 << width);
+    let state = lane * 2;
+    let persistent = snapshot as u128 + rows as u128;
+    let probability = 8 * outcomes as u128;
+    let target = 4 * targets as u128;
+    let base = state + probability + classical as u128 + 8;
+    let sampling_peak = base + probability + target + target;
+    let gate_peak = base + gate as u128;
+    let temporary = sampling_peak.max(gate_peak);
+    let max = usize::MAX as u128;
+    let overflow = if lane > max {
+        Some("state_len * scalar_bytes")
+    } else if state > max {
+        Some("state_len * logical_element_bytes")
+    } else if persistent > max {
+        Some("shot persistent allocation sum")
+    } else if probability > max {
+        Some("measurement probability scratch storage")
+    } else if target > max {
+        Some("measurement target storage")
+    } else if temporary > max {
+        Some("shot temporary allocation sum")
+    } else if persistent + temporary > max {
+        Some("shot persistent bytes + temporary bytes")
+    } else {
+        None
+    };
+    kani::cover!(lane <= max && state > max);
+    kani::cover!(state <= max && persistent > max && temporary > max);
+    kani::cover!(state <= max && persistent <= max && probability > max);
+    kani::cover!(state <= max && persistent <= max && probability <= max && target > max);
+    kani::cover!(
+        state <= max && persistent <= max && base <= max && sampling_peak > max && gate_peak <= max
+    );
+    kani::cover!(state <= max && persistent <= max && sampling_peak <= max && gate_peak > max);
+    kani::cover!(
+        state <= max && persistent <= max && temporary <= max && persistent + temporary > max
+    );
+    if let Some(wanted) = overflow {
+        assert!(
+            matches!(actual, Err(CoreError::ResourceSizeOverflow { operation }) if operation == wanted)
+        );
+    } else {
+        let a = actual.unwrap();
+        let allocations = [
+            lane,
+            snapshot as u128,
+            probability,
+            target,
+            largest as u128,
+            classical as u128,
+            rows as u128,
+        ];
+        assert_eq!(a.required_state_bytes as u128, state);
+        assert_eq!(a.persistent_bytes as u128, persistent);
+        assert_eq!(a.temporary_bytes as u128, temporary);
+        assert_eq!(a.estimated_peak_bytes as u128, persistent + temporary);
+        assert_eq!(
+            a.single_allocation_bytes as u128,
+            allocations.into_iter().max().unwrap()
+        );
+        assert!(a.validate().is_ok());
+        kani::cover!(
+            rows > snapshot
+                && rows > classical
+                && rows > largest
+                && rows as u128 > lane.max(probability).max(target)
+        );
+        kani::cover!(sampling_peak > gate_peak && probability == a.single_allocation_bytes as u128);
+        kani::cover!(gate_peak > sampling_peak && largest == a.single_allocation_bytes);
+    }
+}
+
+#[cfg(kani)]
+#[kani::proof]
+#[kani::unwind(17)] // Compare two u64 values bytewise and exit memcmp.
+fn cpu_shot_basis_initialization_matches_one_qubit() {
+    use crate::kernels::measurement::initialize_amplitude;
+    let mut re32 = [f32::NAN; 2];
+    let mut im32 = [f32::NAN; 2];
+    let mut re64 = [f64::NAN; 2];
+    let mut im64 = [f64::NAN; 2];
+    for index in 0..2 {
+        initialize_amplitude(&mut re32, &mut im32, index, 2);
+        initialize_amplitude(&mut re64, &mut im64, index, 2);
+    }
+    assert_eq!(re32.map(f32::to_bits), [1.0f32.to_bits(), 0]);
+    assert_eq!(im32.map(f32::to_bits), [0; 2]);
+    assert_eq!(re64.map(f64::to_bits), [1.0f64.to_bits(), 0]);
+    assert_eq!(im64.map(f64::to_bits), [0; 2]);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::circuit::CircuitBuilder;
+
+    #[test]
+    fn shot_scratch_counts_host_and_runtime_measurement_buffers() -> Result<(), CoreError> {
+        let mut builder = CircuitBuilder::new_with_clbits(3, 3)?;
+        builder.measure(vec![2, 0, 1], vec![0, 1, 2])?;
+        builder.measure(vec![0], vec![0])?;
+        let circuit = builder.build()?;
+        for precision in [Precision::F32, Precision::F64] {
+            let scratch = ShotScratch::for_circuit(&circuit, precision, 8)?;
+            let estimate = ShotResourceEstimate::checked(3, precision, 0, scratch, 0)?;
+            let state = 2 * 8 * precision.scalar_bytes();
+            let probabilities = 8 * size_of::<f64>();
+            let indices = 3 * size_of::<u32>();
+            assert_eq!(
+                estimate.temporary_bytes,
+                state + 2 * probabilities + 2 * indices + 8 + 8
+            );
+            assert_eq!(estimate.single_allocation_bytes, probabilities);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn shot_scratch_keeps_host_probabilities_during_wide_unitaries() -> Result<(), CoreError> {
+        let mut builder = CircuitBuilder::new_with_clbits(3, 1)?;
+        let mut identity = [0.0; 64];
+        for i in 0..8 {
+            identity[9 * i] = 1.0;
+        }
+        builder.unitary_matrix(&[2, 1, 0], &identity, &[0.0; 64])?;
+        builder.measure(vec![1], vec![0])?;
+        let circuit = builder.build()?;
+        for precision in [Precision::F32, Precision::F64] {
+            let scratch = ShotScratch::for_circuit(&circuit, precision, 8)?;
+            let estimate = ShotResourceEstimate::checked(3, precision, 0, scratch, 0)?;
+            let state = 2 * 8 * precision.scalar_bytes();
+            let matrix = 64 * precision.scalar_bytes();
+            let masks = 4 * 3 * size_of::<u32>();
+            assert_eq!(
+                estimate.temporary_bytes,
+                2 * state + 3 * matrix + masks + 2 * size_of::<f64>() + 8 + 8
+            );
+            assert_eq!(estimate.single_allocation_bytes, matrix);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn seeded_measurements_keep_cpu_draw_order_across_shots() -> Result<(), CoreError> {
+        let mut builder = CircuitBuilder::new_with_clbits(1, 2)?;
+        builder.h(0)?;
+        builder.measure(vec![0], vec![0])?;
+        builder.h(0)?;
+        builder.measure(vec![0], vec![1])?;
+        let circuit = builder.build()?;
+        // Each draw consumes the high bit of the next CPU LCG word.
+        let expected = vec![(vec![0], 6), (vec![2], 7), (vec![3], 13), (vec![1], 6)];
+        for precision in [Precision::F32, Precision::F64] {
+            assert_eq!(run_shots(&circuit, 32, precision, Some(7))?, expected);
+        }
+        Ok(())
+    }
 }

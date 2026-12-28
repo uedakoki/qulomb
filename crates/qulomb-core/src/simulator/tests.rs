@@ -1367,6 +1367,120 @@ fn cpu_reduction_output_overlaps_live_plan_and_required_is_individual_maximum() 
     );
 }
 
+fn cpu_working_bytes(plan: &ExecutionPlan<'_>) -> usize {
+    let descriptors = plan.device_allocations.capacity() * size_of::<DeviceAllocationMember>()
+        + plan.host_allocations.capacity() * size_of::<HostAllocationMember>();
+    let host_plan = plan
+        .host_allocations()
+        .iter()
+        .map(|member| match *member {
+            HostAllocationMember::CircuitSnapshot(bytes)
+            | HostAllocationMember::LoweredOperations(bytes) => bytes,
+            HostAllocationMember::Output(_) => 0,
+            _ => panic!("unexpected host allocation {member:?}"),
+        })
+        .sum::<usize>();
+    plan.resource_estimate().temporary_bytes() - descriptors - host_plan
+}
+
+#[test]
+fn cpu_gate_buffers_match_residency_and_largest_launch() {
+    let mut matrix = [0.0; 64];
+    for row in 0..8 {
+        matrix[row * 9] = 1.0;
+    }
+    let permutation = [
+        0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0,
+    ];
+    let empty = circuit!(3);
+    let small = circuit!(3, unitary_matrix_f64(&[0, 1], &permutation, &[0.0; 16]));
+    let diagonal = circuit!(3, z(0); s(1); h(2); z(1));
+    let wide = circuit!(3, z(0); s(1); unitary_matrix_f64(&[2, 0, 1], &matrix, &[0.0; 64]);
+        unitary_matrix_f64(&[2, 0, 1], &matrix, &[0.0; 64]));
+    for (precision, fused) in [
+        (Precision::F32, PlanBackendKind::CpuSequential),
+        (Precision::F64, PlanBackendKind::CpuSequentialF64),
+    ] {
+        let options = RunOptions {
+            precision,
+            initial_state: InitialState::Zero,
+        };
+        let working = |circuit: &crate::circuit::Circuit, backend| {
+            cpu_working_bytes(&ExecutionPlan::new(circuit, options, backend, &[]).unwrap())
+        };
+        let scalar = precision.scalar_bytes();
+        let pair = 2 * 8 * scalar;
+        let largest_run = 2 * 2 * (7 * size_of::<u32>() + 8 * scalar);
+        assert_eq!(working(&diagonal, fused), pair + largest_run);
+        assert_eq!(working(&diagonal, PlanBackendKind::CpuDirect), pair);
+        for backend in [fused, PlanBackendKind::CpuDirect] {
+            assert_eq!(working(&empty, backend), 0);
+            assert_eq!(working(&small, backend), pair);
+            assert_eq!(
+                working(&wide, backend),
+                2 * pair + 3 * 64 * scalar + 4 * 3 * size_of::<u32>()
+            );
+        }
+    }
+}
+
+#[test]
+fn cpu_pauli_reuses_gate_storage_and_reserves_each_output_once() {
+    let options = RunOptions {
+        precision: Precision::F64,
+        initial_state: InitialState::Zero,
+    };
+    let plan = |circuit: &crate::circuit::Circuit, terms, scalar| {
+        ExecutionPlan::new_cpu_pauli(
+            circuit,
+            options,
+            PlanBackendKind::CpuSequentialF64,
+            terms,
+            scalar,
+        )
+        .unwrap()
+    };
+    let empty = circuit!(3);
+    let pair = 2 * 8 * size_of::<f64>();
+    assert_eq!(cpu_working_bytes(&plan(&empty, 1, true)), pair + 8 + 20);
+    let diagonal = circuit!(3, z(0); s(1));
+    let gate = 2 * 2 * (7 * 4 + 8 * 8);
+    for terms in [1, 128] {
+        let output = terms * 8;
+        let masks = terms * 20;
+        let reduction = output + 2 * masks;
+        let batch = plan(&diagonal, terms, false);
+        assert_eq!(
+            cpu_working_bytes(&batch),
+            pair + output + gate.max(reduction)
+        );
+        assert!(batch.resource_estimate().required_bytes() >= masks);
+    }
+}
+
+#[test]
+fn cpu_preflight_rejects_overflow_before_allocating_state_or_reduction_buffers() {
+    let options = RunOptions {
+        precision: Precision::F32,
+        initial_state: InitialState::Zero,
+    };
+    let backend = PlanBackendKind::CpuDirect;
+    let circuit = circuit!(1);
+    for terms in [usize::MAX, usize::MAX / 16, usize::MAX / 32] {
+        assert!(matches!(
+            ExecutionPlan::new_cpu_pauli(&circuit, options, backend, terms, false),
+            Err(CoreError::ResourceSizeOverflow { .. })
+        ));
+    }
+    // One complex state fits, but materializing a second one would overflow.
+    let width = usize::BITS as usize - 4;
+    ExecutionPlan::new(&circuit!(width), options, backend, &[]).unwrap();
+    assert!(matches!(
+        ExecutionPlan::new(&circuit!(width, h(0)), options, backend, &[]),
+        Err(CoreError::ResourceSizeOverflow { .. })
+    ));
+}
+
 #[test]
 fn metal_state_readback_overlaps_both_device_handles_after_plan_drop() {
     let circuit = circuit!(1);

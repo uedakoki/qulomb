@@ -6,7 +6,7 @@
 //! owns expectations and marginals.
 
 mod execution;
-mod kernels;
+pub(super) mod kernels;
 mod measurement;
 mod prepared;
 mod reduction;
@@ -18,7 +18,9 @@ pub(super) use execution::execute_plan;
 pub use execution::{
     run, run_no_readback_with_options, run_unfused_with_options, run_with_options,
 };
-pub(super) use kernels::{apply_gate_f32, apply_gate_f64, complex_mul_f32, complex_mul_f64};
+pub(super) use kernels::{
+    complex_mul_f64, launch_f32, launch_f32_with_offset, launch_f64, launch_f64_with_offset,
+};
 pub(super) use measurement::{advance_distribution, scan_distribution};
 pub use prepared::prepare_state;
 pub use reduction::{

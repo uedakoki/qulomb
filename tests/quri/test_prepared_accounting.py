@@ -68,8 +68,8 @@ def test_prepared_cpu_resource_and_readback_units(precision, scalar_bytes, monke
             assert not hasattr(estimate, "metrics")
             prepared = estimator._cached_prepared
             cumulative = prepared._accounting()
-            assert cumulative["actual_readback_bytes"] == 4 * total_terms
-            assert cumulative["estimated_readback_bytes"] == 4 * total_terms
+            assert cumulative["actual_readback_bytes"] == scalar_bytes * total_terms
+            assert cumulative["estimated_readback_bytes"] == scalar_bytes * total_terms
             assert cumulative["host_device_transfer_seconds"] == 0.0
             with pytest.raises(InvalidCircuitError) as error:
                 prepared._multi_term_z_expectations(((2,),))
@@ -86,8 +86,11 @@ def test_prepared_cpu_resource_and_readback_units(precision, scalar_bytes, monke
             assert strict.metrics["actual_readback_bytes"] == count * scalar_bytes
             assert strict.metrics["host_device_transfer_seconds"] == 0.0
 
-        value, seconds, transferred, dispatches, _ = prepared._single_term_z_expectation((0,))
-        assert (value, seconds, transferred, dispatches) == (-1, 0.0, 0, 0)
+        result = prepared._single_term_z_expectation((0,))
+        value, seconds, transferred, dispatches, temporary = result
+        assert (value, seconds, transferred) == (-1, 0.0, 0)
+        # A single launch consumes one five-word Pauli descriptor.
+        assert (dispatches, temporary) == (1, 5 * 4)
 
 
 def test_estimator_does_not_close_borrowed_handle_or_replace_primary_error(monkeypatch):

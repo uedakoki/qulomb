@@ -136,17 +136,19 @@ def main() -> None:
         )
     env.update(
         CARGO_ENCODED_RUSTFLAGS="\x1f".join(flags),
-        CARGO_PROFILE_RELEASE_STRIP="none",
+        CARGO_PROFILE_RELEASE_STRIP="symbols" if args.linux else "none",
         CARGO_TARGET_DIR=str(stage / "target"),
         TMPDIR=str(stage / "tmp"),
     )
     command = ["maturin", "build", "--locked", "--release"]
     command += (
-        ["--no-default-features", "--compatibility", "manylinux_2_28"]
+        ["--no-default-features", "--features", "cuda,vulkan", "--compatibility", "manylinux_2_28"]
         if args.linux
         else ["--features", "metal"]
     )
     command += ["--interpreter", args.python, "--out", str(output)]
+    if not args.linux:
+        command[:0] = [args.python, "-m", "tools.dependencies.macos_wheel", str(source)]
     if read("maturin", "--version") != "maturin 1.16.0":
         raise ValueError("maturin 1.16.0 required")
     forbidden = [str(path) for path in (source, cache, sysroot, Path.home())]

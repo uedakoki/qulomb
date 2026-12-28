@@ -19,30 +19,21 @@ use crate::{
         probability::probabilities_kernel,
         trajectory::{
             apply_kraus_statevector_kernel, normalize_trajectory_state_kernel,
-            sample_trajectory_outcome_kernel, trajectory_probability_tree_leaves_kernel,
-            trajectory_probability_tree_level_kernel,
+            restore_trajectory_state_kernel, sample_trajectory_outcome_kernel,
+            trajectory_probability_tree_leaves_kernel, trajectory_probability_tree_level_kernel,
         },
     },
     simulator::{
         cpu::{initialize_rng, next_random},
-        trajectory::{validate_request, StochasticRequest, StochasticResult},
+        trajectory::{
+            gpu_initial_state_parts, increment_gpu_count, validate_request, PreparedChannel,
+            PreparedOperator, StochasticRequest, StochasticResult,
+        },
         InitialState, PlanBackendKind,
     },
     statevector::try_reserve_vec,
 };
 use cubecl::{calculate_cube_count_elemwise, prelude::*};
-
-struct PreparedOperator {
-    real: cubecl::server::Handle,
-    imaginary: cubecl::server::Handle,
-}
-
-struct PreparedChannel {
-    targets: cubecl::server::Handle,
-    dimension: usize,
-    target_count: usize,
-    operators: Vec<PreparedOperator>,
-}
 
 /// Execute independent f32 trajectories on Metal and return sparse counts.
 ///
@@ -214,24 +205,7 @@ fn initial_state_parts(
     initial: InitialState<'_>,
     len: usize,
 ) -> Result<(Vec<f32>, Vec<f32>), CoreError> {
-    let mut real = try_reserve_vec::<f32>(len)?;
-    let mut imaginary = try_reserve_vec::<f32>(len)?;
-    real.resize(len, 0.0);
-    imaginary.resize(len, 0.0);
-    match initial {
-        InitialState::Zero => real[0] = 1.0,
-        InitialState::Basis(index) => real[index] = 1.0,
-        InitialState::F32StateVector { re, im } => {
-            real.copy_from_slice(re);
-            imaginary.copy_from_slice(im);
-        }
-        InitialState::F64StateVector { .. } => {
-            return Err(CoreError::BackendExecutionFailed(
-                "validated Metal trajectory has f64 initial state".to_owned(),
-            ));
-        }
-    }
-    Ok((real, imaginary))
+    gpu_initial_state_parts(initial, len, "Metal")
 }
 
 fn prepare_channels(
@@ -400,8 +374,6 @@ fn launch_copy_state(
     state_im: &mut cubecl::server::Handle,
     len: usize,
 ) -> Result<(), CoreError> {
-    // A zero-target identity matrix would add needless runtime work; use two
-    // same-length device copies through a tiny inline CubeCL kernel below.
     let cube_dim = CubeDim::new(client, len);
     let cube_count = calculate_cube_count_elemwise(client, len, cube_dim);
     let address_type = required_address_type(len, &[logical_usize_lanes(len.saturating_sub(1))]);
@@ -409,7 +381,7 @@ fn launch_copy_state(
     // SAFETY: All four buffers are distinct allocations sized for `len` f32
     // values, and the validated launch covers each state index exactly once.
     launch_kernel("metal trajectory state reset launch failed", || unsafe {
-        copy_trajectory_state_kernel::launch_unchecked(
+        restore_trajectory_state_kernel::launch_unchecked::<f32>(
             client,
             cube_count,
             cube_dim,
@@ -421,22 +393,6 @@ fn launch_copy_state(
             len,
         );
     })
-}
-
-#[cube(launch_unchecked, address_type = "dynamic")]
-fn copy_trajectory_state_kernel(
-    initial_re: &[f32],
-    initial_im: &[f32],
-    state_re: &mut [f32],
-    state_im: &mut [f32],
-    len: usize,
-) {
-    let index = ABSOLUTE_POS;
-    if index >= len {
-        terminate!();
-    }
-    state_re[index] = initial_re[index];
-    state_im[index] = initial_im[index];
 }
 
 // Keep each checked device buffer and launch dimension explicit at this
@@ -470,7 +426,7 @@ fn launch_kraus(
     // dimensions derive from the prepared channel, and the address type is
     // validated for every indexed array.
     launch_kernel("metal trajectory Kraus kernel launch failed", || unsafe {
-        apply_kraus_statevector_kernel::launch_unchecked(
+        apply_kraus_statevector_kernel::launch_unchecked::<f32>(
             client,
             cube_count,
             cube_dim,
@@ -504,7 +460,7 @@ fn device_norm(
     // SAFETY: The two state planes and the distinct contribution buffer each
     // contain `len` f32 values; the validated launch covers every index once.
     launch_kernel("metal trajectory norm kernel launch failed", || unsafe {
-        probabilities_kernel::launch_unchecked(
+        probabilities_kernel::launch_unchecked::<f32, f32>(
             client,
             cube_count,
             cube_dim,
@@ -565,7 +521,7 @@ fn launch_normalize(
     // SAFETY: The distinct real and imaginary state planes each contain `len`
     // values, and each validated work item updates its own amplitude index.
     launch_kernel("metal trajectory normalization launch failed", || unsafe {
-        normalize_trajectory_state_kernel::launch_unchecked(
+        normalize_trajectory_state_kernel::launch_unchecked::<f32, f32>(
             client,
             cube_count,
             cube_dim,
@@ -673,19 +629,9 @@ fn launch_terminal_sample(
 }
 
 fn increment_count(counts: &mut Vec<(u64, u64)>, outcome: u64) -> Result<(), CoreError> {
-    match counts.binary_search_by_key(&outcome, |(index, _)| *index) {
-        Ok(index) => {
-            counts[index].1 =
-                counts[index]
-                    .1
-                    .checked_add(1)
-                    .ok_or(CoreError::ResourceSizeOverflow {
-                        operation: "Metal trajectory outcome count",
-                    })?;
-        }
-        Err(index) => counts.insert(index, (outcome, 1)),
-    }
-    Ok(())
+    increment_gpu_count(counts, outcome, || CoreError::ResourceSizeOverflow {
+        operation: "Metal trajectory outcome count",
+    })
 }
 
 #[cfg(test)]

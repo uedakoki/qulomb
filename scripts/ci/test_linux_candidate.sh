@@ -46,11 +46,16 @@ docker run --rm -i --platform linux/amd64 --cap-drop ALL --security-opt no-new-p
     --mount "type=bind,src=$bundle/built,dst=/wheels,readonly" \
     quay.io/pypa/manylinux_2_28_x86_64@sha256:39df0042d5cc900b085aa25a0659368b42a0006c54c474299b785b44c1b4ff82 \
     /bin/bash -euo pipefail -s <<'INSPECT'
-auditwheel show /wheels/*.whl
+auditwheel show --json /wheels/*.whl > /tmp/abi.json
+cat /tmp/abi.json
 mkdir /tmp/elf
 /opt/python/cp313-cp313/bin/python - <<'PY'
-import pathlib, zipfile
+import json, pathlib, zipfile
 wheel, = pathlib.Path('/wheels').glob('*.whl')
+abi = json.loads(pathlib.Path('/tmp/abi.json').read_text())
+if (abi['wheel'] != wheel.name or abi['overall_tag'] != 'manylinux_2_28_x86_64'
+        or abi['unsupported_isa'] or abi['external_libs']):
+    raise ValueError('wheel is incompatible with the manylinux baseline')
 with zipfile.ZipFile(wheel) as archive:
     name, = [n for n in archive.namelist() if n.startswith('qulomb/_native') and n.endswith('.so')]
     pathlib.Path('/tmp/elf/native.so').write_bytes(archive.read(name))
@@ -58,14 +63,14 @@ PY
 readelf --version-info /tmp/elf/native.so
 readelf --dynamic /tmp/elf/native.so > /tmp/dynamic
 cat /tmp/dynamic
-if grep -E 'RPATH|RUNPATH|libcuda|libvulkan|libnvrtc|libstdc\+\+|libpython' /tmp/dynamic; then exit 1; fi
+if grep -E 'RPATH|RUNPATH|libcuda|libvulkan|libnvrtc|libpython' /tmp/dynamic; then exit 1; fi
 readelf --version-info /tmp/elf/native.so | /opt/python/cp313-cp313/bin/python -c \
     'import re,sys; versions=re.findall(r"GLIBC_(\d+)\.(\d+)",sys.stdin.read()); assert versions and all(tuple(map(int,v)) <= (2,28) for v in versions)'
 /opt/python/cp313-cp313/bin/python - <<'PY'
 import pathlib, re
 needed = set(re.findall(r'\(NEEDED\).*\[([^]]+)\]', pathlib.Path('/tmp/dynamic').read_text()))
 allowed = {'libc.so.6', 'libm.so.6', 'libpthread.so.0', 'libdl.so.2', 'librt.so.1',
-           'libgcc_s.so.1', 'ld-linux-x86-64.so.2'}
+           'libgcc_s.so.1', 'libstdc++.so.6', 'ld-linux-x86-64.so.2'}
 if not needed or needed - allowed:
     raise ValueError(f'unexpected ELF runtime dependencies: {needed - allowed}')
 PY

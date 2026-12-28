@@ -304,6 +304,82 @@ impl MetalShotLayout {
     }
 }
 
+#[cfg(all(kani, target_pointer_width = "64"))]
+#[kani::proof]
+#[kani::unwind(2)]
+fn metal_measurement_host_descriptor_accepts_exact_u32_domain() {
+    let cbit: usize = kani::any();
+    let encode = MetalShotLayout::classical_descriptor(cbit);
+    let limit = 1u128 << 32;
+    if (cbit as u128) < limit {
+        assert_eq!(u128::from(encode.unwrap()), cbit as u128);
+    } else {
+        assert!(matches!(encode, Err(CoreError::UnsupportedCapability(_))));
+    }
+    kani::cover!(cbit == u32::MAX as usize);
+    kani::cover!(cbit == u32::MAX as usize + 1);
+}
+
+#[cfg(all(kani, target_pointer_width = "64"))]
+#[kani::proof]
+#[kani::unwind(64)]
+fn metal_shot_grid_matches_numerical_cover_at_common_metal_workgroup_widths() {
+    let work: usize = kani::any();
+    let units = 32u32 << (kani::any::<u8>() & 3);
+    let limit: u32 = kani::any();
+    let need = (work as u128 + u128::from(units) - 1) / u128::from(units);
+    let result = MetalShotGrid::checked(work, units, limit);
+    if need > u32::MAX as u128 {
+        assert!(matches!(
+            result,
+            Err(CoreError::ResourceSizeOverflow {
+                operation: "metal shot grid cube count"
+            })
+        ));
+    } else if need > limit as u128 {
+        assert!(matches!(result, Err(CoreError::UnsupportedCapability(_))));
+    } else {
+        let grid = result.unwrap();
+        assert_eq!(u128::from(grid.cubes), need);
+        if work == 0 {
+            assert_eq!(grid.last_index, 0);
+        } else {
+            assert_eq!(grid.last_index as u128 + 1, need * u128::from(units));
+            assert!(grid.last_index >= work - 1);
+            assert!((grid.last_index as u128) < work as u128 + u128::from(units) - 1);
+        }
+    }
+    kani::cover!(need > u32::MAX as u128);
+    kani::cover!(need <= u32::MAX as u128 && need > limit as u128);
+    kani::cover!(need == u32::MAX as u128 && limit == u32::MAX);
+}
+
+#[cfg(all(kani, target_pointer_width = "64"))]
+#[kani::proof]
+#[kani::unwind(2)]
+fn metal_shot_measurement_narrow_lanes_match_last_index_bounds() {
+    let shots: usize = kani::any();
+    let outcomes: usize = kani::any();
+    kani::assume(outcomes > 0);
+    let layout = MetalShotLayout {
+        shots,
+        max_outcomes: outcomes,
+        state_len: 1,
+        classical_limbs: 1,
+        state_row_bytes: 4,
+    };
+    let rng_fits = (shots as u128) <= 1u128 << 32;
+    let narrow = (outcomes as u128) <= 1u128 << 32;
+    assert_eq!(layout.validate_measurement_indices().is_ok(), rng_fits);
+    assert_eq!(
+        measurement_outcome_words(outcomes),
+        if narrow { 1 } else { 2 }
+    );
+    kani::cover!(rng_fits && narrow && shots == (1usize << 32) && outcomes == (1usize << 32));
+    kani::cover!(!rng_fits && shots == (1usize << 32) + 1 && outcomes == 1);
+    kani::cover!(rng_fits && !narrow && outcomes == (1usize << 32) + 1 && shots == 1);
+}
+
 #[cfg(all(test, target_pointer_width = "64"))]
 mod metal_shot_geometry_tests {
     use super::{

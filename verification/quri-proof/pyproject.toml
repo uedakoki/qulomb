@@ -1,0 +1,11 @@
+[project]
+name = "qulomb-quri-proof"
+version = "0.0.0"
+requires-python = ">=3.12"
+dependencies = [
+    "numpy==2.5.5",
+    "pytest",
+    "quri-parts-circuit==0.30.0",
+    "quri-parts-core==0.30.0",
+    "quri-parts-rust==0.30.0",
+]

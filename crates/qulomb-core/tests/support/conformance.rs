@@ -16,40 +16,20 @@ pub enum Backend {
     Metal,
     #[cfg(feature = "cuda")]
     Cuda,
+    #[cfg(feature = "vulkan")]
+    Vulkan,
 }
 
 impl Backend {
-    pub const fn supports_f64(self) -> bool {
-        matches!(self, Self::Cpu)
-    }
-
-    pub const fn supports_sampling_and_reduction(self) -> bool {
-        match self {
-            Self::Cpu => true,
-            #[cfg(feature = "metal")]
-            Self::Metal => true,
-            #[cfg(feature = "cuda")]
-            Self::Cuda => false,
-        }
-    }
-
-    pub const fn supports_no_readback(self) -> bool {
-        match self {
-            Self::Cpu => true,
-            #[cfg(feature = "metal")]
-            Self::Metal => true,
-            #[cfg(feature = "cuda")]
-            Self::Cuda => false,
-        }
-    }
-
     pub fn run(self, circuit: &Circuit, options: RunOptions<'_>) -> Result<StateVector, CoreError> {
         match self {
             Self::Cpu => simulator::cpu::run_with_options(circuit, options),
             #[cfg(feature = "metal")]
             Self::Metal => simulator::metal::run_with_options(circuit, options),
             #[cfg(feature = "cuda")]
-            Self::Cuda => simulator::run_cuda_f32(circuit, options, true),
+            Self::Cuda => simulator::run_cuda(circuit, options, true),
+            #[cfg(feature = "vulkan")]
+            Self::Vulkan => simulator::run_vulkan(circuit, options, true),
         }
     }
 
@@ -62,10 +42,8 @@ impl Backend {
             Self::Cpu => simulator::cpu::run_no_readback_with_options(circuit, options, true),
             #[cfg(feature = "metal")]
             Self::Metal => simulator::metal::run_no_readback_with_options(circuit, options, true),
-            #[cfg(feature = "cuda")]
-            Self::Cuda => Err(CoreError::UnsupportedCapability(
-                "cuda does not expose a no-readback statevector entrypoint",
-            )),
+            #[cfg(any(feature = "cuda", feature = "vulkan"))]
+            _ => self.prepare(circuit, options)?.run_no_readback(),
         }
     }
 
@@ -79,9 +57,9 @@ impl Backend {
             #[cfg(feature = "metal")]
             Self::Metal => simulator::metal::prepare_state(circuit, options, true),
             #[cfg(feature = "cuda")]
-            Self::Cuda => Err(CoreError::UnsupportedCapability(
-                "cuda does not expose prepared state",
-            )),
+            Self::Cuda => simulator::prepare_cuda(circuit, options, true),
+            #[cfg(feature = "vulkan")]
+            Self::Vulkan => simulator::prepare_vulkan(circuit, options, true),
         }
     }
 
@@ -126,10 +104,8 @@ impl Backend {
             Self::Metal => {
                 Ok(simulator::metal::sample_counts_with_metrics(circuit, shots, seed)?.counts)
             }
-            #[cfg(feature = "cuda")]
-            Self::Cuda => Err(CoreError::UnsupportedCapability(
-                "cuda does not support terminal sampling",
-            )),
+            #[cfg(any(feature = "cuda", feature = "vulkan"))]
+            _ => unreachable!("sampling is tested separately on these devices"),
         }
     }
 
@@ -143,10 +119,8 @@ impl Backend {
             Self::Cpu => simulator::cpu::run_shots(circuit, shots, precision, Some(0x409)),
             #[cfg(feature = "metal")]
             Self::Metal => simulator::metal::run_shots(circuit, shots, precision, Some(0x409)),
-            #[cfg(feature = "cuda")]
-            Self::Cuda => Err(CoreError::UnsupportedCapability(
-                "cuda does not support mid-circuit measurement",
-            )),
+            #[cfg(any(feature = "cuda", feature = "vulkan"))]
+            _ => unreachable!("sampling is tested separately on these devices"),
         }
     }
 
@@ -165,10 +139,11 @@ impl Backend {
                 circuit, terms,
             )?
             .expectations),
-            #[cfg(feature = "cuda")]
-            Self::Cuda => Err(CoreError::UnsupportedCapability(
-                "cuda does not support reductions",
-            )),
+            #[cfg(any(feature = "cuda", feature = "vulkan"))]
+            _ => Ok(self
+                .prepare(circuit, options)?
+                .multi_term_z_expectations(terms)?
+                .values),
         }
     }
 
@@ -187,10 +162,11 @@ impl Backend {
                 circuit, terms,
             )?
             .expectations),
-            #[cfg(feature = "cuda")]
-            Self::Cuda => Err(CoreError::UnsupportedCapability(
-                "cuda does not support reductions",
-            )),
+            #[cfg(any(feature = "cuda", feature = "vulkan"))]
+            _ => Ok(self
+                .prepare(circuit, options)?
+                .general_pauli_expectations(terms)?
+                .values),
         }
     }
 }
@@ -198,10 +174,43 @@ impl Backend {
 pub fn run_case(backend: Backend, precision: Precision) {
     gate_semantics_and_ordering(backend, precision);
     initial_state_and_result(backend, precision);
+    destructive_interference(backend, precision);
     probabilities_and_norm(backend, precision);
     sampling_and_measurement(backend, precision);
     reductions_and_prepared_state(backend, precision);
     no_readback_and_error_precedence(backend, precision);
+}
+
+fn destructive_interference(backend: Backend, precision: Precision) {
+    let mut builder = CircuitBuilder::new(1).unwrap();
+    builder.h(0).unwrap();
+    let re = [3.0 / 50.0_f64.sqrt(); 2];
+    let im = [4.0 / 50.0_f64.sqrt(); 2];
+    let narrow_re = re.map(|value| value as f32);
+    let narrow_im = im.map(|value| value as f32);
+    let input = match precision {
+        Precision::F32 => InitialState::F32StateVector {
+            re: &narrow_re,
+            im: &narrow_im,
+        },
+        Precision::F64 => InitialState::F64StateVector { re: &re, im: &im },
+    };
+    let state = backend
+        .run(&builder.build().unwrap(), options(precision, input))
+        .unwrap();
+    assert_amplitudes(&state, &[0.6, 0.0], &[0.8, 0.0], tolerance(precision));
+    let residual = probabilities(&state)[1];
+    #[cfg(feature = "vulkan")]
+    if backend == Backend::Vulkan {
+        // SPIR-V may contract one product with the subtraction.
+        let epsilon = match precision {
+            Precision::F32 => f64::from(f32::EPSILON),
+            Precision::F64 => f64::EPSILON,
+        };
+        assert!(residual <= epsilon * epsilon, "{precision:?}: {residual}");
+        return;
+    }
+    assert_eq!(residual, 0.0, "{backend:?} {precision:?}");
 }
 
 fn empty_circuit(n_qubits: usize) -> Circuit {
@@ -393,7 +402,6 @@ fn initial_state_and_result(backend: Backend, precision: Precision) {
             assert_amplitudes(&state, &[amplitude, -amplitude], &[0.0, 0.0], 1e-5);
         }
         Precision::F64 => {
-            assert!(backend.supports_f64());
             let re = [0.0_f64, 1.0, 0.0, 0.0];
             let im = [0.0_f64; 4];
             let state = backend
@@ -447,18 +455,20 @@ fn sampling_and_measurement(backend: Backend, precision: Precision) {
         )
         .unwrap_err();
     let expected = match backend {
-        Backend::Cpu => CoreError::UnsupportedCapability("measurement requires run_shots"),
-        #[cfg(feature = "metal")]
-        Backend::Metal => CoreError::UnsupportedCapability("measurement requires run_shots"),
         #[cfg(feature = "cuda")]
-        Backend::Cuda => {
+        Backend::Cuda if precision == Precision::F32 => {
             CoreError::UnsupportedCapability("cuda gate is outside the f32 core parity contract")
         }
+        _ => CoreError::UnsupportedCapability("measurement requires run_shots"),
     };
     assert_eq!(error, expected);
 
-    if !backend.supports_sampling_and_reduction() {
-        return;
+    match backend {
+        Backend::Cpu => {}
+        #[cfg(feature = "metal")]
+        Backend::Metal => {}
+        #[cfg(any(feature = "cuda", feature = "vulkan"))]
+        _ => return,
     }
 
     let mut h = CircuitBuilder::new(1).unwrap();
@@ -484,10 +494,6 @@ fn sampling_and_measurement(backend: Backend, precision: Precision) {
 }
 
 fn reductions_and_prepared_state(backend: Backend, precision: Precision) {
-    if !backend.supports_sampling_and_reduction() {
-        return;
-    }
-
     let mut builder = CircuitBuilder::new(2).unwrap();
     builder.x(0).unwrap();
     let circuit = builder.build().unwrap();
@@ -524,11 +530,9 @@ fn reductions_and_prepared_state(backend: Backend, precision: Precision) {
 
 fn no_readback_and_error_precedence(backend: Backend, precision: Precision) {
     let circuit = empty_circuit(1);
-    if backend.supports_no_readback() {
-        backend
-            .run_no_readback(&circuit, options(precision, InitialState::Zero))
-            .unwrap();
-    }
+    backend
+        .run_no_readback(&circuit, options(precision, InitialState::Zero))
+        .unwrap();
 
     let shape = backend.run(
         &circuit,
@@ -547,21 +551,15 @@ fn no_readback_and_error_precedence(backend: Backend, precision: Precision) {
         ))
     );
 
-    #[cfg(any(feature = "metal", feature = "cuda"))]
-    if !backend.supports_f64() {
+    #[cfg(feature = "metal")]
+    if backend == Backend::Metal {
         let unsupported = backend.run(&circuit, options(Precision::F64, InitialState::Zero));
-        let expected = match backend {
-            #[cfg(feature = "metal")]
-            Backend::Metal => CoreError::UnsupportedCapability(
+        assert_eq!(
+            unsupported.unwrap_err(),
+            CoreError::UnsupportedCapability(
                 "unsupported precision for device: metal does not support f64",
-            ),
-            #[cfg(feature = "cuda")]
-            Backend::Cuda => CoreError::UnsupportedCapability(
-                "unsupported precision for device: cuda does not support f64",
-            ),
-            Backend::Cpu => unreachable!("CPU supports f64"),
-        };
-        assert_eq!(unsupported.unwrap_err(), expected);
+            )
+        );
     }
 
     let overflow = empty_circuit(usize::BITS as usize - 1);

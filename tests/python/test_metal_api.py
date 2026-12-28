@@ -6,6 +6,8 @@ import numpy as np
 import pytest
 from qulomb import Circuit, CircuitBuilder, DeviceUnavailableError, Simulator
 
+from tests.support.marginal import assert_marginal_preserves_small_weights
+
 _MEASUREMENT_FIXTURE: dict[str, Any] = json.loads(
     (Path(__file__).parents[1] / "fixtures" / "mid_circuit_measurement_cases.json").read_text()
 )
@@ -249,6 +251,11 @@ def test_metal_prepared_marginal_sums_shared_outcomes(
         assert values == expected
     finally:
         prepared.dispose()
+
+
+@pytest.mark.requires_metal
+def test_metal_prepared_marginal_preserves_small_weights() -> None:
+    assert_marginal_preserves_small_weights("metal", "f32")
 
 
 @pytest.mark.requires_metal

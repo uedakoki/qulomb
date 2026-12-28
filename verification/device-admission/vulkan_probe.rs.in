@@ -1,0 +1,195 @@
+// Supply an admitted request and record the actual host calls, without a GPU.
+#![allow(dead_code)]
+use std::cell::{Cell, RefCell};
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::rc::Rc;
+
+#[derive(Debug)]
+enum CoreError {
+    ResourceAllocationFailed { requested_bytes: usize, message: String },
+    ResourceSizeOverflow { operation: &'static str },
+    BackendExecutionFailed(String),
+}
+
+@HOST@
+
+mod cubecl {
+    pub mod server { pub type Handle<'a> = std::rc::Rc<super::super::Lease<'a>>; }
+    pub mod future { pub fn block_on<T>(value: T) -> T { value } }
+}
+use cubecl::server::Handle;
+
+trait AsBytes {
+    fn as_bytes(values: &[f32]) -> Vec<u8>;
+    fn from_bytes(bytes: &[u8]) -> &[f32];
+}
+impl AsBytes for f32 {
+    fn as_bytes(values: &[f32]) -> Vec<u8> {
+        values.iter().flat_map(|v| v.to_ne_bytes()).collect()
+    }
+    fn from_bytes(bytes: &[u8]) -> &[f32] {
+        // SAFETY: all f32 bit patterns are valid; decode checks size and alignment.
+        let (head, values, tail) = unsafe { bytes.align_to::<f32>() };
+        assert!(head.is_empty() && tail.is_empty());
+        values
+    }
+}
+
+struct Client {
+    fail: usize,
+    next: Cell<usize>,
+    drops: RefCell<Vec<usize>>,
+}
+struct Lease<'a>(&'a Client, usize);
+impl Drop for Lease<'_> {
+    fn drop(&mut self) { self.0.drops.borrow_mut().push(self.1); }
+}
+
+impl Client {
+    fn visit(&self, stage: usize) {
+        assert_eq!(self.next.replace(stage + 1), stage);
+        if self.fail == stage { panic!("injected failure"); }
+    }
+    fn create_from_slice(&self, bytes: Vec<u8>) -> Handle<'_> {
+        assert_eq!(bytes, f32::as_bytes(&[self.next.get() as f32; 8]));
+        self.empty(bytes.len())
+    }
+    fn empty(&self, bytes: usize) -> Handle<'_> {
+        let id = self.next.get();
+        assert_eq!(bytes, [32, 32, 32, 32, 4][id]);
+        self.visit(id);
+        Rc::new(Lease(self, id))
+    }
+    fn sync(&self) -> Result<(), String> {
+        self.visit(13);
+        if self.fail == 19 { Err("deferred".into()) } else { Ok(()) }
+    }
+    fn read_one_unchecked(&self, h: Handle) -> Vec<u8> {
+        self.visit(if h.1 == 4 { 17 } else { 14 + h.1 });
+        match h.1 {
+            0 => f32::as_bytes(&[0.25; 8]),
+            1 if self.fail == 20 => vec![0; 31],
+            1 => f32::as_bytes(&[-0.25; 8]),
+            2 => f32::as_bytes(&[0.125; 8]),
+            4 => f32::as_bytes(&[if self.fail == 21 { f32::NAN } else { -0.5 }]),
+            _ => panic!("wrong readback handle"),
+        }
+    }
+}
+
+struct Plan([Gate; 2]);
+impl Plan {
+    fn circuit(&self) -> &Self { self }
+    fn gates(&self) -> &[Gate] { &self.0 }
+}
+enum Gate { Single, Cnot { control: usize, target: usize } }
+struct Matrix;
+impl Matrix { fn kernel_entries(self) -> [f32; 8] { [0.; 8] } }
+impl Gate {
+    fn single_qubit_matrix(&self) -> Option<(usize, Matrix)> {
+        matches!(self, Self::Single).then_some((1, Matrix))
+    }
+}
+#[derive(Clone, Debug, PartialEq)]
+enum CubeCount { Static(u32, u32, u32) }
+#[derive(Clone, Copy)]
+struct CubeDim(u32);
+impl CubeDim { fn new_1d(x: u32) -> Self { Self(x) } }
+enum AddressType { U32 }
+struct BufferArg;
+impl BufferArg {
+    unsafe fn from_raw_parts(h: Handle, len: usize) -> usize {
+        assert_eq!(len, if h.1 == 4 { 1 } else { 8 });
+        h.1
+    }
+}
+
+// Only the six external launch endpoints are substituted. The arguments,
+// loop, error wrappers and propagation are all part of execute.
+trait VulkanScalar {}
+impl VulkanScalar for f32 {}
+macro_rules! endpoint {
+    ($name:ident $(<$($scalar:ident),+>)?, $step:expr, ($($arg:ident : $ty:ty),*), $check:expr) => {
+        pub mod $name {
+            use super::*;
+            pub(crate) unsafe fn launch_unchecked$(<$($scalar: VulkanScalar),+>)?(
+                client: &Client, count: CubeCount, dim: CubeDim, _: AddressType, $($arg: $ty),*
+            ) {
+                let step = $step;
+                assert_eq!(count, CubeCount::Static(1, 1, 1));
+                assert_eq!(dim.0, if step == 12 { 1 } else { WORKGROUP });
+                assert!($check);
+                client.visit(step);
+            }
+        }
+    }
+}
+mod kernels {
+    use super::*;
+    pub mod single_qubit {
+        use super::*;
+        endpoint!(apply_single_qubit_kernel<F>, 5, (r:usize, i:usize, low:u32, high:u32, n:usize,
+            _a:f32, _b:f32, _c:f32, _d:f32, _e:f32, _f:f32, _g:f32, _h:f32),
+            (r,i,low,high,n) == (0,1,2,0,4));
+    }
+    pub mod controlled {
+        use super::*;
+        endpoint!(apply_cnot_kernel<F>, 6, (r:usize, i:usize, c:u32, ch:u32, t:u32, th:u32, n:usize),
+            (r,i,c,ch,t,th,n) == (0,1,1,0,2,0,8));
+    }
+    pub mod probability {
+        use super::*;
+        endpoint!(probabilities_kernel<F, A>, 7, (r:usize, i:usize, p:usize, n:usize), (r,i,p,n) == (0,1,2,8));
+    }
+    pub mod pauli_expectation {
+        use super::*;
+        endpoint!(z_expectation_contributions_kernel, 8,
+            (r:usize, i:usize, z:usize, low:u32, high:u32, n:usize), (r,i,z,low,high,n) == (0,1,3,4,0,8));
+        endpoint!(pairwise_sum_kernel, match stride { 4 => 9, 2 => 10, 1 => 11, _ => unreachable!() },
+            (z:usize, stride:usize, n:usize), (z,n) == (3,8));
+        endpoint!(copy_expectation_scalar_kernel, 12, (z:usize, scalar:usize, slot:usize),
+            (z,scalar,slot) == (3,4,0));
+    }
+}
+
+fn execute(client: &Client) -> Result<VulkanResult, CoreError> {
+    let plan = Plan([Gate::Single, Gate::Cnot { control: 1, target: 2 }]);
+    let (len, z_target) = (8usize, 2usize);
+    let bytes = checked_bytes(len)?;
+    let mut state = StateVector { storage: StateVectorStorage::F32 { re: vec![0.; len], im: vec![1.; len] } };
+    @EXECUTE@
+
+fn main() {
+    std::panic::set_hook(Box::new(|info| {
+        if !info.to_string().contains("injected failure") { eprintln!("{info}"); }
+    }));
+    for fail in 0..=21 {
+        let client = Client { fail, next: Cell::new(0), drops: RefCell::default() };
+        let result = execute(&client);
+        let stop = if fail == 19 { 14 } else { (fail + 1).min(18) };
+        assert_eq!(client.next.get(), stop, "continued after failure at {fail}");
+        let mut dropped = client.drops.into_inner();
+        dropped.sort_unstable();
+        assert_eq!(dropped, (0..fail.min(5)).collect::<Vec<_>>());
+        match (fail, result) {
+            (0..=4, Err(CoreError::ResourceAllocationFailed { requested_bytes, message })) => {
+                assert_eq!(requested_bytes, if fail == 4 { 4 } else { 32 });
+                assert_eq!(message, "vulkan buffer allocation panicked");
+            }
+            (5..=17 | 19..=21, Err(CoreError::BackendExecutionFailed(reason))) => {
+                let stage = match fail { 5..=12 => "kernel dispatch", 13 => "sync",
+                    19 => "synchronization failed: deferred", 20 => "shape/alignment",
+                    21 => "non-finite", _ => "readback" };
+                assert!(reason.contains(stage), "wrong failure at {fail}: {reason}");
+            }
+            (18, Ok(result)) => {
+                let StateVectorParts::F32 { re, im } = result.state.parts() else { panic!() };
+                assert_eq!(re, &[0.25; 8], "wrong real plane");
+                assert_eq!(im, &[-0.25; 8], "wrong imaginary plane");
+                assert_eq!(result.probabilities, [0.125; 8]);
+                assert_eq!(result.z_expectation, -0.5);
+            }
+            (_, other) => panic!("unexpected result at {fail}: {:?}", other.err()),
+        }
+    }
+}

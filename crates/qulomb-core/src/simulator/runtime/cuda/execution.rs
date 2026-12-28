@@ -1,14 +1,23 @@
 //! Private CUDA execution orchestration and result/readback handling.
 
-use crate::simulator::wide_measurement::{WideShot, WideTree};
+use crate::simulator::runtime::rotation::{launch_rotation_run, rotation_run};
+use crate::simulator::runtime::shots::{self, Measurement as CudaShotMeasurement};
 use crate::{
     error::CoreError,
     gate::Gate,
     simulator::{fusion::LoweredOperation, Pauli, PreparedReductionResult},
-    statevector::{logical_qubit_mask, try_reserve_vec},
+    statevector::try_reserve_vec,
+};
+use cubecl::{
+    prelude::{AddressType, Client, CubeCount, CubeDim},
+    server::Handle,
 };
 
 use crate::simulator::resource::measurement_outcome_words;
+use crate::simulator::runtime::{
+    folded::{self, Backend},
+    pauli::{general_pauli_masks, pairwise_dispatch_count, z_qubit_parity_mask},
+};
 
 use std::{
     sync::atomic::{AtomicU64, Ordering},
@@ -23,13 +32,6 @@ use super::{
 
 static CUDA_SHOT_RNG_NONCE: AtomicU64 = AtomicU64::new(0);
 
-struct CudaShotMeasurement {
-    targets: cubecl::server::Handle,
-    cbits: cubecl::server::Handle,
-    target_count: usize,
-    outcome_count: usize,
-}
-
 struct CudaShotMeasurementInput {
     targets: Vec<u8>,
     cbits: Vec<u8>,
@@ -40,7 +42,6 @@ struct CudaShotMeasurementInput {
 
 struct CudaShotLayout {
     state_len: usize,
-    state_bytes: usize,
     probability_bytes: usize,
     outcome_bytes: usize,
     classical_words: usize,
@@ -165,7 +166,22 @@ impl CudaDispatch {
         };
 
         if let Some(operations) = request.fused_operations {
-            for operation in operations {
+            let mut remaining = operations;
+            while let Some((operation, tail)) = remaining.split_first() {
+                if let Some(run) = rotation_run(remaining, len) {
+                    catch_stage("cuda", LifecycleStage::Launch, || {
+                        launch_rotation_run(
+                            context.client(),
+                            &buffers.real,
+                            &buffers.imag,
+                            len,
+                            &run,
+                        )
+                    })?;
+                    remaining = &remaining[run.count..];
+                    continue;
+                }
+                remaining = tail;
                 match operation {
                     LoweredOperation::FusedSingleQubitRun(run) => {
                         for target_matrix in run.target_matrices() {
@@ -292,173 +308,124 @@ fn run_cuda_shots(
     let context = dispatch.initialize_client()?;
     preflight_shot_device_allocations(&context, &layout, circuit.gates())?;
 
-    let max_outcomes = layout.probability_bytes / size_of::<f32>();
-    let largest_wide = WideTree::checked(1, max_outcomes)?;
-    if let Some(tree) = &largest_wide {
-        resource::preflight_allocation(tree.bytes(), resource::max_allocation_bytes(&context)?)?;
-        tree.check_launch_sizes(|work, operands| {
-            kernels::wide_geometry(&context, work, operands.max(max_outcomes)).map(|_| ())
-        })?;
-    }
-    let wide_storage = largest_wide
-        .as_ref()
-        .map(|tree| {
-            resource::catch_resource_stage(tree.bytes(), || {
-                resource::allocate_empty(&context, tree.bytes())
-            })
-        })
-        .transpose()?;
-    let mut buffers = resource::catch_resource_stage(layout.state_bytes, || {
-        resource::CudaStateBuffers::allocate_empty(&context, layout.state_len)
-    })?;
-    let mut scratch = if layout.needs_unitary_scratch {
-        Some(resource::catch_resource_stage(layout.state_bytes, || {
-            resource::CudaStateBuffers::allocate_empty(&context, layout.state_len)
-        })?)
-    } else {
-        None
-    };
-    let probabilities = resource::catch_resource_stage(layout.probability_bytes, || {
-        resource::allocate_empty(&context, layout.probability_bytes)
-    })?;
-    let outcomes = resource::catch_resource_stage(layout.outcome_bytes, || {
-        resource::allocate_empty(&context, layout.outcome_bytes)
-    })?;
-    let classical = resource::catch_resource_stage(layout.classical_bytes, || {
-        resource::allocate_empty(&context, layout.classical_bytes)
-    })?;
-    let status = resource::catch_resource_stage(std::mem::size_of::<u32>(), || {
-        resource::allocate_empty(&context, std::mem::size_of::<u32>())
-    })?;
-
     layout.upload_measurements(&context)?;
     let actual_seed = cuda_shot_seed(seed)?;
-    let mut counts: crate::simulator::cpu::ShotCounts = Vec::new();
-    for shot in 0..shots {
-        catch_stage("cuda", LifecycleStage::Launch, || {
-            kernels::launch_initialize_shot(
-                &context,
-                &buffers,
-                &classical,
-                &status,
-                layout.state_len,
-                layout.classical_words,
-            )
-        })?;
-        let mut measurement_ordinal = 0usize;
-        for gate in circuit.gates() {
-            if matches!(gate, Gate::Measurement { .. }) {
-                let measurement = layout
-                    .device_measurements
-                    .get(measurement_ordinal)
-                    .ok_or_else(|| {
-                        CoreError::BackendExecutionFailed(
-                            "CUDA shot measurement descriptors are incomplete".to_owned(),
-                        )
-                    })?;
-                catch_stage("cuda", LifecycleStage::Launch, || {
-                    if let Some(tree) = WideTree::checked(1, measurement.outcome_count)
-                        .map_err(|e| e.to_string())?
-                    {
-                        let tree_handle = wide_storage
-                            .as_ref()
-                            .ok_or("CUDA wide shot storage missing")?;
-                        let shot_offset = u32::try_from(shot).map_err(|e| e.to_string())?;
-                        let ordinal =
-                            u32::try_from(measurement_ordinal).map_err(|e| e.to_string())?;
-                        WideShot {
-                            real: &buffers.real,
-                            imaginary: &buffers.imag,
-                            bins: &probabilities,
-                            tree_handle,
-                            selected: &outcomes,
-                            classical: &classical,
-                            status: &status,
-                            targets: &measurement.targets,
-                            cbits: &measurement.cbits,
-                            row_stride: layout.state_len,
-                            state_len: layout.state_len,
-                            target_count: measurement.target_count,
-                            outcomes: measurement.outcome_count,
-                            classical_words: layout.classical_words,
-                            seed: actual_seed,
-                            shot_offset,
-                            ordinal,
-                        }
-                        .enqueue(context.client(), &tree, |work, operands| {
-                            kernels::wide_geometry(&context, work, operands)
-                        })
-                        .map_err(|e| e.to_string())?;
-                    } else {
-                        kernels::launch_measurement_probabilities(
-                            &context,
-                            &buffers,
-                            &probabilities,
-                            &measurement.targets,
-                            layout.state_len,
-                            measurement.target_count,
-                            measurement.outcome_count,
-                        )?;
-                        kernels::launch_measurement_sample_write(
-                            &context,
-                            &probabilities,
-                            &outcomes,
-                            &classical,
-                            &status,
-                            &measurement.targets,
-                            &measurement.cbits,
-                            measurement.target_count,
-                            measurement.outcome_count,
-                            layout.classical_words,
-                            actual_seed,
-                            shot,
-                            measurement_ordinal,
-                        )?;
-                    }
-                    kernels::launch_measurement_collapse(
-                        &context,
-                        &buffers,
-                        &outcomes,
-                        &probabilities,
-                        &measurement.targets,
-                        layout.state_len,
-                        measurement.target_count,
-                        measurement.outcome_count,
-                    )
-                })?;
-                measurement_ordinal =
-                    measurement_ordinal
-                        .checked_add(1)
-                        .ok_or(CoreError::ResourceSizeOverflow {
-                            operation: "CUDA measurement ordinal",
-                        })?;
-            } else {
-                kernels::execute_prepared_gate(
-                    &context,
-                    &mut buffers,
-                    layout.state_len,
-                    gate,
-                    &mut scratch,
-                )?;
-            }
-        }
+    let mut backend = CudaShotBackend {
+        context: &context,
+        layout: &layout,
+    };
+    shots::run(
+        &mut backend,
+        circuit.gates(),
+        shots,
+        actual_seed,
+        &layout.device_measurements,
+        shots::Layout {
+            state_len: layout.state_len,
+            classical_words: layout.classical_words,
+            scratch: layout.needs_unitary_scratch,
+            sparse: false,
+        },
+    )
+}
 
-        sync_client(
-            &context,
-            &[&status, &classical, &buffers.real, &buffers.imag],
-        )?;
-        let status_value = read_u32_buffer(&context, &status, 1, "CUDA shot status")?[0];
-        if status_value != 0 {
+struct CudaShotBackend<'a> {
+    context: &'a CudaContext,
+    layout: &'a CudaShotLayout,
+}
+
+impl shots::Backend for CudaShotBackend<'_> {
+    fn client(&self) -> &Client {
+        self.context.client()
+    }
+
+    fn preflight(&self, bytes: usize) -> Result<(), CoreError> {
+        resource::preflight_allocation(bytes, resource::max_allocation_bytes(self.context)?)
+    }
+
+    fn allocate(&self, bytes: usize) -> Result<Handle, CoreError> {
+        resource::catch_resource_stage(bytes, || resource::allocate_empty(self.context, bytes))
+    }
+
+    fn geometry(
+        &self,
+        work: usize,
+        operands: usize,
+    ) -> Result<(CubeCount, CubeDim, AddressType), CoreError> {
+        kernels::wide_geometry(self.context, work, operands)
+    }
+
+    fn launch(&self, _message: &'static str, run: impl FnOnce()) -> Result<(), CoreError> {
+        catch_stage("cuda", LifecycleStage::Launch, || {
+            run();
+            Ok(())
+        })
+    }
+
+    fn gate(
+        &self,
+        state: &mut shots::State,
+        scratch: &mut Option<shots::State>,
+        len: usize,
+        gate: &Gate,
+    ) -> Result<(), CoreError> {
+        let buffers = |s: &shots::State| resource::CudaStateBuffers {
+            real: s.real.clone(),
+            imag: s.imag.clone(),
+        };
+        let mut active = buffers(state);
+        let mut spare = scratch.as_ref().map(buffers);
+        kernels::execute_prepared_gate(self.context, &mut active, len, gate, &mut spare)?;
+        // Dense unitaries exchange the buffers. Keep both bindings for the next gate.
+        state.real = active.real;
+        state.imag = active.imag;
+        *scratch = spare.map(|s| shots::State {
+            real: s.real,
+            imag: s.imag,
+        });
+        Ok(())
+    }
+
+    fn finish(
+        &mut self,
+        state: &shots::State,
+        status: &Handle,
+        classical: &Handle,
+        shots: usize,
+    ) -> Result<crate::simulator::cpu::ShotCounts, CoreError> {
+        sync_client(self.context, &[status, classical, &state.real, &state.imag])?;
+        let statuses = read_u32_buffer(self.context, status, shots, "CUDA shot status")?;
+        if let Some(status_value) = statuses.into_iter().find(|&status| status != 0) {
             return Err(cuda_measurement_status_error(status_value));
         }
+        let word_count = shots.checked_mul(self.layout.classical_words).ok_or(
+            CoreError::ResourceSizeOverflow {
+                operation: "CUDA batched classical register words",
+            },
+        )?;
         let words = read_u32_buffer(
-            &context,
-            &classical,
-            layout.classical_words,
+            self.context,
+            classical,
+            word_count,
             "CUDA shot classical register",
         )?;
-        let mut key = try_reserve_vec::<u64>(layout.classical_limbs)?;
-        for limb in 0..layout.classical_limbs {
+        decode_cuda_shot_counts(
+            &words,
+            self.layout.classical_words,
+            self.layout.classical_limbs,
+        )
+    }
+}
+
+fn decode_cuda_shot_counts(
+    words: &[u32],
+    classical_words: usize,
+    classical_limbs: usize,
+) -> Result<crate::simulator::cpu::ShotCounts, CoreError> {
+    let mut counts: crate::simulator::cpu::ShotCounts = Vec::new();
+    for words in words.chunks_exact(classical_words) {
+        let mut key = try_reserve_vec::<u64>(classical_limbs)?;
+        for limb in 0..classical_limbs {
             let word = limb.checked_mul(2).ok_or(CoreError::ResourceSizeOverflow {
                 operation: "CUDA classical register limb index",
             })?;
@@ -583,7 +550,7 @@ fn preflight_cuda_shots(
             },
         }
     }
-    if shots > 0 {
+    if measurement_count != 0 && shots > 0 {
         u32::try_from(shots - 1).map_err(|_| CoreError::ResourceSizeOverflow {
             operation: "CUDA shot RNG index range",
         })?;
@@ -591,7 +558,7 @@ fn preflight_cuda_shots(
 
     validate_measurement_count(measurement_count)?;
     let state_len = crate::statevector::state_len(n_qubits)?;
-    let state_bytes = resource::state_buffers_bytes(state_len)?;
+    resource::state_buffers_bytes(state_len)?;
     let classical_words = if measurement_count == 0 {
         0
     } else {
@@ -686,7 +653,6 @@ fn preflight_cuda_shots(
         })?;
     Ok(CudaShotLayout {
         state_len,
-        state_bytes,
         probability_bytes,
         outcome_bytes,
         classical_words,
@@ -797,10 +763,18 @@ fn read_u32_buffer(
             .ok_or(CoreError::ResourceSizeOverflow {
                 operation: "CUDA compact shot readback bytes",
             })?;
+    let trim = handle
+        .size_in_used()
+        .checked_sub(expected_bytes as u64)
+        .ok_or_else(|| {
+            CoreError::BackendExecutionFailed(format!(
+                "{readback_context} is shorter than the active batch"
+            ))
+        })?;
     let bytes = catch_stage("cuda", LifecycleStage::Readback, || {
         context
             .client()
-            .read_one(handle.clone())
+            .read_one(handle.clone().offset_end(trim))
             .map_err(|error| error.to_string())
     })?;
     if bytes.len() != expected_bytes {
@@ -893,7 +867,10 @@ impl PreparedCudaState {
         n_qubits: usize,
         terms: &[Vec<(Pauli, usize)>],
     ) -> Result<PreparedReductionResult, CoreError> {
-        let masks = general_pauli_masks(n_qubits, terms)?;
+        let masks = general_pauli_masks(n_qubits, terms, true)?;
+        if folded::supports(self.len) {
+            return folded::evaluate(self, &masks);
+        }
         prepared_pairwise_expectations(self, &masks, "prepared CUDA General Pauli expectations")
     }
 
@@ -903,7 +880,7 @@ impl PreparedCudaState {
         n_qubits: usize,
         z_qubits: &[usize],
     ) -> Result<PreparedReductionResult, CoreError> {
-        let mask = z_qubit_parity_mask(n_qubits, z_qubits)?;
+        let mask = z_qubit_parity_mask(n_qubits, z_qubits, true)?;
         prepared_pairwise_expectations(self, &[mask], "prepared CUDA expectation scalar")
     }
 
@@ -915,7 +892,7 @@ impl PreparedCudaState {
     ) -> Result<PreparedReductionResult, CoreError> {
         let masks = z_qubit_terms
             .iter()
-            .map(|z_qubits| z_qubit_parity_mask(n_qubits, z_qubits))
+            .map(|z_qubits| z_qubit_parity_mask(n_qubits, z_qubits, true))
             .collect::<Result<Vec<_>, _>>()?;
         prepared_pairwise_expectations(self, &masks, "prepared CUDA Z expectations")
     }
@@ -956,7 +933,7 @@ where
             })?;
     let (dispatches_per_term, reduction_dispatch_count) =
         checked_prepared_pairwise_dispatch_count(state.len, expectation_count)?;
-    let mut values = try_reserve_vec::<f64>(expectation_count)?;
+    let values = try_reserve_vec::<f64>(expectation_count)?;
 
     let output_handle = resource::catch_resource_stage(output_bytes, || {
         resource::allocate_empty(&state.context, output_bytes)
@@ -978,32 +955,90 @@ where
         })?;
     }
 
-    sync_client(&state.context, &[&output_handle])?;
-    let transfer_started = Instant::now();
-    let readback = catch_stage("cuda", LifecycleStage::Readback, || {
-        state
-            .context
-            .client()
-            .read_one(output_handle.clone())
-            .map_err(|error| error.to_string())
-    })?;
-    let host_device_transfer_seconds = transfer_started.elapsed().as_secs_f64();
-    let host_device_transfer_bytes = readback.len();
-    let values_readback = decode_f32_readback(
-        &readback,
+    state.read_expectations(
+        output_handle,
         expectation_count,
         readback_context,
-        "expectations",
-    )
-    .map_err(|detail| CoreError::BackendExecutionFailed(detail.to_owned()))?;
-    values.extend(values_readback.into_iter().map(f64::from));
-    Ok(PreparedReductionResult {
         values,
-        host_device_transfer_seconds,
-        host_device_transfer_bytes,
         reduction_dispatch_count,
-        temporary_buffer_bytes: contribution_bytes,
-    })
+        contribution_bytes,
+    )
+}
+
+impl folded::Backend for PreparedCudaState {
+    fn planes(&self) -> folded::Planes<'_> {
+        folded::Planes {
+            client: self.context.client(),
+            re_handle: &self.buffers.real,
+            im_handle: &self.buffers.imag,
+            len: self.len,
+        }
+    }
+
+    fn allocate(
+        &self,
+        output_bytes: usize,
+        scratch_bytes: usize,
+        extent: usize,
+    ) -> Result<folded::Buffers, CoreError> {
+        let limit = resource::max_allocation_bytes(&self.context)?;
+        resource::preflight_allocation(output_bytes, limit)?;
+        resource::preflight_allocation(scratch_bytes, limit)?;
+        let address = catch_stage("cuda", LifecycleStage::Launch, || {
+            kernels::cuda_address_type(&self.context, extent, &[])
+        })?;
+        let allocate = |bytes| {
+            resource::catch_resource_stage(bytes, || resource::allocate_empty(&self.context, bytes))
+        };
+        Ok(folded::Buffers {
+            address,
+            scratch: allocate(scratch_bytes)?,
+            output: allocate(output_bytes)?,
+        })
+    }
+
+    fn launch(&self, _message: &'static str, run: impl FnOnce()) -> Result<(), CoreError> {
+        catch_stage("cuda", LifecycleStage::Launch, || {
+            run();
+            Ok(())
+        })
+    }
+
+    fn read_expectations(
+        &self,
+        output_handle: cubecl::server::Handle,
+        expectation_count: usize,
+        readback_context: &'static str,
+        mut values: Vec<f64>,
+        reduction_dispatch_count: usize,
+        temporary_buffer_bytes: usize,
+    ) -> Result<PreparedReductionResult, CoreError> {
+        sync_client(&self.context, &[&output_handle])?;
+        let transfer_started = Instant::now();
+        let readback = catch_stage("cuda", LifecycleStage::Readback, || {
+            self.context
+                .client()
+                .read_one(output_handle.clone())
+                .map_err(|error| error.to_string())
+        })?;
+        let host_device_transfer_seconds = transfer_started.elapsed().as_secs_f64();
+        let host_device_transfer_bytes = readback.len();
+        let values_readback = decode_f32_readback(
+            &readback,
+            expectation_count,
+            readback_context,
+            "expectations",
+        )
+        .map_err(|detail| CoreError::BackendExecutionFailed(detail.to_owned()))?;
+        values.extend(values_readback.into_iter().map(f64::from));
+        Ok(PreparedReductionResult {
+            values,
+            host_device_transfer_seconds,
+            host_device_transfer_bytes,
+            reduction_dispatch_count,
+            temporary_buffer_bytes,
+        })
+    }
 }
 
 fn reduce_term<T: Copy + Into<CudaReductionTerm>>(
@@ -1105,88 +1140,12 @@ fn checked_prepared_pairwise_dispatch_count(
     state_len: usize,
     term_count: usize,
 ) -> Result<(usize, usize), CoreError> {
-    let mut stride =
-        state_len
-            .checked_next_power_of_two()
-            .ok_or(CoreError::ResourceSizeOverflow {
-                operation: "prepared CUDA pairwise padded reduction length",
-            })?
-            / 2;
-    let mut dispatches_per_term = 0usize;
-    while stride > 0 {
-        dispatches_per_term =
-            dispatches_per_term
-                .checked_add(1)
-                .ok_or(CoreError::ResourceSizeOverflow {
-                    operation: "prepared CUDA dispatches per term",
-                })?;
-        stride /= 2;
-    }
-    let total_dispatches =
-        term_count
-            .checked_mul(dispatches_per_term)
-            .ok_or(CoreError::ResourceSizeOverflow {
-                operation: "prepared CUDA reduction dispatch count",
-            })?;
-    Ok((dispatches_per_term, total_dispatches))
-}
-
-fn z_qubit_parity_mask(n_qubits: usize, z_qubits: &[usize]) -> Result<u64, CoreError> {
-    let mut mask = 0u64;
-    for &qubit in z_qubits {
-        if qubit >= n_qubits {
-            return Err(CoreError::QubitOutOfRange(qubit));
-        }
-        let bit = logical_qubit_mask(qubit)?;
-        if mask & bit != 0 {
-            return Err(CoreError::UnsupportedCapability(
-                "single_term_z_expectation requires unique Z qubits",
-            ));
-        }
-        mask |= bit;
-    }
-    Ok(mask)
-}
-
-fn general_pauli_masks(
-    n_qubits: usize,
-    terms: &[Vec<(Pauli, usize)>],
-) -> Result<Vec<(u64, u64, usize)>, CoreError> {
-    if terms.is_empty() {
-        return Err(CoreError::UnsupportedCapability(
-            "general_pauli_expectations requires at least one term",
-        ));
-    }
-    let mut masks = try_reserve_vec::<(u64, u64, usize)>(terms.len())?;
-    for term in terms {
-        let mut seen = 0u64;
-        let mut flip_mask = 0u64;
-        let mut parity_mask = 0u64;
-        let mut y_count = 0usize;
-        for &(pauli, qubit) in term {
-            if qubit >= n_qubits {
-                return Err(CoreError::QubitOutOfRange(qubit));
-            }
-            let bit = logical_qubit_mask(qubit)?;
-            if seen & bit != 0 {
-                return Err(CoreError::UnsupportedCapability(
-                    "general_pauli_expectations requires unique qubits within each term",
-                ));
-            }
-            seen |= bit;
-            match pauli {
-                Pauli::X => flip_mask |= bit,
-                Pauli::Y => {
-                    flip_mask |= bit;
-                    parity_mask |= bit;
-                    y_count += 1;
-                }
-                Pauli::Z => parity_mask |= bit,
-            }
-        }
-        masks.push((flip_mask, parity_mask, y_count % 4));
-    }
-    Ok(masks)
+    pairwise_dispatch_count(
+        state_len,
+        term_count,
+        "prepared CUDA pairwise padded reduction length",
+        "prepared CUDA reduction dispatch count",
+    )
 }
 
 pub(crate) fn preflight_f32_request(
@@ -1708,6 +1667,16 @@ mod shot_width_tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn cuda_batch_counts_keep_first_appearance_and_odd_register_widths() {
+        let words = [1, 2, 3, 1, 2, 4, 1, 2, 3];
+        let low = 1 | (2u64 << 32);
+        assert_eq!(
+            decode_cuda_shot_counts(&words, 3, 2).expect("three complete rows"),
+            vec![(vec![low, 3], 2), (vec![low, 4], 1)]
+        );
     }
 
     #[test]

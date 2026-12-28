@@ -8,7 +8,8 @@ use crate::statevector::NativeStateVector;
 
 use super::core::{
     CompactSampleCountsCoreResult, DenseSampleCountsCoreResult, IdealCountsCoreResult,
-    ProbabilityCoreResult, ReductionCoreResult, ScalarReductionCoreResult, StateVectorCoreResult,
+    ProbabilityCoreResult, ProbabilityValues, ReductionCoreResult, ScalarReductionCoreResult,
+    StateVectorCoreResult,
 };
 
 #[cfg(feature = "metal")]
@@ -36,11 +37,13 @@ pub(super) fn statevector(result: StateVectorCoreResult) -> Result<NativeStateVe
 pub(super) fn probabilities<'py>(
     py: Python<'py>,
     result: ProbabilityCoreResult,
-) -> (Bound<'py, PyArray1<f32>>, f64) {
-    (
-        result.probabilities.into_pyarray(py),
-        result.host_device_transfer_seconds,
-    )
+) -> (Bound<'py, PyAny>, f64) {
+    let values = match result.probabilities {
+        ProbabilityValues::F32(values) => values.into_pyarray(py).into_any(),
+        #[cfg(any(feature = "cuda", feature = "vulkan"))]
+        ProbabilityValues::F64(values) => values.into_pyarray(py).into_any(),
+    };
+    (values, result.host_device_transfer_seconds)
 }
 
 pub(super) fn dense_sample_counts<'py>(
@@ -48,7 +51,7 @@ pub(super) fn dense_sample_counts<'py>(
     result: DenseSampleCountsCoreResult,
 ) -> (Bound<'py, PyArray1<u32>>, f64, usize) {
     (
-        result.counts.to_pyarray(py),
+        result.counts.into_pyarray(py),
         result.host_device_transfer_seconds,
         result.host_device_transfer_bytes,
     )
@@ -78,7 +81,7 @@ pub(super) fn compact_sample_counts<'py>(
     result: CompactSampleCountsResult,
 ) -> (Bound<'py, PyArray1<u32>>, f64, usize) {
     (
-        result.counts.to_pyarray(py),
+        result.counts.into_pyarray(py),
         result.host_device_transfer_seconds,
         result.host_device_transfer_bytes,
     )
@@ -89,7 +92,7 @@ pub(super) fn compact_sample_counts_details<'py>(
     result: CompactSampleCountsResult,
 ) -> (Bound<'py, PyArray1<u32>>, f64, usize, usize, f64, f64) {
     (
-        result.counts.to_pyarray(py),
+        result.counts.into_pyarray(py),
         result.host_device_transfer_seconds,
         result.host_device_transfer_bytes,
         result.payload_bytes,

@@ -10,22 +10,22 @@ fn restore_logical_index(low: u32, high: u32) -> usize {
 }
 
 #[cube(launch_unchecked, address_type = "dynamic")]
-pub fn apply_multi_controlled_kernel(
-    re: &mut [f32],
-    im: &mut [f32],
+pub fn apply_multi_controlled_kernel<F: Float + LaunchArg>(
+    re: &mut [F],
+    im: &mut [F],
     controls_low: u32,
     controls_high: u32,
     target_low: u32,
     target_high: u32,
     len: usize,
-    m00_re: f32,
-    m00_im: f32,
-    m01_re: f32,
-    m01_im: f32,
-    m10_re: f32,
-    m10_im: f32,
-    m11_re: f32,
-    m11_im: f32,
+    m00_re: F,
+    m00_im: F,
+    m01_re: F,
+    m01_im: F,
+    m10_re: F,
+    m10_im: F,
+    m11_re: F,
+    m11_im: F,
 ) {
     if ABSOLUTE_POS >= len {
         terminate!();

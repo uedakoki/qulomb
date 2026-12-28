@@ -1,0 +1,70 @@
+// Run the shared diagonal lane and CPU finish with ordinary Rust slices.
+// No device, allocator failure, or nonempty Pauli request is simulated.
+#[derive(Debug, PartialEq)]
+enum CoreError {
+    BackendExecutionFailed(String),
+}
+
+enum Precision { F32, F64 }
+
+#[derive(Debug)]
+struct DensityResult {
+    trace: f64,
+    probabilities: Option<Vec<f64>>,
+    pauli_expectations: Vec<f64>,
+}
+
+fn finish<F: Copy + Default + Into<f64>>(
+    rho_re: &[F], len: usize, precision: Precision,
+) -> Result<DensityResult, CoreError> {
+    let mut diagonal = vec![F::default(); len];
+    for index in 0..=len {
+        @LANE@
+    }
+    let values = diagonal;
+    let mut probabilities = Some(Vec::with_capacity(len));
+    @FINISH@
+    Ok(DensityResult { trace, probabilities, pauli_expectations: Vec::new() })
+}
+
+mod reduction {
+@REDUCTION@
+}
+use reduction::CompensatedSum;
+
+@DIAGONAL@
+
+#[test]
+fn clamps_at_selected_precision_and_keeps_diagonal_order() {
+    let t32 = 2_f32.powi(-18);
+    let t64 = 2_f64.powi(-46);
+    for t in [t32, 0.0] {
+        let rho: [f32; 4] = [0.75, f32::NAN, 0.9, -t];
+        let result = finish(&rho, 2, Precision::F32)
+            .unwrap();
+        assert_eq!(result.trace, 0.75 - f64::from(t));
+        assert_eq!(result.probabilities, Some(vec![0.75, 0.0]));
+        assert!(result.pauli_expectations.is_empty());
+    }
+    let rho: [f64; 4] = [-t64, f64::NAN, 0.9, 0.25];
+    let result = finish(&rho, 2, Precision::F64)
+        .unwrap();
+    assert_eq!(result.trace, 0.25 - t64);
+    assert_eq!(result.probabilities, Some(vec![0.0, 0.25]));
+    let rho: [f32; 4] = [-t32.next_up(), 0.0, 0.0, 1.0];
+    assert!(finish(&rho, 2, Precision::F32).is_err());
+    let rho: [f64; 4] = [-t64.next_up(), 0.0, 0.0, 1.0];
+    assert!(finish(&rho, 2, Precision::F64).is_err());
+}
+
+#[test]
+fn reports_trace_failure_before_a_bad_diagonal_without_partial_result() {
+    let rho: [f32; 4] = [-1.0, 0.0, 0.0, f32::NAN];
+    let out = finish(&rho, 2, Precision::F32);
+    assert_eq!(out.unwrap_err(),
+        CoreError::BackendExecutionFailed("density trace is not finite".to_owned()));
+    let rho: [f64; 4] = [-1.0, 0.0, 0.0, f64::NAN];
+    let out = finish(&rho, 2, Precision::F64);
+    assert_eq!(out.unwrap_err(),
+        CoreError::BackendExecutionFailed("density trace is not finite".to_owned()));
+}

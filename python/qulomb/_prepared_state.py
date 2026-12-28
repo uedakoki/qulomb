@@ -32,6 +32,14 @@ class _PreparedState:
                 error_code="invalid_input",
             )
 
+    def _inner_product(self, bra: _PreparedState) -> complex:
+        try:
+            values, *_ = self._native.inner_product(bra._native)
+        except (RuntimeError, MemoryError, ValueError) as exc:
+            _raise_public_native_error(exc)
+        real, imag = values
+        return complex(real, imag)
+
     def _single_term_z_expectation(
         self, z_qubits: tuple[int, ...]
     ) -> tuple[float, float, int, int, int]:
@@ -72,9 +80,7 @@ class _PreparedState:
     ) -> tuple[tuple[float, ...], float, int, int, int]:
         try:
             values, transfer_seconds, transfer_bytes, dispatch_count, temporary_bytes = (
-                self._native.general_pauli_expectations(
-                    [[(pauli, qubit) for pauli, qubit in term] for term in terms]
-                )
+                self._native.general_pauli_expectations([list(term) for term in terms])
             )
         except (RuntimeError, MemoryError, ValueError) as exc:
             _raise_public_native_error(exc)

@@ -1,0 +1,77 @@
+// Only context metadata and gate targets are supplied; no matrix or device allocation.
+#[derive(Debug, PartialEq, Eq)]
+enum CoreError {
+    ResourceSizeOverflow {
+        operation: &'static str,
+    },
+    ResourceLimitExceeded {
+        requested_bytes: usize,
+        limit_bytes: usize,
+    },
+}
+struct Memory {
+    max_page_size: u64,
+}
+struct CudaContext {
+    memory: Memory,
+}
+impl CudaContext {
+    fn client(&self) -> &Self {
+        self
+    }
+    fn properties(&self) -> &Self {
+        self
+    }
+}
+enum Gate {
+    H,
+    UnitaryMatrix(Unit),
+}
+struct Unit([usize; 6]);
+impl Unit {
+    fn targets(&self) -> &[usize] {
+        &self.0
+    }
+}
+mod resource {
+    use super::*;
+    // PAGE_HELPERS
+}
+mod execution {
+    use super::*;
+    // POST_CONTEXT_PREFLIGHT
+}
+fn main() {
+    let c = |max_page_size| CudaContext {
+        memory: Memory { max_page_size },
+    };
+    let gates = [Gate::H, Gate::UnitaryMatrix(Unit([0, 1, 2, 3, 4, 5]))];
+    // A complex 64×64 matrix has separate real and imaginary f32 planes.
+    let bytes = 64 * 64 * 4;
+    for limit in [8192, bytes - 1] {
+        assert_eq!(
+            execution::preflight_device_allocations(&c(limit as u64), 64, &gates),
+            Err(CoreError::ResourceLimitExceeded {
+                requested_bytes: bytes,
+                limit_bytes: limit
+            }),
+            "CUDA unitary page limit",
+        );
+    }
+    assert_eq!(
+        execution::preflight_device_allocations(&c(bytes as u64), 64, &gates),
+        Ok(())
+    );
+    // One state plane, not the combined real and imaginary bytes.
+    assert_eq!(
+        execution::preflight_device_allocations(&c(255), 64, &[Gate::H]),
+        Err(CoreError::ResourceLimitExceeded {
+            requested_bytes: 256,
+            limit_bytes: 255
+        }),
+    );
+    assert_eq!(
+        execution::preflight_device_allocations(&c(256), 64, &[Gate::H]),
+        Ok(())
+    );
+}

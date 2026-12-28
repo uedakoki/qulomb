@@ -14,7 +14,7 @@ use qulomb_core::{
     statevector::Precision,
 };
 
-const VECTORS: &str = include_str!("fixtures/compact_native_counts_v1.txt");
+const VECTORS: &str = include_str!("../fixtures/compact_native_counts_v1.txt");
 
 fn vectors() -> impl Iterator<Item = (&'static str, Vec<u8>)> {
     VECTORS.lines().map(|line| {

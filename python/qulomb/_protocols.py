@@ -14,6 +14,7 @@ class Device(StrEnum):
     CPU = "cpu"
     METAL = "metal"
     CUDA = "cuda"
+    VULKAN = "vulkan"
 
 
 class Precision(StrEnum):

@@ -100,8 +100,49 @@ def test_prepared_pauli_signs(supported_backend, backend_simulator) -> None:
         values, _, transferred, dispatches, _ = prepared._general_pauli_expectations(terms)
     if supported_backend.device is not Device.CPU:
         assert dispatches > 0
-        assert transferred == 4 * len(terms)
+        assert transferred == (4 if f32 else 8) * len(terms)
     np.testing.assert_allclose(values, [1, -1, 0, 0, -1], atol=1e-6 if f32 else 1e-12, rtol=0)
+
+
+def test_prepared_pauli_batch_preserves_term_order_at_state_tail(
+    supported_backend, backend_simulator
+) -> None:
+    n = 12
+    a, b = 0.37, 0.83
+    circuit = CircuitBuilder(n).ry(0, a).rx(1, b).h(2).build()
+    terms = (
+        (("X", 0), ("Z", 3)),
+        (("Y", 1),),
+        (("Z", 0),),
+        (("X", 2),),
+        (("Y", 1), ("Z", 3)),
+        (("X", 0),),
+        (),
+        (("Y", 0),),
+        (("X", 0), ("Z", 1)),
+    )
+    with backend_simulator._prepare_state(circuit, initial_state=(1 << n) - 1) as prepared:
+        values, _, transferred, dispatches, _ = prepared._general_pauli_expectations(terms)
+
+    f32 = supported_backend.precision is Precision.F32
+    if supported_backend.device is Device.CPU:
+        assert transferred == 0
+    else:
+        assert dispatches > 0
+        assert transferred == (4 if f32 else 8) * len(terms)
+
+    expected = (
+        math.sin(a),
+        math.sin(b),
+        -math.cos(a),
+        -1,
+        -math.sin(b),
+        -math.sin(a),
+        1,
+        0,
+        math.sin(a) * math.cos(b),
+    )
+    np.testing.assert_allclose(values, expected, atol=1e-6 if f32 else 1e-12, rtol=0)
 
 
 def test_only_explicitly_commuting_gate_orderings_are_swappable() -> None:

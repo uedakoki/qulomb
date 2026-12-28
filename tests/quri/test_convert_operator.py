@@ -1,15 +1,29 @@
 from dataclasses import FrozenInstanceError, dataclass
+from enum import IntEnum
 from numbers import Integral
 
 import numpy as np
 import pytest
 from qulomb_quri import OperatorConversionError, UnsupportedOperatorError, convert_operator
-from quri_parts.core.operator import Operator, pauli_label
+from quri_parts.core.operator import Operator, SinglePauli, pauli_label
 
 
 def test_convert_single_pauli_label() -> None:
-    converted = convert_operator(pauli_label("Z0 X1"))
-    assert converted.terms == (((("Z", 0), ("X", 1)), 1.0 + 0.0j),)
+    converted = convert_operator(pauli_label("Z0 X1 Y2"))
+    assert converted.terms == (((("Z", 0), ("X", 1), ("Y", 2)), 1.0 + 0.0j),)
+
+
+def test_equal_integer_values_do_not_supply_a_pauli_name() -> None:
+    for value in (1, int.__new__(SinglePauli, 1)):
+        with pytest.raises(OperatorConversionError, match="invalid Pauli label payload"):
+            convert_operator(((0, value),))
+
+
+def test_other_int_enum_uses_its_own_pauli_name() -> None:
+    class OtherPauli(IntEnum):
+        Z = 1
+
+    assert convert_operator(((0, OtherPauli.Z),)).terms == (((("Z", 0),), 1.0 + 0.0j),)
 
 
 def test_converted_operator_is_immutable() -> None:
@@ -26,6 +40,33 @@ def test_convert_operator_sum() -> None:
 
     converted = convert_operator(operator)
     assert len(converted.terms) == 2
+
+
+@pytest.mark.parametrize("coefficient", [0.5, 1 + 2j, np.float64(-0.5), np.complex128(1 - 2j)])
+def test_normalizes_scalar_coefficient_to_builtin_complex(coefficient: complex) -> None:
+    converted = convert_operator({(): coefficient})
+    assert converted.terms == (((), coefficient),)
+    assert type(converted.terms[0][1]) is complex
+
+
+def test_coefficient_subclass_summary_precedes_conversion() -> None:
+    events: list[str] = []
+
+    class HostileMeta(type):
+        def __eq__(self, other: object) -> bool:
+            raise RuntimeError("unexpected type comparison")
+
+    class Coefficient(float, metaclass=HostileMeta):
+        def __repr__(self) -> str:
+            events.append("repr")
+            return "<coefficient>"
+
+        def __complex__(self) -> complex:
+            events.append("complex")
+            return 1 + 2j
+
+    assert convert_operator({(): Coefficient(1)}).terms == (((), 1 + 2j),)
+    assert events == ["repr", "complex"]
 
 
 def test_normalizes_mapping_operator_coefficient_conversion_error() -> None:
@@ -78,7 +119,14 @@ def test_normalizes_mapping_operator_coefficient_hostile_summary() -> None:
 
 @pytest.mark.parametrize(
     "coefficient",
-    [float("nan"), float("inf"), float("-inf"), complex(float("nan"), 1.0)],
+    [
+        float("nan"),
+        float("inf"),
+        float("-inf"),
+        complex(float("nan"), 1.0),
+        np.float64("inf"),
+        np.complex128(complex(1.0, float("nan"))),
+    ],
 )
 def test_rejects_non_finite_operator_coefficients_before_execution(
     coefficient: complex,
@@ -87,8 +135,11 @@ def test_rejects_non_finite_operator_coefficients_before_execution(
     class FakePauli:
         name: str
 
-    with pytest.raises(OperatorConversionError, match="finite complex-compatible"):
+    with pytest.raises(OperatorConversionError) as excinfo:
         convert_operator({((0, FakePauli("Z")),): coefficient})
+    assert str(excinfo.value) == (
+        f"invalid operator coefficient {coefficient!r}: expected finite complex-compatible value"
+    )
 
 
 def test_reject_non_pauli_operator_input() -> None:
@@ -100,6 +151,29 @@ def test_reject_non_pauli_operator_input() -> None:
 def test_reject_malformed_iterable_operator_input(operator: object) -> None:
     with pytest.raises(OperatorConversionError):
         convert_operator(operator)
+
+
+def test_reads_supported_pauli_name_once_and_normalizes_subclasses() -> None:
+    class HostileName(str):
+        def __hash__(self) -> int:
+            raise RuntimeError("unexpected name hash")
+
+    reads: list[str] = []
+
+    @dataclass
+    class Pauli:
+        value: str
+
+        @property
+        def name(self) -> str:
+            reads.append(self.value)
+            return self.value
+
+    converted = convert_operator(((0, Pauli("X")), (1, Pauli(HostileName("Y")))))
+    assert reads == ["X", "Y"]
+    term, _ = converted.terms[0]
+    assert term == (("X", 0), ("Y", 1))
+    assert type(term[1][0]) is str
 
 
 def test_reject_unsupported_pauli_name() -> None:
@@ -223,6 +297,19 @@ def test_reject_bool_pauli_index(index: bool) -> None:
     message = str(excinfo.value)
     assert repr(index) in message
     assert "expected integer" in message
+
+
+def test_normalizes_int_subclass_index() -> None:
+    class OffsetIndex(int):
+        def __int__(self) -> int:
+            return self + 1
+
+    class Pauli:
+        name = "Z"
+
+    converted = convert_operator(((OffsetIndex(0), Pauli()),))
+    assert converted.terms == (((("Z", 1),), 1.0 + 0.0j),)
+    assert type(converted.terms[0][0][0][1]) is int
 
 
 def test_normalizes_index_before_sorting() -> None:

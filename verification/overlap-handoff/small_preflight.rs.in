@@ -1,0 +1,112 @@
+// Ordinary statevector preflight; only the plan records/driver queries are stubs.
+// Compiled leaf code is read from the exact repository snapshot, not rewritten.
+// Unrelated variants are retained so the actual discriminator remains exhaustive.
+#[allow(dead_code)]
+mod core_error {
+    ACTUAL_CORE_ERROR
+}
+use core_error::{CoreError, CoreErrorCode};
+
+ACTUAL_PY_CATEGORY
+
+fn expect_preflight(got: Result<(), CoreError>, expected: Result<(), CoreError>) {
+    assert_eq!(got, expected);
+    if let Err(err @ CoreError::ResourceLimitExceeded { requested_bytes, limit_bytes }) = got {
+        let code = err.code();
+        let reported = (code.as_str(), category_for_core_code(code));
+        assert_eq!(reported, ("resource_limit_exceeded", "resource"));
+        println!("checked {} / {}: {} / {}", requested_bytes, limit_bytes, reported.0, reported.1);
+    }
+}
+
+mod metal {
+    use super::{CoreError, expect_preflight};
+
+    #[derive(Clone, Copy)]
+    struct MetalResourceLimits {
+        max_allocation_bytes: usize,
+        alignment_bytes: usize,
+    }
+    struct Buffer(usize);
+    impl Buffer {
+        fn bytes(&self) -> usize { self.0 }
+    }
+    struct Estimate;
+    impl Estimate {
+        fn estimated_peak_bytes(&self) -> usize { 44 }
+        fn persistent_bytes(&self) -> usize { 16 }
+        fn temporary_bytes(&self) -> usize { 28 }
+        fn single_allocation_bytes(&self) -> usize { 20 }
+        fn required_bytes(&self) -> usize { 20 }
+    }
+    struct ExecutionPlan<'a>(&'a [Buffer]);
+    impl ExecutionPlan<'_> {
+        fn resource_estimate(&self) -> Estimate { Estimate }
+        fn device_allocations(&self) -> &[Buffer] { self.0 }
+    }
+
+    ACTUAL_METAL
+
+    pub(super) fn probe() {
+        let plan = ExecutionPlan(&[Buffer(8), Buffer(8), Buffer(20)]);
+        for (limit, expected) in [
+            (31, Err(CoreError::ResourceLimitExceeded { requested_bytes: 32, limit_bytes: 31 })),
+            (32, Ok(())),
+        ] {
+            let mut after_preflight = false;
+            let got = preflight_execution_buffers(
+                &plan,
+                2,
+                MetalResourceLimits { max_allocation_bytes: limit, alignment_bytes: 16 },
+            ).map(|()| { after_preflight = true; });
+            let allowed = expected.is_ok();
+            expect_preflight(got, expected);
+            assert_eq!(after_preflight, allowed);
+        }
+    }
+}
+
+mod cuda {
+    use super::{CoreError, expect_preflight};
+    struct CudaContext(usize);
+    struct Unitary([usize; 2]);
+    impl Unitary {
+        fn targets(&self) -> &[usize] { &self.0 }
+    }
+    enum Gate {
+        H,
+        UnitaryMatrix(Unitary),
+    }
+    mod resource {
+        use super::{CoreError, CudaContext};
+        pub(super) fn max_allocation_bytes(context: &CudaContext) -> Result<usize, CoreError> {
+            Ok(context.0)
+        }
+
+        ACTUAL_CUDA_RESOURCES
+    }
+
+    ACTUAL_CUDA
+
+    pub(super) fn probe() {
+        let gates = [Gate::H, Gate::UnitaryMatrix(Unitary([1, 0]))];
+        for (limit, expected) in [
+            (15, Err(CoreError::ResourceLimitExceeded { requested_bytes: 16, limit_bytes: 15 })),
+            (63, Err(CoreError::ResourceLimitExceeded { requested_bytes: 64, limit_bytes: 63 })),
+            (64, Ok(())),
+        ] {
+            let mut after_preflight = false;
+            let got = preflight_device_allocations(&CudaContext(limit), 4, &gates)
+                .map(|()| { after_preflight = true; });
+            let allowed = expected.is_ok();
+            expect_preflight(got, expected);
+            assert_eq!(after_preflight, allowed);
+        }
+    }
+}
+
+fn main() {
+    metal::probe();
+    cuda::probe();
+    println!("ordinary statevector preflight: Metal aligned 32B and CUDA 16B/64B; typed limit and no work");
+}

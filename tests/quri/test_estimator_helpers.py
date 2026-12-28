@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from contextlib import ExitStack
 from math import cos, sin
 
 import numpy as np
@@ -17,9 +18,14 @@ from qulomb_quri import (
     OperatorConversionError,
     UnsupportedGateError,
     convert_circuit,
+    create_concurrent_parametric_vector_estimator,
+    create_density_matrix_estimator,
+    create_general_density_matrix_estimator,
+    create_general_vector_estimator,
     create_vector_estimator,
 )
 from quri_parts.circuit import CONST, LinearMappedParametricQuantumCircuit, QuantumCircuit
+from quri_parts.circuit.noise import BitFlipNoise, NoiseModel
 from quri_parts.core.estimator import create_general_estimator_from_estimator
 from quri_parts.core.estimator.gradient import (
     create_numerical_gradient_estimator,
@@ -27,7 +33,12 @@ from quri_parts.core.estimator.gradient import (
 )
 from quri_parts.core.estimator.hessian import create_parameter_shift_hessian_estimator
 from quri_parts.core.operator import Operator, pauli_label
-from quri_parts.core.state import GeneralCircuitQuantumState, ParametricCircuitQuantumState
+from quri_parts.core.state import (
+    GeneralCircuitQuantumState,
+    ParametricCircuitQuantumState,
+    ParametricQuantumStateVector,
+    QuantumStateVector,
+)
 
 from examples.quri_estimator_helpers import main
 
@@ -211,6 +222,8 @@ def test_estimator_helpers_keep_batch_order_and_mixed_derivatives(precision: str
         assert estimate.error == 0.0
         concurrent = general.concurrent_parametric_estimator
         results = list(general(operator, state, batch))
+        native = create_concurrent_parametric_vector_estimator(device="cpu", precision=precision)
+        assert list(native(operator, state, batch)) == results
         np.testing.assert_allclose(
             [r.value for r in results],
             [_analytic_mixed(*point, *coefficients)[0] for point in batch],
@@ -253,3 +266,71 @@ def test_estimator_helpers_admission_and_first_leaf_failure() -> None:
             general.concurrent_estimator([z, bad, z], [state])
         assert (caught.value.error_code, caught.value.category) == ("invalid_input", "invalid")
         assert seen == [(z, state), (bad, state)]
+
+
+@pytest.mark.parametrize("density", [False, True])
+def test_general_factories_match_quri_dispatch(density: bool) -> None:
+    zero = QuantumStateVector(1, vector=[1, 0])
+    circuit = QuantumCircuit(1)
+    circuit.add_X_gate(0)
+    one = GeneralCircuitQuantumState(1, circuit)
+    z, x = pauli_label("Z0"), pauli_label("X0")
+    parametric = _mixed_circuit()
+    vector = ParametricQuantumStateVector(1, parametric.parametric_circuit, vector=[0, 1])
+    points = [(0.0, 0.0), (0.4, -0.1)]
+    with ExitStack() as stack:
+        if density:
+            model = NoiseModel()
+            general = create_general_density_matrix_estimator(model, device="cpu", precision="f64")
+            base = create_density_matrix_estimator(model, device="cpu", precision="f64")
+        else:
+            general = stack.enter_context(
+                create_general_vector_estimator(device="cpu", precision="f64")
+            )
+            base = stack.enter_context(create_vector_estimator(device="cpu", precision="f64"))
+        reference = create_general_estimator_from_estimator(base)
+        assert general(z, one) == reference(z, one)
+        assert general(z, one).value == pytest.approx(-1)
+        assert general(z, parametric, points[0]) == reference(z, parametric, points[0])
+        for args, expected in [
+            ((z, [one, zero]), [-1, 1]),
+            (([x, z], one), [0, -1]),
+            (([z, x], [zero, one]), [1, 0]),
+            ((z, parametric, points), [cos(0.125), cos(0.325)]),
+            ((z, vector, points), [-cos(0.125), -cos(0.325)]),
+        ]:
+            estimates = list(general(*args))
+            assert estimates == list(reference(*args))
+            assert [e.value for e in estimates] == pytest.approx(expected, abs=1e-12)
+            assert all(e.error == 0 for e in estimates)
+        with pytest.raises(ValueError, match="does not match"):
+            general([z, x, z], [zero, one])
+        with pytest.raises(KeyError):
+            general(z, parametric, [(0.0, 0.0), (0.0,)])
+
+
+def test_general_vector_factory_closes_all_entry_points() -> None:
+    state = GeneralCircuitQuantumState(1, QuantumCircuit(1))
+    z = pauli_label("Z0")
+    with create_general_vector_estimator(device="cpu") as general:
+        assert general(z, state).value == pytest.approx(1)
+    general.close()
+    for args in [(z, state), ([z], state), (z, _mixed_circuit(), [(0.0, 0.0)])]:
+        with pytest.raises(BackendContractError, match="estimator is closed"):
+            general(*args)
+    with pytest.raises(BackendContractError, match="estimator is closed"), general:
+        pytest.fail("closed estimator must reject re-entry")
+
+
+def test_general_density_factory_forwards_noise_and_memory_limit() -> None:
+    circuit = QuantumCircuit(1)
+    circuit.add_X_gate(0)
+    state = GeneralCircuitQuantumState(1, circuit)
+    model = NoiseModel([BitFlipNoise(1.0)])
+    z = pauli_label("Z0")
+    general = create_general_density_matrix_estimator(model, device="cpu")
+    assert general(z, state).value == pytest.approx(1)
+    limited = create_general_density_matrix_estimator(model, device="cpu", max_memory_bytes=1)
+    with pytest.raises(ExecutionError) as raised:
+        limited(z, state)
+    assert raised.value.error_code == "resource_limit_exceeded"

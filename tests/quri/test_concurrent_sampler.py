@@ -4,6 +4,7 @@ from collections.abc import Iterator
 
 import numpy as np
 import pytest
+import qulomb_quri as quri
 import qulomb_quri._sampling_backend as sampling_backend_module
 import qulomb_quri.sampler as sampler_module
 from qulomb_quri import (
@@ -14,6 +15,7 @@ from qulomb_quri import (
     create_vector_state_sampler,
 )
 from quri_parts.circuit import QuantumCircuit
+from quri_parts.circuit.noise import BitFlipNoise, NoiseModel
 from quri_parts.core.state import GeneralCircuitQuantumState, QuantumStateVector
 
 
@@ -241,3 +243,36 @@ def test_concurrent_sampler_does_not_pull_past_error_or_rewind(
         ("seed", 3),
         ("native", 5, 3, state_entry),
     ]
+
+
+@pytest.mark.parametrize(
+    ("batch_factory", "single_factory"),
+    [
+        (quri.create_concurrent_density_matrix_sampler, quri.create_density_matrix_sampler),
+        (quri.create_concurrent_stochastic_vector_sampler, quri.create_stochastic_vector_sampler),
+    ],
+)
+def test_noisy_batches_preserve_order_rng_and_first_error(batch_factory, single_factory) -> None:
+    model = NoiseModel([BitFlipNoise(1.0)])
+    batch = batch_factory(model, device="cpu", seed=42, precision="f64")
+    single = single_factory(model, device="cpu", seed=42, precision="f64")
+    flip = QuantumCircuit(1)
+    flip.add_X_gate(0)
+    balanced = QuantumCircuit(1)
+    balanced.add_H_gate(0)
+    requests = [(flip, 5), (balanced, 37), (flip, 0), (balanced, 51)]
+    assert batch(iter(())) == []
+    results = batch((c, n) for c, n in requests)
+    assert results == [single(c, n) for c, n in requests]
+    assert results[0] == {0: 5}
+    assert results[2] == {}
+
+    def invalid_requests() -> Iterator[tuple[QuantumCircuit, int]]:
+        yield balanced, 23
+        yield flip, -1
+        pytest.fail("consumed a request after the first invalid shot count")
+
+    with pytest.raises(SamplerInputError):
+        batch(invalid_requests())
+    single(balanced, 23)
+    assert batch([(balanced, 77)]) == [single(balanced, 77)]

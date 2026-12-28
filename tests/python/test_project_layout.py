@@ -141,7 +141,7 @@ def test_python_and_cargo_versions_use_one_workspace_source() -> None:
     assert workspace["workspace"]["package"] == {
         "version": workspace_version,
         "edition": "2021",
-        "rust-version": "1.85",
+        "rust-version": "1.95",
         "repository": "https://github.com/uedakoki/qulomb",
         "license": "Apache-2.0",
         "authors": ["UEDA, Koki"],

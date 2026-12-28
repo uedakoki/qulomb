@@ -1,0 +1,58 @@
+// Actual preflight body and actual native size functions, no device, allocator
+// injection, Python extension, or substituted CPU/Metal/CUDA/Vulkan peak estimator.
+use qulomb_core::{
+    circuit::CircuitBuilder,
+    error::CoreError,
+    simulator::density::{estimate_cpu_peak_bytes, estimate_cuda_density_peak_bytes},
+    statevector::{state_len, Precision},
+};
+
+ACTUAL_PREFLIGHT
+
+fn main() {
+    let mut builder = CircuitBuilder::new(1).unwrap();
+    builder.x(0).unwrap();
+    builder.x(0).unwrap();
+    let circuit = builder.build().unwrap();
+
+    // 1q, two visits to K=2, arity=1. Both returned owners have 128 B,
+    // as do the bridge's copies per occurrence. State is two elements:
+    // f32 cast+split = 16+16; f64 borrowed+split = 0+32.
+    let uses = [(1, 2), (1, 2)];
+    for (device, precision, state_copy, owned, native) in [
+        ("cpu", Precision::F32, 16, 256 + 16, 116),
+        ("cpu", Precision::F64, 32, 256, 228),
+        // 32 B density + 32 workspace, largest host/device upload:
+        // Metal: 2*(64+4); CUDA: 64+32+4. Other phases are smaller.
+        ("metal", Precision::F32, 16, 256 + 16, 200),
+        ("cuda", Precision::F32, 16, 256 + 16, 164),
+        // Shared GPU peak adds one two-element staging row and one scalar.
+        ("cuda", Precision::F64, 32, 256, 228 + 3 * 8),
+        ("vulkan", Precision::F32, 16, 256 + 16, 116 + 3 * 4),
+        ("vulkan", Precision::F64, 32, 256, 228 + 3 * 8),
+    ] {
+        let overhead = owned + state_copy + 2 * 128;
+        let total = native + overhead;
+        let run = |limit| preflight_density_memory(
+            device, &circuit, precision, 1, 2, 0, &uses,
+            true, state_copy, owned, limit,
+        );
+        assert_eq!(run(Some(total - 1)), Err(CoreError::ResourceLimitExceeded {
+            requested_bytes: total,
+            limit_bytes: total - 1,
+        }), "{device}: per-application bridge budget");
+        let actual = run(Some(total)).unwrap();
+        assert_eq!(actual, (native, overhead), "{device}: accepted exact total");
+        assert!(actual.0 <= total - actual.1);
+        println!("{device} {precision:?}: native {native}, bridge plus adapter {overhead}, limit {total}");
+    }
+
+    let rejected = preflight_density_memory(
+        "unknown", &circuit, Precision::F32, 1, 2, 0, &uses, true, 16, 272, Some(usize::MAX),
+    );
+    assert!(matches!(rejected, Err(CoreError::UnsupportedDevice(_))));
+    let overflow = preflight_density_memory(
+        "cpu", &circuit, Precision::F32, 1, 2, 0, &[(1, usize::MAX)], true, 16, 272, Some(0),
+    );
+    assert!(matches!(overflow, Err(CoreError::ResourceSizeOverflow { .. })));
+}

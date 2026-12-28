@@ -11,8 +11,12 @@ pub mod compact_counts;
 pub mod cpu;
 /// QURI-independent density-matrix requests and CPU execution.
 pub mod density;
+#[cfg(any(feature = "cuda", all(feature = "vulkan", target_os = "linux")))]
+mod device_reduction;
 mod dispatch;
 mod fusion;
+#[cfg(any(feature = "cuda", all(feature = "vulkan", target_os = "linux")))]
+mod gpu;
 /// Apple Metal backend.
 #[cfg(feature = "metal")]
 pub mod metal;
@@ -34,6 +38,10 @@ mod wide_measurement;
 #[cfg(feature = "cuda")]
 pub use dispatch::run_cuda_shots;
 pub use dispatch::Pauli;
+#[cfg(feature = "cuda")]
+pub use dispatch::{cuda_probabilities, prepare_cuda, run_cuda};
+#[cfg(feature = "vulkan")]
+pub use dispatch::{prepare_vulkan, run_vulkan, run_vulkan_shots, vulkan_probabilities};
 pub use plan::{
     validate_interleaved_statevector_f32, validate_interleaved_statevector_f64, InitialState,
     RunOptions,

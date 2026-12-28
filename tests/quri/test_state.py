@@ -462,11 +462,10 @@ def test_cuda_state_evaluation_matches_cpu_for_both_state_inputs() -> None:
 
     np.testing.assert_array_equal(vector_state.vector, source_vector)
     assert tuple(vector_state.circuit.gates) == source_gates
-    with pytest.raises(UnsupportedCapabilityError) as raised:
-        evaluate_state_to_vector(vector_state, device="cuda", precision="f64")
-    assert raised.value.error_code == "unsupported_capability"
-    assert raised.value.category == "unsupported"
-    print("CUDA-QURI-STATE-001 observed: CQS,QSV,f64-unsupported")
+    actual = evaluate_state_to_vector(vector_state, device="cuda", precision="f64")
+    assert actual.vector.dtype == np.complex128
+    np.testing.assert_allclose(actual.vector, source_vector[::-1], atol=1e-12, rtol=0)
+    print("CUDA-QURI-STATE-001 observed: CQS,QSV,f64")
 
 
 def test_estimator_accepts_quantum_state_vector() -> None:
@@ -636,3 +635,83 @@ def test_cuda_repair_must_also_pass_its_f32_mass_check() -> None:
     with pytest.raises(ExecutionError) as error:
         evaluate_state_to_vector(source, **options)
     assert (error.value.error_code, error.value.category) == ("backend_execution_failed", "runtime")
+
+
+@pytest.mark.parametrize(("precision", "dtype"), [("f32", np.complex64), ("f64", np.complex128)])
+@pytest.mark.parametrize("empty", [False, True])
+@pytest.mark.parametrize("values", [[0, 1, 0, 0], [0.6, 0, 0.8j, 0]])
+def test_run_circuit_preserves_initial_amplitudes(precision, dtype, empty, values) -> None:
+    circuit = QuantumCircuit(2)
+    if not empty:
+        circuit.add_X_gate(0)
+    initial = np.array(values, dtype=np.complex128)
+    expected = evaluate_state_to_vector(
+        QuantumStateVector(2, vector=initial, circuit=circuit), device="cpu", precision=precision
+    )
+    actual = qulomb_quri.run_circuit(circuit, initial, device="cpu", precision=precision)
+    assert actual.dtype == dtype
+    assert not np.shares_memory(actual, initial)
+    np.testing.assert_array_equal(initial, values)
+    np.testing.assert_allclose(actual, expected.vector)
+    np.testing.assert_allclose(actual, initial if empty else initial[[1, 0, 3, 2]])
+
+
+@pytest.mark.parametrize("initial", [[1, 0], [[1, 0], [0, 0]], [0, 0, 1, 1]])
+def test_run_circuit_rejects_invalid_initial_state(initial) -> None:
+    with pytest.raises(InvalidCircuitError):
+        qulomb_quri.run_circuit(QuantumCircuit(2), initial, device="cpu")
+
+
+@pytest.mark.parametrize("measured", [{}, {0: 0}, {1: 1}, {0: 0, 1: 1}, {1: 1, 0: 1}])
+def test_bell_marginal_probability(measured) -> None:
+    vector = np.array([1, 0, 0, 1j]) / np.sqrt(2)
+    expected = sum(0.5 for bit in (0, 1) if all(value == bit for value in measured.values()))
+    assert qulomb_quri.get_marginal_probability(vector, measured) == pytest.approx(expected)
+
+
+@pytest.mark.parametrize("measured", [{}, {2: 1, 0: 0}, {0: 1, 2: 0}, {1: 0}])
+def test_marginal_probability_sums_matching_basis_masses(measured) -> None:
+    vector = np.arange(8) + 1j
+    expected = sum(
+        abs(amplitude) ** 2
+        for basis, amplitude in enumerate(vector)
+        if all((basis >> index) & 1 == value for index, value in measured.items())
+    )
+    assert qulomb_quri.get_marginal_probability(vector, measured) == pytest.approx(expected)
+
+
+@pytest.mark.parametrize("measured", [{-1: 0}, {2: 1}, {0: 2}, {1: -1}, {0: 0.5}, {0.5: 0}])
+def test_marginal_probability_rejects_invalid_measurements(measured) -> None:
+    with pytest.raises(ValueError):
+        qulomb_quri.get_marginal_probability([1, 0, 0, 0], measured)
+
+
+@pytest.mark.parametrize("vector", [[], [1, 0, 0], [[1, 0], [0, 0]]])
+def test_marginal_probability_rejects_invalid_vector_shape(vector) -> None:
+    with pytest.raises(ValueError):
+        qulomb_quri.get_marginal_probability(vector, {})
+
+
+@pytest.mark.parametrize(
+    "device", os.environ.get("QULOMB_TEST_PRECISION_DEVICES", "cpu").split(",")
+)
+@pytest.mark.parametrize(("precision", "tol"), [("f32", 2e-6), ("f64", 1e-13)])
+def test_overlap_reentry_across_folded_rows(device: str, precision: str, tol: float) -> None:
+    # 2048 lanes require an eight-way stage before the final block.
+    options = {"device": device, "precision": precision}
+    vector = np.zeros(4096, dtype=np.complex128)
+    vector[[0, 257, 2048, 4095]] = [0.5, 0.5j, -0.5j, -0.5]
+    circuit = QuantumCircuit(12)
+    circuit.add_X_gate(11)
+    state = QuantumStateVector(12, vector=vector, circuit=circuit)
+    returned = evaluate_state_to_vector(state, **options)
+    np.testing.assert_allclose(returned.vector, np.roll(vector, 2048), atol=tol, rtol=0)
+    basis = GeneralCircuitQuantumState(12)
+    weighted = qulomb_quri.create_vector_overlap_weighted_sum_estimator(**options)
+    # Reusing a previous bra, dropping a pair or forgetting conjugation changes the result.
+    assert weighted([state, returned], [returned, basis], [1j, -3]).value == pytest.approx(
+        1j - 0.75, abs=tol
+    )
+    assert weighted([state, returned], [basis, returned], [1j, -3]).value == pytest.approx(
+        0.25j - 3, abs=tol
+    )

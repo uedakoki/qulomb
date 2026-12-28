@@ -13,10 +13,6 @@ use crate::{
             density_pauli_contributions_kernel, initialize_density_kernel, kraus_density_kernel,
             pure_state_density_kernel,
         },
-        measurement::{
-            initialize_shots_kernel, measurement_collapse_kernel, measurement_probabilities_kernel,
-            measurement_sample_write_kernel,
-        },
         multi_controlled::apply_multi_controlled_kernel,
         pauli_expectation::{
             copy_expectation_scalar_kernel, general_pauli_expectation_contributions_kernel,
@@ -33,7 +29,6 @@ use crate::{
         },
         unitary::apply_unitary_kernel,
     },
-    simulator::resource::measurement_outcome_words,
     statevector::{logical_qubit_mask, qubit_mask, try_reserve_vec},
 };
 
@@ -117,7 +112,7 @@ pub(super) fn launch_probabilities(
     // SAFETY: each logical work item reads one amplitude pair and writes one
     // distinct probability in buffers sized for exactly `len` f32 values.
     unsafe {
-        probabilities_kernel::launch_unchecked(
+        probabilities_kernel::launch_unchecked::<f32, f32>(
             context.client(),
             cube_count,
             cube_dim,
@@ -145,7 +140,7 @@ pub(super) fn launch_restore_trajectory_state(
     // `len` f32 values. They are distinct allocations, and each work item
     // copies one amplitude pair to its matching state index.
     unsafe {
-        restore_trajectory_state_kernel::launch_unchecked(
+        restore_trajectory_state_kernel::launch_unchecked::<f32>(
             context.client(),
             cube_count,
             cube_dim,
@@ -191,7 +186,7 @@ pub(super) fn launch_apply_kraus_statevector(
     // distinct allocations. Matrix planes hold `dimension * dimension` values,
     // targets hold `target_count` entries, and the launch covers every output.
     unsafe {
-        apply_kraus_statevector_kernel::launch_unchecked(
+        apply_kraus_statevector_kernel::launch_unchecked::<f32>(
             context.client(),
             cube_count,
             cube_dim,
@@ -224,7 +219,7 @@ pub(super) fn launch_normalize_trajectory_state(
     // SAFETY: each in-place state plane holds `len` f32 values and each
     // work item updates a distinct amplitude index.
     unsafe {
-        normalize_trajectory_state_kernel::launch_unchecked(
+        normalize_trajectory_state_kernel::launch_unchecked::<f32, f32>(
             context.client(),
             cube_count,
             cube_dim,
@@ -356,7 +351,7 @@ pub(super) fn launch_density_initialize(
     // SAFETY: the two distinct output planes contain exactly `matrix_len`
     // values, and each work item initializes one row-major density element.
     unsafe {
-        initialize_density_kernel::launch_unchecked(
+        initialize_density_kernel::launch_unchecked::<f32>(
             context.client(),
             cube_count,
             cube_dim,
@@ -384,7 +379,7 @@ pub(super) fn launch_pure_state_density(
     // SAFETY: source planes contain `len` amplitudes and the distinct output
     // planes contain `matrix_len` elements, all checked before allocation.
     unsafe {
-        pure_state_density_kernel::launch_unchecked(
+        pure_state_density_kernel::launch_unchecked::<f32>(
             context.client(),
             cube_count,
             cube_dim,
@@ -409,7 +404,7 @@ pub(super) fn launch_conjugate_density_imaginary(
     let cube_count = calculate_cube_count_elemwise(context.client(), matrix_len, cube_dim);
     // SAFETY: the in-place kernel negates only the checked imaginary plane.
     unsafe {
-        conjugate_density_imaginary_kernel::launch_unchecked(
+        conjugate_density_imaginary_kernel::launch_unchecked::<f32>(
             context.client(),
             cube_count,
             cube_dim,
@@ -450,7 +445,7 @@ pub(super) fn launch_density_kraus(
     // SAFETY: state and workspace are distinct `matrix_len` planes; all Kraus
     // matrix and target inputs match the validated channel dimensions.
     unsafe {
-        kraus_density_kernel::launch_unchecked(
+        kraus_density_kernel::launch_unchecked::<f32>(
             context.client(),
             cube_count,
             cube_dim,
@@ -466,6 +461,7 @@ pub(super) fn launch_density_kraus(
             arity,
             dimension,
             operator_count,
+            false,
         );
     }
     Ok(())
@@ -484,7 +480,7 @@ pub(super) fn launch_density_diagonal(
     // SAFETY: each output work item reads a checked diagonal cell and writes
     // one value to the `len`-element probability buffer.
     unsafe {
-        density_diagonal_kernel::launch_unchecked(
+        density_diagonal_kernel::launch_unchecked::<f32>(
             context.client(),
             cube_count,
             cube_dim,
@@ -515,7 +511,7 @@ pub(super) fn launch_density_pauli_contributions(
     // SAFETY: both density planes hold `matrix_len` values and every work
     // item writes one distinct contribution in the `len`-element buffer.
     unsafe {
-        density_pauli_contributions_kernel::launch_unchecked(
+        density_pauli_contributions_kernel::launch_unchecked::<f32>(
             context.client(),
             cube_count,
             cube_dim,
@@ -610,176 +606,6 @@ fn checked_shot_cube_count(work: usize, units: usize) -> Result<u32, crate::erro
     })
 }
 
-pub(super) fn launch_initialize_shot(
-    context: &CudaContext,
-    buffers: &CudaStateBuffers,
-    classical: &cubecl::server::Handle,
-    status: &cubecl::server::Handle,
-    state_len: usize,
-    classical_words: usize,
-) -> Result<(), String> {
-    let work = state_len.max(classical_words).max(1);
-    let address_type = cuda_address_type(context, work, &[])?;
-    let cube_dim = CubeDim::new(context.client(), work);
-    let cube_count = calculate_cube_count_elemwise(context.client(), work, cube_dim);
-
-    // SAFETY: The one-shot buffers have exactly the state, register, and status
-    // lengths described by the launch arguments.
-    unsafe {
-        initialize_shots_kernel::launch_unchecked(
-            context.client(),
-            cube_count,
-            cube_dim,
-            address_type,
-            BufferArg::from_raw_parts(buffers.real.clone(), state_len),
-            BufferArg::from_raw_parts(buffers.imag.clone(), state_len),
-            BufferArg::from_raw_parts(classical.clone(), classical_words),
-            BufferArg::from_raw_parts(status.clone(), 1),
-            1,
-            state_len,
-            classical_words,
-        );
-    }
-    Ok(())
-}
-
-#[allow(clippy::too_many_arguments)]
-pub(super) fn launch_measurement_probabilities(
-    context: &CudaContext,
-    buffers: &CudaStateBuffers,
-    probabilities: &cubecl::server::Handle,
-    targets: &cubecl::server::Handle,
-    state_len: usize,
-    target_count: usize,
-    outcome_count: usize,
-) -> Result<(), String> {
-    let work = outcome_count;
-    let address_type = cuda_address_type(context, work.max(state_len), &[target_count])?;
-    let cube_dim = CubeDim::new(context.client(), work);
-    let cube_count = calculate_cube_count_elemwise(context.client(), work, cube_dim);
-
-    // SAFETY: This launch describes one state row and one probability value per
-    // possible measured outcome.
-    unsafe {
-        measurement_probabilities_kernel::launch_unchecked(
-            context.client(),
-            cube_count,
-            cube_dim,
-            address_type,
-            BufferArg::from_raw_parts(buffers.real.clone(), state_len),
-            BufferArg::from_raw_parts(buffers.imag.clone(), state_len),
-            BufferArg::from_raw_parts(probabilities.clone(), outcome_count),
-            BufferArg::from_raw_parts(targets.clone(), target_count),
-            1,
-            state_len,
-            state_len,
-            target_count,
-            outcome_count,
-        );
-    }
-    Ok(())
-}
-
-#[allow(clippy::too_many_arguments)]
-pub(super) fn launch_measurement_sample_write(
-    context: &CudaContext,
-    probabilities: &cubecl::server::Handle,
-    outcomes: &cubecl::server::Handle,
-    classical: &cubecl::server::Handle,
-    status: &cubecl::server::Handle,
-    targets: &cubecl::server::Handle,
-    cbits: &cubecl::server::Handle,
-    target_count: usize,
-    outcome_count: usize,
-    classical_words: usize,
-    seed: u64,
-    shot_index: usize,
-    ordinal: usize,
-) -> Result<(), String> {
-    let shot_index = u32::try_from(shot_index)
-        .map_err(|_| "CUDA shot index exceeds the measurement RNG range".to_owned())?;
-    let ordinal = u32::try_from(ordinal)
-        .map_err(|_| "CUDA measurement ordinal exceeds the RNG range".to_owned())?;
-    let work = 1usize;
-    let outcome_words = measurement_outcome_words(outcome_count);
-    let address_type = cuda_address_type(
-        context,
-        work.max(outcome_count)
-            .max(classical_words)
-            .max(target_count),
-        &[],
-    )?;
-    let cube_dim = CubeDim::new(context.client(), work);
-    let cube_count = calculate_cube_count_elemwise(context.client(), work, cube_dim);
-
-    // SAFETY: The one-shot input, result, register, status, and descriptor
-    // buffers are allocated for the exact lengths supplied here.
-    unsafe {
-        measurement_sample_write_kernel::launch_unchecked(
-            context.client(),
-            cube_count,
-            cube_dim,
-            address_type,
-            BufferArg::from_raw_parts(probabilities.clone(), outcome_count),
-            BufferArg::from_raw_parts(outcomes.clone(), outcome_words),
-            BufferArg::from_raw_parts(classical.clone(), classical_words),
-            BufferArg::from_raw_parts(status.clone(), 1),
-            BufferArg::from_raw_parts(targets.clone(), target_count),
-            BufferArg::from_raw_parts(cbits.clone(), target_count),
-            1,
-            target_count,
-            outcome_count,
-            classical_words,
-            seed as u32,
-            (seed >> 32) as u32,
-            shot_index,
-            ordinal,
-            outcome_words == 2,
-        );
-    }
-    Ok(())
-}
-
-// Keep the kernel inputs and launch dimensions explicit at this launch boundary.
-#[allow(clippy::too_many_arguments)]
-pub(super) fn launch_measurement_collapse(
-    context: &CudaContext,
-    buffers: &CudaStateBuffers,
-    outcomes: &cubecl::server::Handle,
-    probabilities: &cubecl::server::Handle,
-    targets: &cubecl::server::Handle,
-    state_len: usize,
-    target_count: usize,
-    outcome_count: usize,
-) -> Result<(), String> {
-    let outcome_words = measurement_outcome_words(outcome_count);
-    let address_type = cuda_address_type(context, state_len, &[])?;
-    let cube_dim = CubeDim::new(context.client(), state_len);
-    let cube_count = calculate_cube_count_elemwise(context.client(), state_len, cube_dim);
-
-    // SAFETY: The launch covers the one allocated state row; outcome and
-    // probability buffers hold one result for each shot and possible outcome.
-    unsafe {
-        measurement_collapse_kernel::launch_unchecked(
-            context.client(),
-            cube_count,
-            cube_dim,
-            address_type,
-            BufferArg::from_raw_parts(buffers.real.clone(), state_len),
-            BufferArg::from_raw_parts(buffers.imag.clone(), state_len),
-            BufferArg::from_raw_parts(outcomes.clone(), outcome_words),
-            BufferArg::from_raw_parts(probabilities.clone(), outcome_count),
-            BufferArg::from_raw_parts(targets.clone(), target_count),
-            1,
-            state_len,
-            state_len,
-            target_count,
-            outcome_words == 2,
-        );
-    }
-    Ok(())
-}
-
 pub(super) fn launch_h(
     context: &CudaContext,
     buffers: &CudaStateBuffers,
@@ -792,7 +618,7 @@ pub(super) fn launch_h(
     // SAFETY: each logical work item writes one distinct amplitude pair in the
     // two buffers, each of which holds exactly `len` f32 amplitudes.
     unsafe {
-        apply_single_qubit_kernel::launch_unchecked(
+        apply_single_qubit_kernel::launch_unchecked::<f32>(
             context.client(),
             cube_count,
             cube_dim,
@@ -822,7 +648,7 @@ pub(super) fn launch_cnot(context: &CudaContext, buffers: &CudaStateBuffers) {
     // SAFETY: the kernel covers the four allocated amplitudes and only swaps
     // the disjoint target pair (1, 3) for control q0 and target q1.
     unsafe {
-        apply_cnot_kernel::launch_unchecked(
+        apply_cnot_kernel::launch_unchecked::<f32>(
             context.client(),
             cube_count,
             cube_dim,
@@ -854,7 +680,7 @@ fn required_address_type(len: usize, indices: &[usize]) -> AddressType {
     }
 }
 
-fn cuda_address_type(
+pub(super) fn cuda_address_type(
     context: &CudaContext,
     len: usize,
     indices: &[usize],
@@ -1026,7 +852,7 @@ fn launch_pauli_pair(
     let [r00, i00, r01, i01, r10, i10, r11, i11] = matrix.kernel_entries();
     // SAFETY: every logical work item owns one disjoint amplitude pair.
     unsafe {
-        apply_single_qubit_kernel::launch_unchecked(
+        apply_single_qubit_kernel::launch_unchecked::<f32>(
             context.client(),
             cube_count,
             cube_dim,
@@ -1121,7 +947,7 @@ fn launch_pauli_rotation(
     // SAFETY: Both distinct planes contain len f32 entries. Each active lane
     // owns its disjoint XOR pair, or just its own entry when flip_mask is zero.
     unsafe {
-        apply_pauli_rotation_kernel::launch_unchecked(
+        apply_pauli_rotation_kernel::launch_unchecked::<f32>(
             context.client(),
             cube_count,
             cube_dim,
@@ -1204,7 +1030,7 @@ fn launch_multi_controlled(
     // entries. The checked launch covers those entries; an active target-zero
     // index owns exactly its pair because the target is not a control.
     unsafe {
-        apply_multi_controlled_kernel::launch_unchecked(
+        apply_multi_controlled_kernel::launch_unchecked::<f32>(
             context.client(),
             cube_count,
             cube_dim,
@@ -1258,7 +1084,7 @@ pub(super) fn launch_single_qubit(
     let [r00, i00, r01, i01, r10, i10, r11, i11] = matrix.kernel_entries();
     // SAFETY: every logical work item owns one disjoint amplitude pair.
     unsafe {
-        apply_single_qubit_kernel::launch_unchecked(
+        apply_single_qubit_kernel::launch_unchecked::<f32>(
             context.client(),
             cube_count,
             cube_dim,
@@ -1297,7 +1123,7 @@ fn launch_controlled(
     // changes each selected amplitude independently.
     unsafe {
         if cz {
-            apply_cz_kernel::launch_unchecked(
+            apply_cz_kernel::launch_unchecked::<f32>(
                 context.client(),
                 cube_count,
                 cube_dim,
@@ -1311,7 +1137,7 @@ fn launch_controlled(
                 len,
             );
         } else {
-            apply_cnot_kernel::launch_unchecked(
+            apply_cnot_kernel::launch_unchecked::<f32>(
                 context.client(),
                 cube_count,
                 cube_dim,
@@ -1342,7 +1168,7 @@ fn launch_swap(
     let (cube_count, cube_dim, address_type) = gate_grid(context.client(), len, address_type)?;
     // SAFETY: SWAP mutates each unequal-bit pair once.
     unsafe {
-        apply_swap_kernel::launch_unchecked(
+        apply_swap_kernel::launch_unchecked::<f32>(
             context.client(),
             cube_count,
             cube_dim,
@@ -1374,7 +1200,7 @@ fn launch_toffoli(
     let (cube_count, cube_dim, address_type) = gate_grid(context.client(), len, address_type)?;
     // SAFETY: TOFFOLI swaps each selected target-zero pair exactly once.
     unsafe {
-        apply_toffoli_kernel::launch_unchecked(
+        apply_toffoli_kernel::launch_unchecked::<f32>(
             context.client(),
             cube_count,
             cube_dim,
@@ -1413,7 +1239,7 @@ fn launch_unitary(
     // SAFETY: the unitary kernel reads source buffers and writes distinct
     // scratch buffers covering every amplitude before the handles are swapped.
     unsafe {
-        apply_unitary_kernel::launch_unchecked(
+        apply_unitary_kernel::launch_unchecked::<f32>(
             context.client(),
             cube_count,
             cube_dim,

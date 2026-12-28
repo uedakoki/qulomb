@@ -230,6 +230,8 @@ jobs:
             ~/.cargo/registry
             target/nix
           key: quality-${{ runner.os }}-${{ github.job }}-${{ hashFiles('flake.lock', 'Cargo.lock', 'justfile', 'pyproject.toml', 'Cargo.toml', 'crates/**/Cargo.toml') }}
+      - name: Verify the published Lean specifications
+        run: nix develop --command just verify-specs
       - name: Check Cargo dependency feature graph
         run: nix develop --command just cargo-tree-features
       - name: Run Rust quality gates
@@ -343,6 +345,8 @@ jobs:
         with:
           use-flakehub: false
       - run: nix develop --command just audit-dependencies python
+        env:
+          QULOMB_RELEASE_AUDIT: '0.1.0a4'
 
   latest_rust:
     needs: classify

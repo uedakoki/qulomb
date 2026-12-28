@@ -1,0 +1,44 @@
+// Compiled isolated arithmetic leaves; not a GPU execution or a device substitute.
+#[derive(Debug)]
+enum CoreError {
+    BackendExecutionFailed(#[allow(dead_code)] String),
+}
+
+@RNG@
+@MASS@
+@SELECT@
+@HASH@
+
+#[test]
+fn valid_certain_measurement_uses_the_cursor_but_invalid_mass_does_not() {
+    let mut cursor = 0;
+    assert!(select_measurement_outcome(&[0.0, f64::NAN], &mut cursor).is_err());
+    assert_eq!(cursor, 0);
+    assert!(select_measurement_outcome(&[0.0, 0.0], &mut cursor).is_err());
+    assert_eq!(cursor, 0);
+    assert_eq!(select_measurement_outcome(&[0.0, 1.0], &mut cursor).unwrap(), 1);
+    assert_eq!(cursor, 1);
+    assert_eq!(select_measurement_outcome(&[1.0, 0.0], &mut cursor).unwrap(), 0);
+    assert_eq!(cursor, 6364136223846793006);
+}
+
+#[test]
+fn virtual_gpu_shared_seed_class_is_not_a_wide_draw_equivalence() {
+    let (lo, hi) = (1, 0x4a56_7b13);
+    // Independent, finite known-answer rows, not a statistical assertion.
+    for (shot, ordinal, expected) in [
+        (0, 0, 0x0e61_c11a),
+        (0, 1, 0x23fd_0502),
+        (1, 0, 0x9ed8_eb85),
+        (7, 19, 0x164d_5b83),
+    ] {
+        assert_eq!(measurement_hash(0, 0, shot, ordinal), expected);
+        assert_eq!(measurement_hash(lo, hi, shot, ordinal), expected);
+    }
+    let left = draw_grid(0, 0, 0, 0);
+    let right = draw_grid(lo, hi, 0, 0);
+    assert_eq!(left, 0x0e61_c11a_123c_7ec5);
+    assert_eq!(right, 0x0e61_c11a_ee79_9d41);
+    let between = 0x0e61_c11a_8000_0000;
+    assert!(left < between && between < right);
+}

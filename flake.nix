@@ -71,6 +71,22 @@
               nixpkgs.lib.getName pkg == "cuda_nvrtc";
           };
           rustToolchain = pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml;
+          lean = pkgs.stdenvNoCC.mkDerivation rec {
+            pname = "lean";
+            version = "4.36.0";
+            src = pkgs.fetchurl {
+              url = "https://github.com/leanprover/lean4/releases/download/v${version}/lean-${version}-linux.tar.zst";
+              sha256 = "2b7ab1ed8b92d2e6abfaf41344823b510064dbc9c0260cac73eb496ab2dea6eb";
+            };
+            nativeBuildInputs = [ pkgs.zstd pkgs.autoPatchelfHook ];
+            dontStrip = true;
+            installPhase = ''
+              runHook preInstall
+              mkdir -p "$out"
+              cp -R . "$out/"
+              runHook postInstall
+            '';
+          };
           darwinCargo = pkgs.writeShellScriptBin "cargo" ''
             # Set the fallback after system shells have stripped dyld variables.
             export DYLD_FALLBACK_LIBRARY_PATH="${pkgs.lib.makeLibraryPath [ pkgs.zstd ]}''${DYLD_FALLBACK_LIBRARY_PATH:+:$DYLD_FALLBACK_LIBRARY_PATH}"
@@ -125,7 +141,13 @@
                 # Host driver libraries deliberately stay out of this search
                 # path; cuda-doctor resolves and preloads exact files for its
                 # diagnostic subprocess only.
-                packages = basePackages ++ [ cudaNvrtcLib ];
+                packages = basePackages ++ [
+                  cudaNvrtcLib
+                  # Keep the bundled clang, linker and libraries private to Lean.
+                  (pkgs.linkFarm "lean-tools" {
+                    "bin/lean" = "${lean}/bin/lean";
+                  })
+                ];
                 LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath [
                   pkgs.stdenv.cc.cc.lib
                   pkgs.zlib

@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Use the checkout's Python sources and existing in-place native extension.
+set -euo pipefail
+here=$(cd -- "$(dirname -- "$0")" && pwd)
+export PYTHONPATH="$here/../../python:$here/../noise-source"
+export UV_PROJECT_ENVIRONMENT="$here/.venv"
+uv sync --project "$here" --locked --check --offline --quiet
+exec "$here/.venv/bin/python" "$@"

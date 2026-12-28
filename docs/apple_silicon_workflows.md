@@ -1,12 +1,18 @@
 # Small Apple Silicon research workflows
 
-These two examples reuse the [QURI estimator helpers](../examples/quri_estimator_helpers.py),
-[stochastic sampler](../examples/quri_stochastic_sampler.py), and the same density
-factory as the [density example](../examples/quri_density_matrix.py). They show
-repeated parameter updates and finite-shot noise estimation with a CPU `f64`
-reference, CPU `f32`, and explicit Metal `f32`. They are deliberately small;
-they provide analytic checks and measurement boundaries, not a scaling result.
-CPU `f64` remains experimental. No GPU `f64`, CUDA, or new optimizer is involved.
+[日本語の実行例](https://uedakoki.github.io/qulomb/ja/workflows.html) · [English examples](https://uedakoki.github.io/qulomb/en/workflows.html)
+
+Apple Silicon で VQE のパラメーター更新とノイズを含む測定を試します。
+CPU の `f64` を基準に、CPU と Metal の `f32` を比較します。
+[ソースからの実行](#reproduce-from-a-checkout)と[インストール済み wheel での実行](#reproduce-with-an-installed-wheel)の
+どちらでも、QURI Parts はリポジトリの `uv.lock` に従います。0.1.0a4 の wheel では
+通常の CPython 3.12・3.13 を使います。Metal を使うには対応する GPU とランタイムが必要です。
+
+The [estimator helpers](../examples/quri_estimator_helpers.py) and
+[stochastic sampler](../examples/quri_stochastic_sampler.py) examples demonstrate
+repeated VQE updates and finite-shot noise estimation on Apple Silicon.
+Compare CPU and Metal `f32` against a CPU `f64` reference. Both the checkout
+and installed-wheel procedures use the QURI Parts versions in `uv.lock`.
 
 ## Reproduce from a checkout
 
@@ -71,9 +77,7 @@ Both routes use the same one-qubit X circuit, `NoiseModel([BitFlipNoise(0.25)])`
 and Z observable. Z measurement adds no basis rotation and therefore no extra
 gate/noise application. The expected density result is exactly `-0.5`.
 Stochastic sampling draws a fresh trajectory for each shot; density propagates
-the mean channel and has no shot error. Neither route uses `MeasurementNoise`
-selectors affected by the known QURI resolver limitation described in
-[the user guide](user_guide.md#known-limitations).
+the mean channel and has no shot error. For examples of `MeasurementNoise` selectors, see the [readout noise guide](https://uedakoki.github.io/qulomb/en/quri.html#measurement-noise).
 
 Use 128 shots per call, seeds 7, 8, and 9 for the three measured calls. Warmup
 uses seed 7 in a separate sampler, so it does not consume the first measured
@@ -81,7 +85,7 @@ stream. Within-backend seeded reproducibility is checked; equal seeds do not
 promise bitwise equality across backends or future implementations.
 
 For independent +/-1 shots, the theoretical standard error is
-`sqrt(0.75 / shots) = 0.076546554462` at 128 shots. QURI 0.27 reports the empirical
+`sqrt(0.75 / shots) = 0.076546554462` at 128 shots. The sampling estimator reports the empirical
 standard error `sqrt((1 - sample_mean**2) / shots)` without Bessel correction.
 It can be zero for a small sample with no observed variance. The example uses
 the conservative Hoeffding bound `sqrt(2*log(2/1e-9)/shots)` for its statistical
@@ -121,16 +125,16 @@ demonstration bounded.
 
 ## Reproduce with an installed wheel
 
-Use the [local CPU + Metal candidate policy](distribution.md#install-a-local-wheel).
-A compatible wheel needs no Rust or Nix to execute. Select CPython 3.12 or 3.13 for the initial evaluation.
-Python 3.14 is deferred pending upstream Qulacs wheels as described there.
+Follow the [local wheel instructions](distribution.md#install-a-local-wheel).
+Use a 0.1.0a4 Apple Silicon wheel for standard CPython 3.12 or 3.13.
+A compatible wheel needs no Rust or Nix to execute.
 Examples are checkout files, not wheel contents. Copy the two scripts into an
 isolated directory and run entirely against installed runtime packages.
 For source preparation, export the tracked lock from the repository root
 (inside `nix develop`, or with separately installed Python 3.13 and `uv`):
 
 ```bash
-WHEEL="/absolute/path/to/qulomb-0.1.0a3-cp313-cp313-macosx_27_0_arm64.whl"
+WHEEL="/absolute/path/to/qulomb-0.1.0a4-cp313-cp313-macosx_27_0_arm64.whl"
 RUN_DIR="$(mktemp -d)"
 uv export --locked --extra quri --no-dev --no-emit-project --no-emit-local \
   --no-header --no-annotate --no-hashes --format requirements.txt \

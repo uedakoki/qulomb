@@ -6,12 +6,109 @@
 #![allow(
     clippy::assign_op_pattern,
     clippy::eq_op,
+    clippy::manual_is_multiple_of,
     clippy::neg_cmp_op_on_partial_ord,
     clippy::unnecessary_cast
 )]
 
+use super::pauli_expectation::compensated_add;
 use cubecl::prelude::Cast;
 use cubecl::prelude::*;
+
+/// Ordered little-endian projection for both device and host shot kernels.
+#[cube]
+pub(crate) fn projected_outcome(basis: usize, targets: &[u32], target_count: usize) -> usize {
+    let mut projected = 0usize;
+    let mut target_index = 0usize;
+    while target_index < target_count {
+        let bit = (basis >> (targets[target_index] as usize)) & 1usize;
+        projected = projected | (bit << target_index);
+        target_index = target_index + 1usize;
+    }
+    projected
+}
+
+#[cube]
+pub(crate) fn amplitude_weight<F: Float>(re: F, im: F) -> F {
+    re * re + im * im
+}
+
+#[cube]
+pub(crate) fn initialize_amplitude<F: Float>(
+    re: &mut [F],
+    im: &mut [F],
+    index: usize,
+    stride: usize,
+) {
+    re[index] = F::new(0.0f32);
+    im[index] = F::new(0.0f32);
+    if index % stride == 0usize {
+        re[index] = F::new(1.0f32);
+    }
+}
+
+#[cube(launch_unchecked, address_type = "dynamic")]
+pub(crate) fn cpu_initialize_shot_kernel<F: Float>(re: &mut [F], im: &mut [F], len: usize) {
+    let index = ABSOLUTE_POS;
+    if index < len {
+        initialize_amplitude::<F>(re, im, index, len);
+    }
+}
+
+/// The CPU sampler uses the ordinary sum for sampling and a separate
+/// compensated norm, in basis order, for renormalizing the selected branch.
+#[cube(launch_unchecked, address_type = "dynamic")]
+pub(crate) fn cpu_measurement_norm_kernel<F: Float>(
+    re: &[F],
+    im: &[F],
+    targets: &[u32],
+    norm: &mut [f64],
+    len: usize,
+    target_count: usize,
+    outcome: usize,
+) {
+    let mut sum = 0.0f64;
+    let mut correction = 0.0f64;
+    let mut basis = 0usize;
+    while basis < len {
+        if projected_outcome(basis, targets, target_count) == outcome {
+            let weight =
+                amplitude_weight::<f64>(f64::cast_from(re[basis]), f64::cast_from(im[basis]));
+            let (next, corrected) = compensated_add(sum, correction, weight);
+            sum = next;
+            correction = corrected;
+        }
+        basis += 1usize;
+    }
+    norm[0] = sum + correction;
+}
+
+#[cube]
+pub(crate) fn collapsed_component(value: f64, scale: f64, keep: bool) -> f64 {
+    if keep {
+        value * scale
+    } else {
+        0.0f64
+    }
+}
+
+#[cube(launch_unchecked, address_type = "dynamic")]
+pub(crate) fn cpu_measurement_collapse_kernel<F: Float>(
+    re: &mut [F],
+    im: &mut [F],
+    targets: &[u32],
+    len: usize,
+    target_count: usize,
+    outcome: usize,
+    scale: f64,
+) {
+    let basis = ABSOLUTE_POS;
+    if basis < len {
+        let keep = projected_outcome(basis, targets, target_count) == outcome;
+        re[basis] = F::cast_from(collapsed_component(f64::cast_from(re[basis]), scale, keep));
+        im[basis] = F::cast_from(collapsed_component(f64::cast_from(im[basis]), scale, keep));
+    }
+}
 
 /// Initialize a padded collection of shot state rows and classical/status buffers.
 #[cube(launch_unchecked, address_type = "dynamic")]
@@ -27,12 +124,7 @@ pub fn initialize_shots_kernel(
     let index = ABSOLUTE_POS as usize;
     let total = shots * row_stride;
     if index < total {
-        state_re[index] = 0.0;
-        state_im[index] = 0.0;
-        let basis = index % row_stride;
-        if basis == 0usize {
-            state_re[index] = 1.0;
-        }
+        initialize_amplitude::<f32>(state_re, state_im, index, row_stride);
     }
     if index < shots * classical_words {
         classical[index] = 0u32;
@@ -66,13 +158,7 @@ pub fn measurement_probabilities_kernel(
     let mut basis = 0usize;
     let mut sum = 0.0;
     while basis < state_len {
-        let mut projected = 0usize;
-        let mut target_index = 0usize;
-        while target_index < target_count {
-            let bit = (basis >> (targets[target_index] as usize)) & 1usize;
-            projected = projected | (bit << target_index);
-            target_index = target_index + 1usize;
-        }
+        let projected = projected_outcome(basis, targets, target_count);
         if projected == outcome {
             let re = state_re[row + basis];
             let im = state_im[row + basis];
@@ -92,7 +178,7 @@ pub(super) fn measurement_mix(value: u32) -> u32 {
 }
 
 #[cube]
-pub(super) fn measurement_hash(seed_low: u32, seed_high: u32, shot: u32, ordinal: u32) -> u32 {
+pub(crate) fn measurement_hash(seed_low: u32, seed_high: u32, shot: u32, ordinal: u32) -> u32 {
     // Mix every tuple lane in a separate domain-separated round. In
     // particular, do not shift either seed lane before mixing: doing so would
     // discard seed bits and make distinct supplied u64 seeds deterministically
@@ -232,13 +318,7 @@ pub fn measurement_collapse_kernel(
     } else {
         outcomes[shot] as usize
     };
-    let mut projected = 0usize;
-    let mut target_index = 0usize;
-    while target_index < target_count {
-        let bit = (basis >> (targets[target_index] as usize)) & 1usize;
-        projected = projected | (bit << target_index);
-        target_index = target_index + 1usize;
-    }
+    let projected = projected_outcome(basis, targets, target_count);
     if projected != selected {
         state_re[row + basis] = 0.0;
         state_im[row + basis] = 0.0;
@@ -256,7 +336,7 @@ pub fn measurement_collapse_kernel(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     // These opt-in tests use tiny buffers, deliberately exercise the wide
     // specialization, and do not claim a public 33-target execution.
     #[cfg(all(
@@ -267,7 +347,7 @@ mod tests {
         ),
     ))]
     #[allow(clippy::expect_used)]
-    fn wide_outcome_wire(client: &super::Client) {
+    pub(crate) fn wide_outcome_wire(client: &super::Client) {
         use super::*;
 
         assert!(client.properties().supports_address(AddressType::U64));
@@ -357,13 +437,6 @@ mod tests {
     #[ignore = "requires native Metal; runs two tiny device rows"]
     fn metal_wide_outcome_wire() {
         wide_outcome_wire(&cubecl::Device::Metal(Default::default()).client());
-    }
-
-    #[cfg(all(feature = "cuda", target_os = "linux", target_pointer_width = "64"))]
-    #[test]
-    #[ignore = "requires native CUDA; runs two tiny device rows"]
-    fn cuda_wide_outcome_wire() {
-        wide_outcome_wire(&cubecl::Device::Cuda(cubecl::cuda::CudaDevice::new(0)).client());
     }
 
     fn measurement_mix_host(value: u32) -> u32 {

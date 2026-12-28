@@ -234,7 +234,7 @@ impl WideShot<'_> {
 
 #[cfg(all(test, target_pointer_width = "64"))]
 #[allow(clippy::unwrap_used)]
-mod tests {
+pub(in crate::simulator) mod tests {
     use super::*;
 
     #[test]
@@ -263,7 +263,7 @@ mod tests {
 
     // Calls the actual four-stage solution and existing collapse at U64, but
     // uses a small descriptor below the product dispatch threshold.
-    fn check_device_selector(client: Client) {
+    pub(in crate::simulator) fn check_device_selector(client: Client) {
         assert!(client.properties().supports_address(AddressType::U64));
         const SHOTS: usize = 4;
         const TARGETS: usize = 13;
@@ -349,8 +349,11 @@ mod tests {
             client
                 .read_one(h)
                 .unwrap()
-                .chunks_exact(4)
-                .map(|b| u32::from_le_bytes(b.try_into().unwrap()))
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .copied()
+                .map(u32::from_le_bytes)
                 .collect::<Vec<_>>()
         };
         assert_eq!(read_words(status), [0, 5, 1, 6]);
@@ -370,12 +373,5 @@ mod tests {
     #[ignore = "requires Apple Silicon Metal runtime; 4 rows of 8192 amplitudes"]
     fn wide_measurement_small_native_metal() {
         check_device_selector(cubecl::Device::Metal(Default::default()).client());
-    }
-
-    #[cfg(feature = "cuda")]
-    #[test]
-    #[ignore = "requires native CUDA ordinal 0; 4 rows of 8192 amplitudes"]
-    fn wide_measurement_small_native_cuda() {
-        check_device_selector(cubecl::Device::Cuda(cubecl::cuda::CudaDevice::new(0)).client());
     }
 }

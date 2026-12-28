@@ -1,26 +1,42 @@
 //! Private backend-neutral runtime dispatch and lifecycle containment.
 
-#[cfg(any(feature = "cuda", test))]
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
-#[cfg(any(feature = "cuda", test))]
 use crate::error::CoreError;
 
 #[cfg(feature = "cuda")]
 mod cuda;
+
+#[cfg(any(
+    feature = "metal",
+    feature = "cuda",
+    all(feature = "vulkan", target_os = "linux")
+))]
+pub(crate) mod folded;
+pub(crate) mod host;
+pub(crate) mod pauli;
+pub(crate) mod rotation;
+#[cfg(any(feature = "metal", feature = "cuda"))]
+mod shot_memory;
+#[cfg(any(feature = "metal", feature = "cuda"))]
+pub(crate) mod shots;
 
 #[cfg(feature = "cuda")]
 pub use cuda::cuda_f32_norm_accepted;
 #[cfg(feature = "cuda")]
 pub(crate) use cuda::PreparedCudaState;
 
-#[cfg(any(feature = "metal", feature = "cuda"))]
+#[cfg(feature = "cuda")]
+pub(super) fn cuda_client() -> Result<Client, CoreError> {
+    let context = cuda::CudaDispatch::new(0).open_client()?;
+    Ok(context.client().clone())
+}
+
 use cubecl::prelude::{AddressType, Client, CubeCount, CubeDim};
 
 /// Split the wide group count before narrowing individual axes. Gate work is
 /// a nonzero power of two (a full state or its pairs). Rounding the last
 /// occupied axis adds less than one preceding slab of idle lanes.
-#[cfg(any(feature = "metal", feature = "cuda", test))]
 fn gate_axes(work: usize, units: u32, limits: (u32, u32, u32)) -> Option<([u32; 3], u64)> {
     let (mx, my, mz) = limits;
     if work == 0 || units == 0 || mx == 0 || my == 0 {
@@ -39,7 +55,6 @@ fn gate_axes(work: usize, units: u32, limits: (u32, u32, u32)) -> Option<([u32; 
     Some(([x as u32, y as u32, z as u32], u64::try_from(last).ok()?))
 }
 
-#[cfg(any(feature = "metal", feature = "cuda"))]
 pub(super) fn gate_grid(
     client: &Client,
     work: usize,
@@ -172,7 +187,6 @@ pub(crate) const fn cuda_target_os_supported() -> bool {
 }
 
 /// Observable lifecycle stages shared by runtime-specific adapters.
-#[cfg(any(feature = "cuda", test))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum LifecycleStage {
     PreContext,
@@ -181,7 +195,6 @@ pub(crate) enum LifecycleStage {
     Readback,
 }
 
-#[cfg(any(feature = "cuda", test))]
 impl LifecycleStage {
     const fn label(self) -> &'static str {
         match self {
@@ -193,7 +206,6 @@ impl LifecycleStage {
     }
 }
 
-#[cfg(any(feature = "cuda", test))]
 fn stage_error(backend: &'static str, stage: LifecycleStage, detail: Option<String>) -> CoreError {
     if stage == LifecycleStage::PreContext {
         return CoreError::DeviceUnavailable(backend);
@@ -202,8 +214,7 @@ fn stage_error(backend: &'static str, stage: LifecycleStage, detail: Option<Stri
     CoreError::BackendExecutionFailed(format!("{backend} {} stage failed{suffix}", stage.label()))
 }
 
-#[cfg(any(feature = "cuda", test))]
-fn catch_stage<T>(
+pub(super) fn catch_stage<T>(
     backend: &'static str,
     stage: LifecycleStage,
     operation: impl FnOnce() -> Result<T, String>,

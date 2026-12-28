@@ -22,6 +22,11 @@ fn cuda_feature_enabled() -> bool {
 }
 
 #[pyfunction]
+fn vulkan_feature_enabled() -> bool {
+    cfg!(feature = "vulkan")
+}
+
+#[pyfunction]
 fn native_target_os() -> &'static str {
     std::env::consts::OS
 }
@@ -38,6 +43,7 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<NativeStateVector>()?;
     module.add_function(wrap_pyfunction!(metal_feature_enabled, module)?)?;
     module.add_function(wrap_pyfunction!(cuda_feature_enabled, module)?)?;
+    module.add_function(wrap_pyfunction!(vulkan_feature_enabled, module)?)?;
     module.add_function(wrap_pyfunction!(native_target_os, module)?)?;
     Ok(())
 }

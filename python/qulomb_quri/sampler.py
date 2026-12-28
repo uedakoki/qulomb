@@ -15,8 +15,19 @@ from qulomb import (
 )
 from quri_parts.circuit import ImmutableQuantumCircuit
 from quri_parts.circuit.noise import NoiseModel
-from quri_parts.core.sampling import ConcurrentSampler, ConcurrentStateSampler, StateSampler
-from quri_parts.core.state import CircuitQuantumState, QuantumStateVector
+from quri_parts.core.sampling import (
+    ConcurrentSampler,
+    ConcurrentStateSampler,
+    GeneralSampler,
+    Sampler,
+    StateSampler,
+)
+from quri_parts.core.state import (
+    CircuitQuantumState,
+    ParametricCircuitQuantumState,
+    ParametricQuantumStateVector,
+    QuantumStateVector,
+)
 
 from . import _sampling_backend
 from ._density_noise import _materialize_noise_plan, _plan_noise_model
@@ -349,8 +360,10 @@ def create_concurrent_vector_sampler(
     additional resource owner is created. See the
     [concurrent contract](https://github.com/uedakoki/qulomb/blob/main/docs/user_guide.md#quri-parts).
     """
-    sampler = create_vector_sampler(device=device, seed=seed, precision=precision)
+    return _concurrent_sampler(create_vector_sampler(device=device, seed=seed, precision=precision))
 
+
+def _concurrent_sampler(sampler: Callable[[CircuitLike, int], SamplerResult]) -> ConcurrentSampler:
     def concurrent_sampler(
         circuit_shots: Iterable[tuple[ImmutableQuantumCircuit, int]],
     ) -> list[SamplerResult]:
@@ -490,3 +503,84 @@ def create_vector_ideal_state_sampler(
         )
 
     return state_sampler
+
+
+type _GeneralSampler = GeneralSampler[
+    CircuitQuantumState | QuantumStateVector,
+    ParametricCircuitQuantumState | ParametricQuantumStateVector,
+]
+
+
+def _general_sampler(
+    sampler: Callable[[CircuitLike, int], SamplerResult | IdealSamplerResult],
+    state_sampler: StateSampler[CircuitQuantumState | QuantumStateVector],
+) -> _GeneralSampler:
+    return GeneralSampler(cast(Sampler, sampler), state_sampler)
+
+
+def create_general_vector_sampler(
+    *,
+    device: str,
+    seed: int | None = None,
+    precision: Precision | str = "f32",
+) -> _GeneralSampler:
+    """Return a QURI state-vector sampler for circuits, states and parametric inputs.
+
+    Circuit and state calls each advance their own RNG initialized with the same seed.
+    """
+    return _general_sampler(
+        create_vector_sampler(device=device, seed=seed, precision=precision),
+        create_vector_state_sampler(device=device, seed=seed, precision=precision),
+    )
+
+
+def create_general_vector_ideal_sampler(
+    *,
+    device: str,
+    precision: Precision | str = "f32",
+) -> _GeneralSampler:
+    """Return a QURI ideal state-vector sampler for circuits, states and parametric inputs.
+
+    Counts are probabilities multiplied by shots.
+    """
+    return _general_sampler(
+        create_vector_ideal_sampler(device=device, precision=precision),
+        create_vector_ideal_state_sampler(device=device, precision=precision),
+    )
+
+
+def create_general_stochastic_vector_sampler(
+    noise_model: NoiseModel,
+    *,
+    device: str,
+    seed: int | None = None,
+    precision: Precision | str = "f32",
+) -> _GeneralSampler:
+    """Return a QURI stochastic trajectory sampler for circuits, states and parametric inputs.
+
+    Circuit and state calls each advance their own RNG initialized with the same seed.
+    """
+    return _general_sampler(
+        create_stochastic_vector_sampler(
+            noise_model, device=device, seed=seed, precision=precision
+        ),
+        create_stochastic_vector_state_sampler(
+            noise_model, device=device, seed=seed, precision=precision
+        ),
+    )
+
+
+def create_concurrent_stochastic_vector_sampler(
+    noise_model: NoiseModel,
+    *,
+    device: str,
+    seed: int | None = None,
+    precision: Precision | str = "f32",
+) -> ConcurrentSampler:
+    """Return ordered stochastic trajectory counts for an iterable of (circuit, shots) pairs.
+
+    One sampler processes requests sequentially and keeps its RNG across batches.
+    """
+    return _concurrent_sampler(
+        create_stochastic_vector_sampler(noise_model, device=device, seed=seed, precision=precision)
+    )

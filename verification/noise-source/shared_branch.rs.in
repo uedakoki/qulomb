@@ -1,0 +1,70 @@
+
+mod shared_@SCALAR@ {
+    use super::*;
+    @KERNELS@
+
+    fn mass(re: &[@SCALAR@; N], im: &[@SCALAR@; N]) -> f64 {
+        let mut nodes = [@SCALAR@::NAN; 2 * N];
+        for i in 0..=N {
+            leaves(i, re, im, &mut nodes, N);
+        }
+        let len = N;
+        @LEVELS@
+        nodes[@ROOT@].into()
+    }
+
+    fn normalize(re: &mut [@SCALAR@; N], im: &mut [@SCALAR@; N], norm: f64)
+        -> Result<(), CoreError> {
+        @GUARD@
+        for i in 0..=N {
+            normalize_trajectory_state_kernel(i, re, im, N, @SCALE@ as @SCALAR@);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn failure_stops_before_selection() {
+        let mut seen = Vec::new();
+        let failure = select_and_collapse(
+            &mut [0.0; 3],
+            |_| panic!("draw after a failed mass"),
+            &mut |visit| match visit {
+                BranchVisit::Weight(index) => {
+                    seen.push(index);
+                    if index == 1 { Err(index) } else { Ok(0.5) }
+                }
+                BranchVisit::Collapse(_) => panic!("collapse after a failed mass"),
+            },
+        );
+        assert_eq!(failure, Err(1));
+        assert_eq!(seen, [0, 1]);
+    }
+
+    #[test]
+    fn collapse() {
+        let channel = KrausChannel(PROJECTORS.map(|plane| Operator {
+            real: plane.map(f64::from), imaginary: [0.0; 4],
+        }));
+        let mut re = [0.0; N];
+        let mut im = [0.0; N];
+        let x = X.map(@SCALAR@::from);
+        let y = Y.map(@SCALAR@::from);
+        let mut published = None;
+        let weights = &mut [0.0; 2];
+        let rng = &mut { HALF_SEED };
+        let result: Result<(), CoreError> = @VISIT@;
+        result.unwrap();
+        assert_eq!(*weights, [@FIRST@, 0.5], "independent shared @SCALAR@ branch masses");
+        let (chosen, mut re, mut im) = published.unwrap();
+        assert_eq!(chosen, @SELECTED@, "independent shared @SCALAR@ branch masses and index");
+        assert!((mass(&re, &im) - 1.0).abs() <= 2.0 * f64::from(@SCALAR@::EPSILON),
+            "independent shared @SCALAR@ branch masses after normalization");
+        for bad in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+            assert_eq!(normalize(&mut re, &mut im, bad), Err(invalid_branch_probability()));
+            let mut seed = HALF_SEED;
+            assert!(select_branch(&[bad, 0.0], &mut seed).is_err());
+            assert_eq!(seed, HALF_SEED);
+        }
+        assert_eq!(select_branch(&[0.0, 1.0, 0.0], &mut { HALF_SEED }), Ok(1));
+    }
+}

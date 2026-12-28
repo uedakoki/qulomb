@@ -15,15 +15,141 @@ import pytest
 
 from scripts.ci import candidate_check, release
 from tests.ci.test_wheel_privacy import write_record
+from tools.dependencies import python_check
 
 ROOT = Path(__file__).parents[2]
+DEADLINE = datetime(2027, 1, 1, 15, tzinfo=UTC)
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    class Clock(datetime):
+        instant = DEADLINE - timedelta(seconds=1)
+
+        @classmethod
+        def now(cls, tz):
+            return cls.instant.astimezone(tz)
+
+    monkeypatch.setattr(release, "datetime", Clock)
+    monkeypatch.setattr(python_check, "datetime", Clock)
+    return Clock
+
+
+@pytest.mark.parametrize(
+    ("case", "status"),
+    [
+        ("sole", "ok"),
+        ("clean", "ok"),
+        ("clean-error", "execerror"),
+        ("normal-clean", "ok"),
+        ("fixed", "ok"),
+        ("at", "vulnerability"),
+        ("after", "vulnerability"),
+        ("crossing", "vulnerability"),
+        ("disabled", "vulnerability"),
+        ("other-release", "vulnerability"),
+        ("other-profile", "vulnerability"),
+        ("other-version", "vulnerability"),
+        ("other-package", "vulnerability"),
+        ("other-id", "vulnerability"),
+        ("mixed", "vulnerability"),
+        ("skipped", "execerror"),
+        ("malformed", "execerror"),
+        ("malformed-finding", "execerror"),
+        ("invalid-json", "execerror"),
+        ("failed", "execerror"),
+        ("diagnostic", "execerror"),
+    ],
+)
+def test_release_python_audit(monkeypatch, clock, capsys, case, status):
+    profile = "test" if case == "other-profile" else "quri"
+    monkeypatch.setattr(python_check, "PROFILES", (profile,))
+    monkeypatch.delenv("QULOMB_RELEASE_AUDIT", raising=False)
+    if case not in {"disabled", "normal-clean"}:
+        monkeypatch.setenv(
+            "QULOMB_RELEASE_AUDIT", "0.1.0a5" if case == "other-release" else "0.1.0a4"
+        )
+    if case in {"at", "after"}:
+        clock.instant = DEADLINE + timedelta(seconds=case == "after")
+    finding = {"id": "CVE-2026-137940", "fix_versions": [], "aliases": [], "description": "fixture"}
+    package = {"name": "pillow", "version": "13.0.0", "vulns": [finding]}
+    dependencies = [package, {"name": "numpy", "version": "2.0.0", "vulns": []}]
+    if case in {"clean", "clean-error"}:
+        package.update(vulns=[])
+    elif case == "other-version":
+        package["version"] = "13.1.0"
+    elif case == "other-package":
+        package["name"] = "other"
+    elif case == "other-id":
+        finding["id"] = "CVE-2026-12345"
+    elif case == "mixed":
+        dependencies[1]["vulns"].append({**finding, "id": "CVE-2026-12345"})
+    elif case == "skipped":
+        dependencies[1] = {"name": "numpy", "skip_reason": "unavailable"}
+    elif case == "malformed":
+        dependencies[1]["vulns"] = None
+    elif case == "malformed-finding":
+        finding["aliases"] = None
+    report = json.dumps({"dependencies": dependencies, "fixes": []})
+    if case == "invalid-json":
+        report = report[:-1]
+    monkeypatch.setattr(python_check.shutil, "which", lambda _: "/fixture/pip-audit")
+    monkeypatch.setattr(python_check, "_collect_installed_metadata", lambda *a, **kw: ({}, None))
+
+    def run(command, **kwargs):
+        if command[0] == "uv":
+            version = "13.1.0" if case == "fixed" else "13.0.0"
+            return subprocess.CompletedProcess(command, 0, f"pillow=={version}\nnumpy==2.0.0\n", "")
+        assert "--strict" in command
+        if case in {
+            "disabled",
+            "normal-clean",
+            "fixed",
+            "other-release",
+            "other-profile",
+            "at",
+            "after",
+        }:
+            assert "columns" in command
+            if case in {"normal-clean", "fixed"}:
+                return subprocess.CompletedProcess(
+                    command, 0, "", "No known vulnerabilities found\n"
+                )
+            return subprocess.CompletedProcess(command, 1, "CVE-2026-137940", "")
+        assert "json" in command
+        if case == "crossing":
+            clock.instant = DEADLINE
+        if case == "clean-error":
+            return subprocess.CompletedProcess(command, 0, report, "ERROR: audit failed\n")
+        if case == "clean":
+            return subprocess.CompletedProcess(
+                command, 0, report, "No known vulnerabilities found\n"
+            )
+        stderr = "Found 1 known vulnerability in 1 package\n"
+        if case == "diagnostic":
+            stderr += "ERROR: audit failed\n"
+        return subprocess.CompletedProcess(command, 2 if case == "failed" else 1, report, stderr)
+
+    monkeypatch.setattr(python_check.subprocess, "run", run)
+    results, _ = python_check.run_python_audit()
+    assert [result.status for result in results] == [status]
+    python_check.render_results(results)
+    output = capsys.readouterr().out
+    if case == "sole":
+        assert "::warning::" in output
+        assert "CVE-2026-137940" in output and "13.0.0" in output
+        assert "2027-01-01T15:00:00Z" in output
+    else:
+        assert "::warning::" not in output
+        if status == "ok":
+            assert output == "python-quri-pip-audit: status=ok\n"
 
 
 @pytest.fixture
 def identity(monkeypatch):
     env = {
         "SOURCE_SHA": "a" * 40,
-        "EXPECTED_VERSION": "0.1.0a3",
+        "EXPECTED_VERSION": "0.1.0a4",
         "CANDIDATE_ID": "fixture",
         "CANDIDATE_MATRIX": release.MATRIX,
         "GITHUB_REPOSITORY": "example/qulomb",
@@ -38,12 +164,12 @@ def identity(monkeypatch):
 
 
 def make_wheel(
-    root, target, *, version="0.1.0a3", extra=None, native=b"fixture bytes; not executed"
+    root, target, *, version="0.1.0a4", extra=None, native=b"fixture bytes; not executed"
 ):
-    name = release.filename(target, "0.1.0a3")
+    name = release.filename(target, "0.1.0a4")
     wheel = root / name
-    info = "qulomb-0.1.0a3.dist-info"
-    tag = name.removeprefix("qulomb-0.1.0a3-").removesuffix(".whl")
+    info = "qulomb-0.1.0a4.dist-info"
+    tag = name.removeprefix("qulomb-0.1.0a4-").removesuffix(".whl")
     with zipfile.ZipFile(wheel, "w") as archive:
         archive.writestr("qulomb/_native.so", native)
         archive.writestr("qulomb/py.typed", "")
@@ -150,8 +276,9 @@ def test_candidate_rejects_private_native_before_consumers(identity, monkeypatch
 def candidate(identity, monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(release, "git", lambda *args: "b" * 40)
-    for name in (*release.LEGAL, "Cargo.lock", "uv.lock"):
+    for name in (*release.LEGAL, "Cargo.lock"):
         (tmp_path / name).write_text(f"fixture {name}")
+    (tmp_path / "uv.lock").write_text('[[package]]\nname = "pillow"\nversion = "13.1.0"\n')
     validated = tmp_path / "validated"
     validated.mkdir()
     for name in release.LEGAL:
@@ -165,7 +292,7 @@ def candidate(identity, monkeypatch, tmp_path):
             "types",
             "vqe",
             "noise",
-            *(["metal"] if mac else ["glibc-2.28", "glibc-2.34", "elf"]),
+            *(["metal"] if mac else ["driverless", "glibc-2.28", "glibc-2.34", "elf"]),
         ]
         record = {
             "identity": identity,
@@ -180,7 +307,11 @@ def candidate(identity, monkeypatch, tmp_path):
                 **(
                     {"os": "27.0", "sdk": "27.0", "arch": "arm64", "uv": "uv 0.11.14"}
                     if mac
-                    else {"cargo": "cargo 1.99.1 (fixture)", "image": release.MANYLINUX}
+                    else {
+                        "cargo": "cargo 1.99.1 (fixture)",
+                        "image": release.MANYLINUX,
+                        "llvm": "23.1.0",
+                    }
                 ),
             },
             "python": "3.13.13",
@@ -193,8 +324,8 @@ def candidate(identity, monkeypatch, tmp_path):
         if mac:
             record["metal"] = {
                 "wheel_sha256": record["wheel"]["sha256"],
-                "base": {"device": "metal", "qulomb": "0.1.0a3"},
-                "quri": {"device": "metal", "qulomb": "0.1.0a3"},
+                "base": {"device": "metal", "qulomb": "0.1.0a4"},
+                "quri": {"device": "metal", "qulomb": "0.1.0a4"},
             }
         (validated / f"{target}.json").write_text(json.dumps(record))
     for name in release.LEGAL:
@@ -202,19 +333,65 @@ def candidate(identity, monkeypatch, tmp_path):
     return validated
 
 
+def freeze_candidate(candidate, output):
+    artifacts = {
+        target: {"id": index, "digest": "sha256:" + "a" * 64}
+        for index, target in enumerate(release.TARGETS, 1)
+    }
+    gpu = {}
+    for target in release.LINUX:
+        wheel = candidate / release.filename(target, release.VERSION)
+        gpu[target] = {
+            "wheel_sha256": release.sha256(wheel.read_bytes()),
+            "cuda": {"f32": ["statevector", "quri"], "f64": ["statevector", "quri"]},
+            "vulkan": {"f32": ["statevector", "quri"], "f64": ["statevector", "quri"]},
+        }
+    custody = {
+        "origin": release.inputs() | {"run_id": "499"},
+        "artifacts": artifacts,
+        "source_metal": ["suite", "large-state"],
+        "linux_gpu": gpu,
+    }
+    release.freeze(candidate, output, custody=custody)
+
+
+def test_oversized_wheel_is_rejected_before_installation(identity, tmp_path):
+    wheel = tmp_path / release.filename("linux-cp313", identity["version"])
+    with wheel.open("wb") as stream:
+        stream.truncate(100_000_001)
+    with pytest.raises(ValueError, match="size"):
+        release.wheel_record(wheel, "linux-cp313", tmp_path)
+
+
+@pytest.mark.parametrize("defect", ["llvm", "driverless"])
+def test_linux_freeze_requires_the_builder_and_driverless_checks(candidate, tmp_path, defect):
+    evidence = candidate / "linux-cp312.json"
+    record = json.loads(evidence.read_text())
+    if defect == "llvm":
+        record["toolchain"].pop("llvm", None)
+    else:
+        record["checks"] = [value for value in record["checks"] if value != "driverless"]
+    evidence.write_text(json.dumps(record))
+    with pytest.raises(ValueError, match="evidence"):
+        freeze_candidate(candidate, tmp_path / "frozen")
+
+
 def test_freeze_exact_bytes_and_matrix(candidate, tmp_path):
-    release.freeze(candidate, tmp_path / "frozen")
+    freeze_candidate(candidate, tmp_path / "frozen")
     manifest = json.loads((tmp_path / "frozen/manifest.json").read_text())
     assert set(manifest["wheels"]) == set(release.TARGETS)
+    assert datetime.fromisoformat(manifest["expires_at"]) == (
+        datetime.fromisoformat(manifest["created_at"]) + timedelta(days=30)
+    )
     assert len(list((tmp_path / "frozen").iterdir())) == 5
     for target in release.TARGETS:
-        name = release.filename(target, "0.1.0a3")
+        name = release.filename(target, "0.1.0a4")
         assert (candidate / name).read_bytes() == (tmp_path / "frozen" / name).read_bytes()
 
 
 @pytest.mark.parametrize("defect", ["missing", "changed", "extra", "no-metal", "wrong-attempt"])
 def test_freeze_rejects_incomplete_or_mutated_evidence(candidate, tmp_path, defect):
-    wheel = candidate / release.filename("macos-cp312", "0.1.0a3")
+    wheel = candidate / release.filename("macos-cp312", "0.1.0a4")
     evidence = candidate / "macos-cp312.json"
     if defect == "missing":
         wheel.unlink()
@@ -231,7 +408,7 @@ def test_freeze_rejects_incomplete_or_mutated_evidence(candidate, tmp_path, defe
             record["identity"]["run_attempt"] = "2"
         evidence.write_text(json.dumps(record))
     with pytest.raises((ValueError, FileNotFoundError)):
-        release.freeze(candidate, tmp_path / "frozen")
+        freeze_candidate(candidate, tmp_path / "frozen")
 
 
 @pytest.mark.parametrize(
@@ -259,7 +436,7 @@ def test_freeze_rejects_private_evidence_without_echoing(candidate, tmp_path, ta
     evidence.write_text(json.dumps(record))
 
     with pytest.raises(ValueError, match="evidence") as error:
-        release.freeze(candidate, tmp_path / "frozen")
+        freeze_candidate(candidate, tmp_path / "frozen")
     assert private_path not in str(error.value)
     assert not (tmp_path / "frozen").exists()
 
@@ -284,9 +461,8 @@ def test_macos_compiler_evidence_excludes_installed_directory(monkeypatch):
     assert release.qualify_mac()["compiler"] == compiler_version
 
 
-@pytest.fixture
-def promotion(candidate, tmp_path, monkeypatch, identity):
-    release.freeze(candidate, tmp_path / "frozen")
+def prepare_promotion(candidate, tmp_path, monkeypatch, identity):
+    freeze_candidate(candidate, tmp_path / "frozen")
     manifest = (tmp_path / "frozen/manifest.json").read_bytes()
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as archive:
@@ -319,7 +495,7 @@ def promotion(candidate, tmp_path, monkeypatch, identity):
         "name": "candidate-fixture-500-1",
         "workflow_run": {"id": 500, "head_sha": identity["source"]},
         "expired": False,
-        "expires_at": (datetime.now(UTC) + timedelta(days=30)).isoformat(),
+        "expires_at": (release.datetime.now(UTC) + timedelta(days=30)).isoformat(),
         "digest": "sha256:" + release.sha256(data),
     }
     responses = {
@@ -327,7 +503,7 @@ def promotion(candidate, tmp_path, monkeypatch, identity):
         "environments/pypi": {
             "protection_rules": [{"type": "required_reviewers", "reviewers": [{"id": 1}]}]
         },
-        "git/ref/tags/v0.1.0a3": {"object": {"type": "commit", "sha": identity["source"]}},
+        "git/ref/tags/v0.1.0a4": {"object": {"type": "commit", "sha": identity["source"]}},
         "actions/runs/500": run,
         "actions/artifacts/700": artifact,
         f"git/commits/{identity['source']}": {"tree": {"sha": "b" * 40}},
@@ -344,11 +520,85 @@ def promotion(candidate, tmp_path, monkeypatch, identity):
     return responses
 
 
+@pytest.fixture
+def promotion(candidate, tmp_path, monkeypatch, identity):
+    return prepare_promotion(candidate, tmp_path, monkeypatch, identity)
+
+
+def test_fixed_pillow_does_not_shorten_manifest_validity(candidate, tmp_path, clock):
+    clock.instant = DEADLINE
+    freeze_candidate(candidate, tmp_path / "frozen")
+    manifest = json.loads((tmp_path / "frozen/manifest.json").read_text())
+    assert datetime.fromisoformat(manifest["expires_at"]) == DEADLINE + timedelta(days=30)
+
+
+def test_pillow_exception_expires_during_freeze(candidate, tmp_path, monkeypatch, clock):
+    (tmp_path / "uv.lock").write_text('[[package]]\nname = "pillow"\nversion = "13.0.0"\n')
+    copyfile = release.shutil.copyfile
+
+    def copy_and_expire(source, target):
+        copyfile(source, target)
+        clock.instant = DEADLINE
+
+    monkeypatch.setattr(release.shutil, "copyfile", copy_and_expire)
+    with pytest.raises(ValueError, match="expired"):
+        freeze_candidate(candidate, tmp_path / "frozen")
+    assert not (tmp_path / "frozen/manifest.json").exists()
+
+
+@pytest.mark.parametrize("offset", [-1, 0, 1])
+def test_pillow_deadline_limits_freeze_and_approval(
+    candidate, tmp_path, monkeypatch, identity, clock, offset
+):
+    (tmp_path / "uv.lock").write_text('[[package]]\nname = "pillow"\nversion = "13.0.0"\n')
+    clock.instant = DEADLINE + timedelta(seconds=offset)
+    if offset >= 0:
+        with pytest.raises(ValueError, match="expired"):
+            freeze_candidate(candidate, tmp_path / "frozen")
+        assert not (tmp_path / "frozen").exists()
+        return
+
+    prepare_promotion(candidate, tmp_path, monkeypatch, identity)
+    manifest = json.loads((tmp_path / "frozen/manifest.json").read_text())
+    assert datetime.fromisoformat(manifest["expires_at"]) == DEADLINE
+    release.promote(tmp_path / "before-approval")
+    clock.instant = DEADLINE
+    with pytest.raises(ValueError, match="manifest expired"):
+        release.promote(tmp_path / "after-approval")
+    assert not (tmp_path / "after-approval").exists()
+
+
+def test_promotion_expires_during_final_wheel_validation(
+    candidate, tmp_path, monkeypatch, identity, clock
+):
+    (tmp_path / "uv.lock").write_text('[[package]]\nname = "pillow"\nversion = "13.0.0"\n')
+    prepare_promotion(candidate, tmp_path, monkeypatch, identity)
+    validate = release.validate_record
+
+    def validate_and_expire(record, target, source):
+        validate(record, target, source)
+        if target == release.TARGETS[-1]:
+            clock.instant = DEADLINE
+
+    monkeypatch.setattr(release, "validate_record", validate_and_expire)
+    with pytest.raises(ValueError, match="manifest expired"):
+        release.promote(tmp_path / "publish")
+    assert not (tmp_path / "publish").exists()
+
+
 def test_promotion_only_stages_identical_wheel_bytes(promotion, tmp_path):
     release.promote(tmp_path / "publish")
     assert len(list((tmp_path / "publish").iterdir())) == 4
     for wheel in (tmp_path / "publish").iterdir():
         assert wheel.read_bytes() == (tmp_path / "frozen" / wheel.name).read_bytes()
+
+
+def test_promotion_preserves_existing_output(promotion, tmp_path):
+    output = tmp_path / "publish"
+    output.mkdir()
+    with pytest.raises(ValueError, match="already exists"):
+        release.promote(output)
+    assert list(output.iterdir()) == []
 
 
 @pytest.mark.parametrize(
@@ -395,7 +645,7 @@ def test_promotion_rejects_untrusted_metadata(promotion, tmp_path, monkeypatch, 
         monkeypatch.setenv("MANIFEST_SHA256", "0" * 64)
         monkeypatch.setenv("RELEASE_APPROVED_MANIFEST_SHA256", "0" * 64)
     elif defect == "tag":
-        promotion["git/ref/tags/v0.1.0a3"]["object"]["sha"] = "c" * 40
+        promotion["git/ref/tags/v0.1.0a4"]["object"]["sha"] = "c" * 40
     else:
         promotion["git/commits/" + "a" * 40]["tree"]["sha"] = "c" * 40
     with pytest.raises(ValueError):
@@ -444,7 +694,7 @@ def test_freeze_accepts_recorded_os_patch(candidate, tmp_path, os_patch):
         record = json.loads(path.read_text())
         record["toolchain"]["os"] = os_patch
         path.write_text(json.dumps(record))
-    release.freeze(candidate, tmp_path / "frozen")
+    freeze_candidate(candidate, tmp_path / "frozen")
     assert (tmp_path / "frozen/manifest.json").is_file()
 
 
@@ -457,7 +707,7 @@ def test_freeze_rejects_unqualified_builder(candidate, tmp_path, field, value):
     record["toolchain"][field] = value
     path.write_text(json.dumps(record))
     with pytest.raises(ValueError, match="evidence"):
-        release.freeze(candidate, tmp_path / "frozen")
+        freeze_candidate(candidate, tmp_path / "frozen")
 
 
 def test_candidate_consumer_metal_failure_produces_no_evidence(
@@ -466,8 +716,8 @@ def test_candidate_consumer_metal_failure_produces_no_evidence(
     monkeypatch.setenv("TARGET", "macos-cp312")
     built = tmp_path / "built"
     built.mkdir()
-    (built / release.filename("macos-cp312", "0.1.0a3")).write_bytes(
-        (candidate / release.filename("macos-cp312", "0.1.0a3")).read_bytes()
+    (built / release.filename("macos-cp312", "0.1.0a4")).write_bytes(
+        (candidate / release.filename("macos-cp312", "0.1.0a4")).read_bytes()
     )
     toolchain = json.loads((candidate / "macos-cp312.json").read_text())["toolchain"]
     (built / "toolchain.json").write_text(json.dumps(toolchain))
@@ -520,7 +770,7 @@ def test_candidate_hides_consumer_output_when_validation_fails(
     monkeypatch.setattr(release, "qualify_mac", lambda: {})
     smoke = candidate_check.wheel_smoke
     monkeypatch.setattr(smoke.sys, "platform", "darwin")
-    monkeypatch.setattr(smoke, "_assert_wheel_contents", lambda _: "qulomb-0.1.0a3.dist-info")
+    monkeypatch.setattr(smoke, "_assert_wheel_contents", lambda _: "qulomb-0.1.0a4.dist-info")
     private_path = "/Users/fixture/private-build"
     wheel_url = wheel.as_uri()
     steps = {"base": "base", "quri": "QURI", "venv": "example"}
@@ -684,6 +934,24 @@ def test_workflow_security_boundaries():
     assert "id-token:" not in quality + candidate + periodic
     assert promotion.count("id-token: write") == 1
     assert "environment:\n      name: pypi" in promotion
+    assert "quality_run" not in candidate
+    preflight, builds = candidate.split("\n  build:\n")
+    opt_in = "QULOMB_RELEASE_AUDIT: '0.1.0a4'"
+    for workflow, command in (
+        (quality, "nix develop --command just audit-dependencies python"),
+        (candidate, "nix develop --command just audit-dependencies\n"),
+    ):
+        assert workflow.count("QULOMB_RELEASE_AUDIT") == 1
+        step = next(step for step in re.split(r"(?m)^      - ", workflow) if command in step)
+        assert f"        env:\n          {opt_in}\n" in step
+    assert "QULOMB_RELEASE_AUDIT" not in promotion + periodic
+    assert "nix develop --command just audit-dependencies" in preflight
+    assert "continue-on-error" not in preflight
+    assert builds.count("needs: preflight") == 2
+    assert 'uv python find --no-project --managed-python "$minor"' in builds
+    assert "LINUX_RECEIPT: ${{ inputs.linux_receipt }}" in candidate
+    assert "options: [0.1.0a4]" in candidate
+    assert "EXPECTED_VERSION: 0.1.0a4" in promotion
     assert "name: release-candidate\n\non:\n  workflow_dispatch:" in candidate
     assert "name: release\n\non:\n  workflow_dispatch:" in promotion
     publisher = promotion.split("  publish:\n")[1]
@@ -700,6 +968,11 @@ def test_workflow_security_boundaries():
         "missing-metal",
         "metal-hash",
         "cpu-fallback",
+        "missing-custody",
+        "missing-linux",
+        "linux-hash",
+        "linux-precision",
+        "linux-check",
         "expired-manifest",
         "matrix",
         "version",
@@ -708,7 +981,7 @@ def test_workflow_security_boundaries():
 def test_promotion_rejects_changed_archive_and_evidence(promotion, tmp_path, monkeypatch, defect):
     with zipfile.ZipFile(io.BytesIO(promotion["_archive"])) as archive:
         members = {name: archive.read(name) for name in archive.namelist()}
-    name = release.filename("macos-cp312", "0.1.0a3")
+    name = release.filename("macos-cp312", "0.1.0a4")
     manifest = json.loads(members["manifest.json"])
     record = manifest["wheels"]["macos-cp312"]
     if defect == "extra-file":
@@ -723,6 +996,16 @@ def test_promotion_rejects_changed_archive_and_evidence(promotion, tmp_path, mon
         record["metal"]["wheel_sha256"] = "0" * 64
     elif defect == "cpu-fallback":
         record["metal"]["base"]["device"] = "cpu"
+    elif defect == "missing-custody":
+        del manifest["custody"]
+    elif defect == "missing-linux":
+        del manifest["custody"]["linux_gpu"]["linux-cp312"]
+    elif defect == "linux-hash":
+        manifest["custody"]["linux_gpu"]["linux-cp313"]["wheel_sha256"] = "0" * 64
+    elif defect == "linux-precision":
+        del manifest["custody"]["linux_gpu"]["linux-cp312"]["cuda"]["f64"]
+    elif defect == "linux-check":
+        manifest["custody"]["linux_gpu"]["linux-cp313"]["vulkan"]["f32"] = ["statevector"]
     elif defect == "expired-manifest":
         manifest["expires_at"] = (datetime.now(UTC) - timedelta(days=1)).isoformat()
     elif defect == "matrix":
@@ -746,10 +1029,9 @@ def test_preflight_requires_exact_source_and_successful_main_quality(
     identity, monkeypatch, tmp_path
 ):
     monkeypatch.chdir(tmp_path)
-    monkeypatch.delenv("QUALITY_RUN", raising=False)
     for name in (*release.LEGAL, "Cargo.lock", "uv.lock"):
         (tmp_path / name).write_text("fixture")
-    (tmp_path / "Cargo.toml").write_text('[workspace.package]\nversion = "0.1.0-alpha.3"\n')
+    (tmp_path / "Cargo.toml").write_text('[workspace.package]\nversion = "0.1.0-alpha.4"\n')
     (tmp_path / "pyproject.toml").write_text('[project]\nname = "qulomb"\ndynamic = ["version"]\n')
     dirty = False
     monkeypatch.setattr(
@@ -763,6 +1045,8 @@ def test_preflight_requires_exact_source_and_successful_main_quality(
             "head_branch": "main",
             "head_repository": {"full_name": identity["repository"]},
             "conclusion": "success",
+            "event": "push",
+            "status": "completed",
         }
     ]
     responses = {
@@ -777,6 +1061,16 @@ def test_preflight_requires_exact_source_and_successful_main_quality(
         ),
     )
     release.preflight()
+    for field, value in (
+        ("event", "pull_request"),
+        ("conclusion", "failure"),
+        ("status", "queued"),
+    ):
+        original = runs[0][field]
+        runs[0][field] = value
+        with pytest.raises(ValueError, match="quality evidence"):
+            release.preflight()
+        runs[0][field] = original
     runs.clear()
     with pytest.raises(ValueError, match="quality evidence"):
         release.preflight()

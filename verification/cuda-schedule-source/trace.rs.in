@@ -1,0 +1,312 @@
+// Only the runtime boundary is replaced. The CUDA wrapper, schedule, and
+// unitary handle swaps below are text from the actual production functions.
+use std::{cell::RefCell, rc::Rc};
+
+const STATE_LEN: usize = 16;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Probe {
+    Input,
+    Context,
+    Resource,
+    Gate,
+    Rotation,
+    Sync,
+    Readback,
+}
+#[derive(Debug, PartialEq, Eq)]
+enum CoreError {
+    Probe(Probe),
+    BackendExecutionFailed(String),
+}
+type CudaExecutionResult = (u8, u8);
+#[derive(Clone, Copy)]
+enum Gate {
+    InPlace(u8),
+    UnitaryMatrix(Unit),
+}
+#[derive(Clone, Copy)]
+struct Unit(u8);
+impl Unit {
+    fn targets(&self) -> [u8; 3] {
+        [3, 0, 2]
+    }
+}
+
+struct Value {
+    target: u8,
+    matrix: u8,
+}
+struct Run(Vec<Value>);
+impl Run {
+    fn target_matrices(&self) -> &[Value] {
+        &self.0
+    }
+}
+struct Barrier(Gate);
+impl Barrier {
+    fn gate(&self) -> &Gate {
+        &self.0
+    }
+}
+
+#[allow(dead_code)]
+enum LoweredOperation {
+    FusedSingleQubitRun(Run),
+    GenericBarrier(Barrier),
+    SingleQubitMatrix(Value),
+    DiagonalRun(()),
+    SingleQubitGate(()),
+}
+
+struct CudaF32ExecutionRequest<'a> {
+    gates: &'a [Gate],
+    fused_operations: Option<&'a [LoweredOperation]>,
+    real: &'a [f32],
+    imag: &'a [f32],
+    failure: Option<Probe>,
+}
+type CudaContext = Rc<Trace>;
+struct Trace {
+    failure: Option<Probe>,
+    events: RefCell<Vec<(u8, u8, u8)>>,
+}
+impl Trace {
+    fn client(&self) -> &Self {
+        self
+    }
+    fn call(&self, tag: u8, real: u8, imag: u8) {
+        self.events.borrow_mut().push((tag, real, imag));
+    }
+    fn check(&self, stage: Probe) -> Result<(), CoreError> {
+        if self.failure == Some(stage) {
+            Err(CoreError::Probe(stage))
+        } else {
+            Ok(())
+        }
+    }
+}
+struct RotationRun {
+    count: usize,
+}
+fn rotation_run(ops: &[LoweredOperation], len: usize) -> Option<RotationRun> {
+    use LoweredOperation::GenericBarrier;
+    assert_eq!(len, STATE_LEN);
+    match ops {
+        [GenericBarrier(Barrier(Gate::InPlace(51))), GenericBarrier(Barrier(Gate::InPlace(52))), ..] => {
+            Some(RotationRun { count: 2 })
+        }
+        _ => None,
+    }
+}
+fn launch_rotation_run(
+    c: &Trace,
+    real: &u8,
+    imag: &u8,
+    len: usize,
+    run: &RotationRun,
+) -> Result<(), CoreError> {
+    assert_eq!((len, run.count), (STATE_LEN, 2));
+    c.call(53, *real, *imag);
+    c.check(Probe::Rotation)
+}
+struct CudaDispatch(CudaContext);
+struct PreparedCudaState {
+    context: CudaContext,
+    buffers: resource::CudaStateBuffers,
+    len: usize,
+}
+impl CudaDispatch {
+    fn initialize_client(self) -> Result<CudaContext, CoreError> {
+        self.0.call(10, 0, 0);
+        self.0.check(Probe::Context)?;
+        Ok(self.0)
+    }
+    // RUN_STATEVECTOR
+    // EXECUTE_TO_DEVICE
+}
+fn preflight_f32_request(r: &CudaF32ExecutionRequest<'_>) -> Result<usize, CoreError> {
+    if r.failure == Some(Probe::Input) {
+        return Err(CoreError::Probe(Probe::Input));
+    }
+    Ok(STATE_LEN)
+}
+fn preflight_device_allocations(c: &CudaContext, len: usize, _: &[Gate]) -> Result<(), CoreError> {
+    assert_eq!(len, STATE_LEN);
+    c.call(11, 0, 0);
+    c.check(Probe::Resource)
+}
+mod resource {
+    use super::*;
+    pub struct CudaStateBuffers {
+        pub real: u8,
+        pub imag: u8,
+    }
+    pub fn state_buffers_bytes(len: usize) -> Result<usize, CoreError> {
+        Ok(8 * len)
+    }
+    pub fn catch_resource_stage<T>(
+        n: usize,
+        f: impl FnOnce() -> Result<T, CoreError>,
+    ) -> Result<T, CoreError> {
+        assert_eq!(n, 8 * STATE_LEN);
+        f()
+    }
+    impl CudaStateBuffers {
+        pub fn initialize_from_parts(
+            c: &CudaContext,
+            re: &[f32],
+            im: &[f32],
+        ) -> Result<Self, CoreError> {
+            assert_eq!((re.len(), im.len()), (STATE_LEN, STATE_LEN));
+            c.call(12, 0, 0);
+            Ok(Self { real: 1, imag: 2 })
+        }
+        pub fn allocate_empty(c: &CudaContext, len: usize) -> Result<Self, CoreError> {
+            assert_eq!(len, STATE_LEN);
+            c.call(13, 0, 0);
+            Ok(Self { real: 3, imag: 4 })
+        }
+        pub fn swap_after_launch(&mut self, scratch: &mut Self) -> Result<(), ()> {
+            let buffers = self;
+            // SWAP_AFTER_LAUNCH
+        }
+    }
+}
+enum LifecycleStage {
+    Launch,
+}
+fn catch_stage<T>(
+    device: &str,
+    _: LifecycleStage,
+    f: impl FnOnce() -> Result<T, CoreError>,
+) -> Result<T, CoreError> {
+    assert_eq!(device, "cuda");
+    f()
+}
+mod kernels {
+    use super::*;
+    use resource::CudaStateBuffers;
+    pub fn launch_single_qubit(
+        c: &CudaContext,
+        b: &CudaStateBuffers,
+        len: usize,
+        target: u8,
+        matrix: u8,
+    ) -> Result<(), CoreError> {
+        assert_eq!(len, STATE_LEN);
+        assert_eq!(target, matrix % 3);
+        c.call(matrix, b.real, b.imag);
+        Ok(())
+    }
+    pub fn execute_prepared_gate(
+        c: &CudaContext,
+        b: &mut CudaStateBuffers,
+        len: usize,
+        gate: &Gate,
+        empty: &mut Option<CudaStateBuffers>,
+    ) -> Result<(), CoreError> {
+        assert_eq!(len, STATE_LEN);
+        match *gate {
+            Gate::InPlace(id) => c.call(id, b.real, b.imag),
+            Gate::UnitaryMatrix(Unit(id)) => {
+                c.call(id, b.real, b.imag);
+                c.check(Probe::Gate)?;
+                b.swap_after_launch(empty.as_mut().expect("no allocated scratch"))
+                    .unwrap();
+            }
+        }
+        Ok(())
+    }
+}
+fn sync_client(c: &CudaContext, planes: &[&u8]) -> Result<(), CoreError> {
+    assert_eq!(planes.len(), 2);
+    c.call(80, *planes[0], *planes[1]);
+    c.check(Probe::Sync)
+}
+fn readback_state(
+    c: &CudaContext,
+    b: resource::CudaStateBuffers,
+    len: usize,
+    label: &str,
+) -> Result<CudaExecutionResult, CoreError> {
+    assert_eq!(len, STATE_LEN);
+    assert_eq!(label, "CUDA execution");
+    c.call(81, b.real, b.imag);
+    c.check(Probe::Readback)?;
+    Ok((b.real, b.imag))
+}
+
+fn main() {
+    let gates = [
+        Gate::InPlace(20),
+        Gate::InPlace(21),
+        Gate::InPlace(30),
+        Gate::UnitaryMatrix(Unit(40)),
+        Gate::InPlace(50),
+        Gate::InPlace(51),
+        Gate::InPlace(52),
+        Gate::UnitaryMatrix(Unit(60)),
+        Gate::InPlace(70),
+    ];
+    let operations = [
+        LoweredOperation::FusedSingleQubitRun(Run(vec![Value {
+            target: 0,
+            matrix: 24,
+        }])),
+        LoweredOperation::GenericBarrier(Barrier(gates[2])),
+        LoweredOperation::GenericBarrier(Barrier(gates[3])),
+        LoweredOperation::GenericBarrier(Barrier(gates[4])),
+        LoweredOperation::GenericBarrier(Barrier(gates[5])),
+        LoweredOperation::GenericBarrier(Barrier(gates[6])),
+        LoweredOperation::GenericBarrier(Barrier(gates[7])),
+        LoweredOperation::FusedSingleQubitRun(Run(vec![Value {
+            target: 1,
+            matrix: 70,
+        }])),
+    ];
+    let run = |fused, failure| {
+        let t = Rc::new(Trace {
+            failure,
+            events: RefCell::new(Vec::new()),
+        });
+        let result = CudaDispatch(Rc::clone(&t)).run_f32(CudaF32ExecutionRequest {
+            gates: &gates,
+            fused_operations: if fused { Some(&operations) } else { None },
+            real: &[0.; STATE_LEN],
+            imag: &[0.; STATE_LEN],
+            failure,
+        });
+        (result, t.events.take())
+    };
+    let base = [(10, 0, 0), (11, 0, 0), (12, 0, 0), (13, 0, 0)];
+    let middle = [(30, 1, 2), (40, 1, 2), (50, 3, 4)];
+    let tail = [(60, 3, 4), (70, 1, 2), (80, 1, 2), (81, 1, 2)];
+    let fused = [&base[..], &[(24, 1, 2)], &middle, &[(53, 3, 4)], &tail].concat();
+    let raw = [
+        &base[..],
+        &[(20, 1, 2), (21, 1, 2)],
+        &middle,
+        &[(51, 3, 4), (52, 3, 4)],
+        &tail,
+    ]
+    .concat();
+    assert_eq!(run(true, None), (Ok((1, 2)), fused.clone()));
+    let raw_result = run(false, None);
+    println!("raw CUDA mock command/owner trace: {:?}", raw_result.1);
+    assert_eq!(raw_result, (Ok((1, 2)), raw));
+    for (cause, completed) in [
+        (Probe::Input, 0),
+        (Probe::Context, 1),
+        (Probe::Resource, 2),
+        (Probe::Gate, 7),
+        (Probe::Rotation, 9),
+        (Probe::Sync, 12),
+        (Probe::Readback, 13),
+    ] {
+        assert_eq!(
+            run(true, Some(cause)),
+            (Err(CoreError::Probe(cause)), fused[..completed].to_vec())
+        );
+    }
+}

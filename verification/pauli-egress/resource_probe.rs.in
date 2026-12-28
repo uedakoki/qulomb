@@ -1,0 +1,54 @@
+// The included production bodies run with local error carriers and synthetic
+// limits/callbacks. No fresh GPU allocation, OOM, synchronization, or PyO3.
+#[derive(Debug, PartialEq)]
+enum CoreError {
+    ResourceSizeOverflow { operation: &'static str },
+    ResourceLimitExceeded { requested_bytes: usize, limit_bytes: usize },
+    ResourceAllocationFailed { requested_bytes: usize, message: String },
+    BackendExecutionFailed(String),
+}
+
+mod actual {
+    use super::CoreError;
+    use std::panic::{catch_unwind, AssertUnwindSafe};
+
+    pub(super) struct MetalResourceLimits {
+        pub(super) max_allocation_bytes: usize,
+        pub(super) alignment_bytes: usize,
+    }
+
+    ACTUAL_FUNCTIONS
+}
+
+use actual::{MetalResourceLimits, catch_resource_stage, decode_f32_readback,
+             preflight_allocation, try_reserve_vec};
+
+fn main() {
+    // 3 f32 output cells or 4 contribution cells both need one 64-byte
+    // aligned block under this supplied (not device-reported) quota.
+    for bytes in [3 * 4, 4 * 4] {
+        assert_eq!(preflight_allocation(bytes, MetalResourceLimits {
+            max_allocation_bytes: 64, alignment_bytes: 64,
+        }), Ok(()));
+        assert_eq!(preflight_allocation(bytes, MetalResourceLimits {
+            max_allocation_bytes: 63, alignment_bytes: 64,
+        }), Err(CoreError::ResourceLimitExceeded { requested_bytes: 64, limit_bytes: 63 }));
+    }
+
+    let fail: Result<(), _> = catch_resource_stage(12, || Err("injected registration failure".into()));
+    assert_eq!(fail, Err(CoreError::ResourceAllocationFailed {
+        requested_bytes: 12, message: "injected registration failure".into(),
+    }));
+    assert_eq!(catch_resource_stage(12, || Ok(3)), Ok(3));
+
+    // The checked CPU multiplication rejects before any allocation.
+    assert!(matches!(try_reserve_vec::<f64>(usize::MAX), Err(CoreError::ResourceSizeOverflow { .. })));
+    let empty = try_reserve_vec::<f64>(3).expect("small local reservation");
+    assert!(empty.is_empty() && empty.capacity() >= 3);
+
+    let expected = [-0.5_f32, 0.25, 1.0];
+    let bytes: Vec<u8> = expected.iter().flat_map(|x| x.to_le_bytes()).collect();
+    assert_eq!(decode_f32_readback(&bytes, 3, "probe", "values").unwrap(), expected);
+    assert!(decode_f32_readback(&bytes[..11], 3, "probe", "values").is_err());
+    println!("resource seams: quota edge, typed error, checked reserve, ordered decode");
+}

@@ -246,27 +246,27 @@ def test_cuda_overlap_propagates_errors_without_backend_fallback(
     ket = QuantumStateVector(1, vector=[1, 0])
     bra = QuantumStateVector(1, vector=[np.sqrt(0.75), 0.5j])
     error = error_type("CUDA overlap failed")
-    calls: list[tuple[object, str, str]] = []
+    calls: list[tuple[str, str]] = []
 
-    def fail_evaluation(state, *, device: str, precision: str = "f32"):
-        calls.append((state, device, precision))
+    def fail_preparation(*, device: str, precision: str):
+        calls.append((device, precision))
         if device != "cuda" or precision != "f32":
             raise AssertionError("CUDA overlap must not fall back to another backend or precision")
         raise error
 
-    monkeypatch.setattr(estimator_module, "_evaluate", fail_evaluation)
+    monkeypatch.setattr(estimator_module, "Simulator", fail_preparation)
     exact = create_vector_overlap_estimator(device="cuda", precision="f32")
     with pytest.raises(error_type) as raised:
         exact(ket, bra)
     assert raised.value is error
-    assert calls == [(ket, "cuda", "f32")]
+    assert calls == [("cuda", "f32")]
 
     calls.clear()
     weighted = create_vector_overlap_weighted_sum_estimator(device="cuda", precision="f32")
     with pytest.raises(error_type) as raised:
         weighted([ket], [bra], [1 + 2j])
     assert raised.value is error
-    assert calls == [(ket, "cuda", "f32")]
+    assert calls == [("cuda", "f32")]
 
 
 @pytest.mark.parametrize(
@@ -517,3 +517,45 @@ def test_cuda_overlap_f32_matches_cpu_for_circuit_and_vector_states() -> None:
     np.testing.assert_array_equal(vector_state.vector, initial_before)
     assert tuple(vector_state.circuit.gates) == gates_before
     print("CUDA-QURI-OVERLAP-001 observed: CQS,QSV,f32,weighted,error-zero,no-mutation")
+
+
+@pytest.mark.parametrize("device", ["cuda", "vulkan"])
+@pytest.mark.parametrize("precision", ["f32", "f64"])
+def test_gpu_overlap_reduces_complex_amplitudes_before_readback(
+    device: str, precision: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    if device == "cuda" and os.environ.get("QULOMB_CUDA_HOST_EVIDENCE") != "1":
+        pytest.skip("requires the CUDA host-evidence gate")
+    if device == "vulkan" and not os.environ.get("QULOMB_VULKAN_ADAPTER"):
+        pytest.skip("requires a physical Vulkan adapter")
+
+    rng = np.random.default_rng(1140)
+    width = 13
+    amplitudes = rng.normal(size=2**width) + 1j * rng.normal(size=2**width)
+    amplitudes /= np.linalg.norm(amplitudes)
+    ket = QuantumStateVector(width, vector=amplitudes)
+    bra = QuantumStateVector(width, vector=amplitudes * np.exp(0.71j))
+    tolerance = 1e-5 if precision == "f32" else 1e-12
+    cpu = create_vector_overlap_estimator(device="cpu", precision=precision)(ket, bra)
+    simulator = simulator_module.Simulator(device=device, precision=precision)
+    with (
+        simulator._prepare_state(*estimator_module._convert_state(ket, precision)) as k,
+        simulator._prepare_overlap_bra(k, *estimator_module._convert_state(bra, precision)) as b,
+    ):
+        assert k._inner_product(b) == pytest.approx(np.exp(-0.71j), abs=tolerance, rel=tolerance)
+        assert k._accounting()["actual_readback_bytes"] == (8 if precision == "f32" else 16)
+        assert b._accounting()["actual_readback_bytes"] == 0
+
+    def reject_readback(*args, **kwargs):
+        pytest.fail("GPU overlap attempted full state readback")
+
+    monkeypatch.setattr(simulator_module.Simulator, "run", reject_readback)
+    single = create_vector_overlap_estimator(device=device, precision=precision)
+    weighted = create_vector_overlap_weighted_sum_estimator(device=device, precision=precision)
+    assert single(ket, bra).value == pytest.approx(cpu.value, abs=tolerance, rel=tolerance)
+    assert weighted([ket, bra], [bra, ket], [1j, -2]).value == pytest.approx(
+        (1j - 2) * cpu.value, abs=tolerance, rel=tolerance
+    )
+    assert weighted([], [], []).value == 0j
+    with pytest.raises(ValueError, match="same length"):
+        weighted([ket], [], [1])

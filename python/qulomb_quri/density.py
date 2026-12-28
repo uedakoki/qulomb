@@ -15,6 +15,7 @@ from qulomb import (
 )
 from quri_parts.circuit import ImmutableQuantumCircuit
 from quri_parts.circuit.noise import NoiseModel
+from quri_parts.core.sampling import ConcurrentSampler
 from quri_parts.core.state import CircuitQuantumState, QuantumStateVector
 
 from . import _sampling_backend
@@ -29,8 +30,9 @@ from .errors import (
     _invalid_sampler_shots,
     _validate_sampler_shots,
 )
+from .estimator import _general_estimator, _GeneralEstimator
 from .operator import _validate_term_indices_within_state, convert_operator
-from .sampler import _MAX_HOST_SAMPLE_SHOTS
+from .sampler import _MAX_HOST_SAMPLE_SHOTS, _concurrent_sampler, _general_sampler, _GeneralSampler
 
 type _State = CircuitQuantumState | QuantumStateVector
 
@@ -262,6 +264,24 @@ def create_density_matrix_estimator(
     return estimator
 
 
+def create_general_density_matrix_estimator(
+    noise_model: NoiseModel,
+    *,
+    device: str,
+    precision: Precision | str = "f32",
+    max_memory_bytes: int | None = None,
+) -> _GeneralEstimator:
+    """Return a QURI general estimator for a fixed density-matrix noise model.
+
+    QURI binds each parameter point and evaluates inputs in order. Native
+    resources and the memory limit apply to each individual estimate.
+    """
+    estimator = create_density_matrix_estimator(
+        noise_model, device=device, precision=precision, max_memory_bytes=max_memory_bytes
+    )
+    return _general_estimator(estimator)
+
+
 def create_density_matrix_sampler(
     noise_model: NoiseModel,
     *,
@@ -373,4 +393,78 @@ def create_density_matrix_ideal_state_sampler(
             state_sampler=True,
             ideal=True,
         ),
+    )
+
+
+def create_general_density_matrix_sampler(
+    noise_model: NoiseModel,
+    *,
+    device: str,
+    seed: int | None = None,
+    precision: Precision | str = "f32",
+    max_memory_bytes: int | None = None,
+) -> _GeneralSampler:
+    """Return a QURI density-matrix sampler for circuits, states and parametric inputs.
+
+    Circuit and state calls each advance their own RNG initialized with the same seed.
+    """
+    return _general_sampler(
+        create_density_matrix_sampler(
+            noise_model,
+            device=device,
+            seed=seed,
+            precision=precision,
+            max_memory_bytes=max_memory_bytes,
+        ),
+        create_density_matrix_state_sampler(
+            noise_model,
+            device=device,
+            seed=seed,
+            precision=precision,
+            max_memory_bytes=max_memory_bytes,
+        ),
+    )
+
+
+def create_general_density_matrix_ideal_sampler(
+    noise_model: NoiseModel,
+    *,
+    device: str,
+    precision: Precision | str = "f32",
+    max_memory_bytes: int | None = None,
+) -> _GeneralSampler:
+    """Return a QURI ideal density-matrix sampler for circuits, states and parametric inputs.
+
+    Counts are probabilities multiplied by shots.
+    """
+    return _general_sampler(
+        create_density_matrix_ideal_sampler(
+            noise_model, device=device, precision=precision, max_memory_bytes=max_memory_bytes
+        ),
+        create_density_matrix_ideal_state_sampler(
+            noise_model, device=device, precision=precision, max_memory_bytes=max_memory_bytes
+        ),
+    )
+
+
+def create_concurrent_density_matrix_sampler(
+    noise_model: NoiseModel,
+    *,
+    device: str,
+    seed: int | None = None,
+    precision: Precision | str = "f32",
+    max_memory_bytes: int | None = None,
+) -> ConcurrentSampler:
+    """Return ordered density-matrix counts for an iterable of (circuit, shots) pairs.
+
+    One sampler processes requests sequentially and keeps its RNG across batches.
+    """
+    return _concurrent_sampler(
+        create_density_matrix_sampler(
+            noise_model,
+            device=device,
+            seed=seed,
+            precision=precision,
+            max_memory_bytes=max_memory_bytes,
+        )
     )

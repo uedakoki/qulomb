@@ -23,10 +23,13 @@ use crate::{
         pauli_expectation::copy_expectation_scalar_kernel,
     },
     simulator::{
-        density::{validate_density_request, DensityOutputRequest, DensityRequest, DensityResult},
+        density::{
+            channel_shapes, output_parts, validate_density_request, DensityRequest, DensityResult,
+        },
+        runtime::pauli::pauli_masks,
         InitialState,
     },
-    statevector::{logical_qubit_mask, state_len, try_reserve_vec, Precision},
+    statevector::{state_len, try_reserve_vec, Precision},
 };
 use cubecl::{calculate_cube_count_elemwise, prelude::*};
 
@@ -66,11 +69,8 @@ pub fn run_density(request: DensityRequest<'_>) -> Result<DensityResult, CoreErr
     let len = state_len(request.circuit.n_qubits())?;
     let matrix_len = checked_allocation_elements(len, len, "Metal density matrix element count")?;
     let channel_shapes = channel_shapes(&request)?;
-    let (probability_count, expectation_terms) = match request.output {
-        DensityOutputRequest::DiagonalProbabilities => (len, None),
-        DensityOutputRequest::PauliExpectations(terms) => (0, Some(terms)),
-        DensityOutputRequest::ProbabilitiesAndPauliExpectations(terms) => (len, Some(terms)),
-    };
+    let (want_probabilities, expectation_terms) = output_parts(request.output);
+    let probability_count = if want_probabilities { len } else { 0 };
     let expectation_count = expectation_terms.map_or(0, <[Vec<(Pauli, usize)>]>::len);
     let has_initial_state_vector = matches!(
         request.options.initial_state,
@@ -224,7 +224,8 @@ pub fn run_density(request: DensityRequest<'_>) -> Result<DensityResult, CoreErr
 
     if let Some(terms) = expectation_terms {
         for (index, term) in terms.iter().enumerate() {
-            let (flip_mask, parity_mask, y_count_mod_four) = pauli_masks(term)?;
+            let (flip_mask, parity_mask, y_count_mod_four) =
+                pauli_masks(request.circuit.n_qubits(), term)?;
             launch_pauli_contributions(
                 &client,
                 &state_re,
@@ -275,17 +276,6 @@ pub fn run_density(request: DensityRequest<'_>) -> Result<DensityResult, CoreErr
         probabilities,
         host_expectations,
     ))
-}
-
-fn channel_shapes(request: &DensityRequest<'_>) -> Result<Vec<(usize, usize)>, CoreError> {
-    let mut shapes = try_reserve_vec(request.channel_applications.len())?;
-    shapes.extend(request.channel_applications.iter().map(|application| {
-        (
-            application.channel().targets().len(),
-            application.channel().operators().len(),
-        )
-    }));
-    Ok(shapes)
 }
 
 fn preflight_initial_and_output_buffers(
@@ -457,7 +447,7 @@ fn launch_conjugate_density_imaginary(
     launch_kernel(
         "metal density conjugation kernel launch failed",
         || unsafe {
-            conjugate_density_imaginary_kernel::launch_unchecked(
+            conjugate_density_imaginary_kernel::launch_unchecked::<f32>(
                 client,
                 cube_count,
                 cube_dim,
@@ -536,7 +526,7 @@ fn launch_kraus_channel(
     // SAFETY: Input and output planes are distinct, preflighted `matrix_len` buffers.
     // The uploads contain all checked operator elements and target indices.
     launch_kernel("metal density Kraus kernel launch failed", || unsafe {
-        kraus_density_kernel::launch_unchecked(
+        kraus_density_kernel::launch_unchecked::<f32>(
             client,
             cube_count,
             cube_dim,
@@ -552,6 +542,7 @@ fn launch_kraus_channel(
             arity,
             dimension,
             operator_count,
+            false,
         );
     })?;
     std::mem::swap(state_re, &mut scratch.re);
@@ -585,7 +576,7 @@ fn initialize_density(
             launch_kernel(
                 "metal density initialization kernel launch failed",
                 || unsafe {
-                    initialize_density_kernel::launch_unchecked(
+                    initialize_density_kernel::launch_unchecked::<f32>(
                         client,
                         cube_count,
                         cube_dim,
@@ -643,7 +634,7 @@ fn launch_pure_state_density(
     // SAFETY: Input state planes each contain `len` f32 values. The distinct,
     // preflighted output planes contain `len * len` values and are fully written.
     launch_kernel("metal pure density kernel launch failed", || unsafe {
-        pure_state_density_kernel::launch_unchecked(
+        pure_state_density_kernel::launch_unchecked::<f32>(
             client,
             cube_count,
             cube_dim,
@@ -671,7 +662,7 @@ fn launch_diagonal(
     // SAFETY: Each output work item reads the matching diagonal cell from the
     // `matrix_len` density plane and writes one of `len` output elements.
     launch_kernel("metal density diagonal kernel launch failed", || unsafe {
-        density_diagonal_kernel::launch_unchecked(
+        density_diagonal_kernel::launch_unchecked::<f32>(
             client,
             cube_count,
             cube_dim,
@@ -705,7 +696,7 @@ fn launch_pauli_contributions(
     // SAFETY: The two input planes each contain `matrix_len` values and the
     // output contribution plane contains `len` values, all checked before allocation.
     launch_kernel("metal density Pauli kernel launch failed", || unsafe {
-        density_pauli_contributions_kernel::launch_unchecked(
+        density_pauli_contributions_kernel::launch_unchecked::<f32>(
             client,
             cube_count,
             cube_dim,
@@ -758,25 +749,6 @@ fn launch_copy_scalar(
             output_index,
         );
     })
-}
-
-fn pauli_masks(term: &[(Pauli, usize)]) -> Result<(u64, u64, usize), CoreError> {
-    let mut flip_mask = 0u64;
-    let mut parity_mask = 0u64;
-    let mut y_count = 0usize;
-    for &(pauli, qubit) in term {
-        let mask = logical_qubit_mask(qubit)?;
-        match pauli {
-            Pauli::X => flip_mask |= mask,
-            Pauli::Y => {
-                flip_mask |= mask;
-                parity_mask |= mask;
-                y_count += 1;
-            }
-            Pauli::Z => parity_mask |= mask,
-        }
-    }
-    Ok((flip_mask, parity_mask, y_count % 4))
 }
 
 fn checked_allocation_elements(

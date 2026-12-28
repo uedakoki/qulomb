@@ -2,7 +2,8 @@
 
 [English](user_guide.md) | 日本語
 
-このガイドでは、サポートしている Python と QURI Parts の使い方を紹介します。
+このガイドでは Qulomb 0.1.0a4 の Python API と QURI Parts 連携を紹介します。
+[日本語サイト](https://uedakoki.github.io/qulomb/ja/)で実行例と API を参照できます。
 対応範囲は[互換性マトリクス](compatibility.md)にまとめています。
 
 PyPI からのインストール方法と対応環境は[配布ガイド](distribution.md#install-from-pypi)を参照してください。
@@ -26,9 +27,8 @@ Rust ソースを編集したら、Python で試す前に `just rebuild` を実�
 
 extra は `quri-parts-core`、`quri-parts-circuit`、`quri-parts-rust` の `>=0.28.0` を要求し、
 現在の `uv.lock` は3つとも `0.28.0` に解決します。`--locked` を使うと同じ解決を再現できます。
-テストと CI の結果は実際に検証したバージョンとバックエンドを示しており、依存バージョン範囲は
-将来のすべてのバージョンでの動作保証ではありません。生成ゲートカタログの固定された 0.25.1 の来歴は、
-これらの依存関係とは独立に保持します。
+利用できるゲートは SDK の版によって異なります。[QURI ゲート対応表](quri_gate_compatibility.md)で
+`Permutation` などの条件を確認してください。
 
 ```bash
 uv run --locked --extra quri python examples/quri_sampler.py
@@ -55,9 +55,7 @@ print(state.norm())
 
 このベル状態の回路では、基底インデックス `0` と `3` の振幅が非ゼロになります。
 Qulomb はリトルエンディアンのインデックスを使用し、量子ビット `0` が最下位ビットです。
-ビルダーは、[Python API リファレンス](api_reference.md)と
-[互換性マトリクス](compatibility.md)のゲート一覧に記載された
-現在の 21 種類のゲートをサポートしています。
+ゲートの追加方法は [Python API リファレンス](https://uedakoki.github.io/qulomb/ja/api/index.html)を参照してください。
 
 より長い例は、リポジトリに含まれるスクリプトをルートから実行して確認できます。
 
@@ -68,7 +66,7 @@ uv run python examples/ghz_state.py
 
 ## 精度と初期状態
 
-既定の精度は `f32` です。CPU の `f64` は、CPU 専用の実験的な機能です。
+既定の精度は `f32` です。CPU・CUDA・Vulkan は `f64` も使えます。Metal は `f32` のみです。
 
 ```python
 from qulomb import Simulator
@@ -89,11 +87,9 @@ vector = np.array([1, 0, 0, 0], dtype=np.complex64)
 zero_state = Simulator(device="cpu").run(circuit, initial_state=vector)
 ```
 
-CPU は `f32` に対して `complex64`、`f64` に対して `complex128` を受け付けます。
-Metal はランタイムが利用可能な場合に `f32` / `complex64` を受け付けます。
+`f32` には `complex64`、`f64` には `complex128` の配列を使います。
 形状、dtype、正規化、有限性、基底インデックスの範囲に不正がある入力は、公開 API の境界で拒否します。
-完全な条件は [Python API](user_guide.ja.md#精度と初期状態) と
-[エラーモデル](user_guide.ja.md#バックエンドを選ぶ)を参照してください。
+[Python API](https://uedakoki.github.io/qulomb/ja/api/index.html)と[デバイスのエラー](#バックエンドを選ぶ)を参照してください。
 
 ## サンプリングと測定
 
@@ -149,7 +145,7 @@ print(batch)
 
 推定器は Pauli 演算子と `CircuitQuantumState` / `GeneralCircuitQuantumState`（CQS）、
 または初期振幅と確定済み回路を持つ `QuantumStateVector`（QSV）を受け付けます。
-これらの入力は CPU `f32` / `f64`、Metal `f32`、実験的な CUDA `f32` で利用できます。
+これらの入力は CPU・CUDA・Vulkan の `f32` と `f64`、Metal の `f32` で利用できます。
 
 ```python
 import numpy as np
@@ -185,8 +181,9 @@ uv run --extra quri python examples/quri_shot_runner.py
 
 汎用の `convert_circuit()` は引き続き `Measurement` を拒否します。
 測定を含む QURI 回路には、ここで紹介している公開ショットランナーを使用します。
-結果、順序、検証、バックエンドの適用範囲は
-[QURI アダプター仕様](user_guide.ja.md#ネイティブ-quri-ショットランナー)を参照してください。
+古典ビットへの書き込みと集計の順序は[測定の形式定義](../verification/pair-index/Measurement.lean)を参照してください。
+
+### 推定器と微分ヘルパー
 
 推定器は、選択した精度で QSV の振幅のコピーを保持し、付随する確定済み回路を一度適用します。
 準備済みの状態を再利用するのは、同じ状態オブジェクトの場合だけです。
@@ -194,32 +191,25 @@ uv run --extra quri python examples/quri_shot_runner.py
 アダプターは `convert_circuit`、`convert_operator`、明示的なパラメーター束縛用ヘルパー
 `convert_parametric_circuit` も提供します。パラメトリック回路の直接実行、Pauli 以外の観測量、
 QSV 以外の形式による任意の初期状態入力は、現在の公開アダプター API の対象外です。
-CUDA `f32` の推定器は、CQS / QSV と `PauliLabel` / `Operator` の
-`X` / `Y` / `Z` 項の組み合わせに限り、ネイティブの汎用 Pauli リダクションを通じて
-実験的にサポートしています。CUDA `f32` のサンプラーと理想サンプラーはネイティブ実行経路を使用し、
-ホスト側でのサンプリングや重み付けに必要なプライベートの確率ベクトルだけを実体化します。
-CUDA `f64`、CQS / QSV 以外の状態型、未対応または新規のゲートペイロードを使った要求は未対応です。未対応の要求は明示的に失敗し、CPU、Metal、参照シミュレーターへは
-フォールバックしません。
+CUDA・Vulkan の推定器は `PauliLabel` / `Operator` の Pauli 項を GPU で評価します。
+CUDA・Vulkan の通常・理想サンプラーは指定精度で確率を計算し、確率ベクトルをホストに読み戻して抽選や重み付けを行います。
 
-QURI Parts の標準推定器ヘルパーは、CPU `f32` / `f64`、Metal `f32`、実験的な CUDA `f32` で、
+QURI Parts の標準推定器ヘルパーは、CPU・CUDA・Vulkan の `f32` と `f64`、Metal の `f32` で、
 `CircuitQuantumState` と `ParametricCircuitQuantumState` 用の基本推定器をラップできます。
 `create_general_estimator_from_estimator` は、QURI のブロードキャスト規則と入力順序に従う
 通常、パラメトリック、concurrent、concurrent-parametric の各形式を提供します。
 concurrent 呼び出しの評価は逐次実行です。このラッパーを通じて、標準のパラメーターシフト勾配、
 数値勾配、パラメーターシフト Hessian の各ヘルパーを利用できます。
-CUDA では CUDA の基本推定器を明示的に選択してください。QURI はパラメーター束縛と微分の演算を
-ホスト側で行い、回路シミュレーションは CUDA 上で実行します。
-CUDA が利用できない場合、ゲートや入力が未対応の場合、実行に失敗した場合のエラーは、
-CPU、Metal、参照実装にフォールバックせずラッパーを通じて伝播します。
-CUDA の general・微分ヘルパーによる組成は CQS とパラメトリック CQS に限定されます。
-別途、QURI の `create_parametric_estimator(base_estimator)` は `ParametricQuantumStateVector` を受け付けます。
-束縛によって QSV を生成し、実験的な CUDA `f32` を含め同じ基本推定器で評価します。
-general・微分ヘルパーを通した QSV の組成と CUDA `f64` は対象外です。
+GPU を使うときは基本推定器にデバイスを明示します。QURI はパラメーター束縛と微分の演算を
+ホスト側で行い、回路を指定したデバイスで実行します。利用できないデバイスや未対応の入力は
+エラーになります。general・微分ヘルパーには CQS とパラメトリック CQS を使います。
+`create_parametric_estimator(base_estimator)` は `ParametricQuantumStateVector` も受け付け、
+束縛で得られた QSV を同じ基本推定器で評価します。
 基本推定器は `close()` とコンテキストマネージャーを持ちますが、QURI ラッパーに `close()` はなく、
 共有インスタンスのスレッド安全性も保証しません。独自の束縛・微分エンジン、
 ネイティブの並列実行は、この連携の対象外です。
 [ヘルパーの例](../examples/quri_estimator_helpers.py)と
-[推定器ヘルパーの仕様](user_guide.ja.md#quri-parts)を参照してください。
+[推定器ヘルパーの形式定義](../verification/pair-index/EstimatorHelpers.lean)を参照してください。
 
 ### パラメトリック・サンプリング用ヘルパー
 
@@ -228,18 +218,17 @@ QURI Parts 0.28.0 の標準ヘルパーを使うと、通常または concurrent
 サンプリング推定器は `Estimate` を返します。`.value` はカウントから推定した期待値、
 `.error` は統計的な標準誤差です。
 QURI Parts 0.28.0 の標準パラメーター、concurrent、サンプリング推定器のヘルパーによる組成は、
-CPU `f32` / `f64`、Metal `f32`、CUDA `f32` の `CircuitQuantumState` と
+CPU・CUDA・Vulkan の `f32` と `f64`、Metal の `f32` で `CircuitQuantumState` と
 `ParametricCircuitQuantumState` をサポートします。
 既存の `QuantumStateVector` 推定器の経路も、前述の推定器の例のとおり利用できます。
-CUDA の標準・理想サンプラーの実行とヘルパー組成は、明示的な f32 確率ブリッジを使用し、
-サンプリングと推定器のカウント処理はホスト側で行います。
+CUDA・Vulkan では、サンプリングと推定器のカウント処理をホスト側で行います。
 
 アダプターは `create_vector_state_sampler`、`create_concurrent_vector_state_sampler`、
-`create_vector_ideal_state_sampler` も提供し、CPU `f32` / `f64`、Metal `f32`、CUDA `f32` の
+`create_vector_ideal_state_sampler` も提供し、CPU・CUDA・Vulkan の `f32` と `f64`、Metal の `f32` で
 CQS / QSV を受け付けます。QSV の振幅は選択した精度でコピーし、付随する回路を一度適用します。
 呼び出し元の入力は変更しません。QURI の `create_parametric_state_sampler_from_state_sampler` と
 `GeneralSampler` は、パラメトリック QSV を含めこれらのファクトリーを組成できます。
-これは独立した [StateSampler 仕様](user_guide.ja.md#quri-parts)に従い、
+これは独立した [サンプラーの実行例](https://uedakoki.github.io/qulomb/ja/quri.html#general-samplers)に従い、
 独自のネイティブ並列実行や暗黙のバックエンドフォールバックは行いません。
 
 パラメトリック回路とサンプリング推定器を組み合わせる完全な例は、
@@ -259,12 +248,13 @@ uv run --extra quri python examples/quri_shot_runner.py
 `evaluate_state_to_vector(state, device=..., precision=...)` は CQS / QSV を一度評価し、
 空の回路を持つ QURI QSV を返します。厳密な重なりとその重み付き和のファクトリーはこの経路を使い、
 両方の振幅ベクトル全体をホストへ読み出して、NumPy で重なりの絶対値の二乗を計算します。
-CPU `f32` / `f64`、Metal `f32`、実験的な CUDA `f32` を受け付けます。
+CPU・CUDA・Vulkan の `f32` と `f64`、Metal の `f32` を受け付けます。
 [重なりの例](../examples/quri_overlap.py)を参照してください。
 
 QURI の `NoiseModel` に対して、密度行列ファクトリーはチャネル作用の平均を厳密に評価し、
 確率的ベクトルサンプラーはショットごとに独立したノイズ軌道を抽出します。
-両者は[ノイズ仕様](user_guide.ja.md#状態の評価重なりノイズ)の13チャネルと3つの標準配置を扱います。
+両者は 13 種類のチャネルを扱います。途中測定を含む回路や `Permutation` には使えません。
+[ノイズの形式定義](../verification/noise-source/Kraus.lean)と[実行例](https://uedakoki.github.io/qulomb/ja/quri.html#measurement-noise)を参照してください。
 [密度行列の例](../examples/quri_density_matrix.py)は期待値、カウント、理想重みを示し、
 [確率的実行の例](../examples/quri_stochastic_sampler.py)はノイズ付きサンプラーを
 QURI のサンプリング推定器と組み合わせます。
@@ -284,38 +274,54 @@ uv run --locked --extra quri python examples/quri_stochastic_sampler.py
 
 ### 既知の制限
 
-- Metal / CUDA の `f64`、公開アダプターファクトリーを通した未束縛パラメトリック回路の直接実行、
+- Metal の `f64`、公開アダプターファクトリーを通した未束縛パラメトリック回路の直接実行、
   QSV に対する general・微分推定器ヘルパーは未対応です。
-- バックエンドの利用可否はビルドとホストに依存します。
-  [互換性マトリクス](compatibility.md)は成熟度をランタイムの証拠と分けて記録しており、
-  これらの例は GPU が利用できることを主張しません。
+- `convert_circuit()` は途中測定を受け付けません。測定を含む回路には `create_shot_runner()` を使います。
+- 各バックエンドの精度とメモリの制約は[互換性マトリクス](compatibility.md)を参照してください。
 
 ## バックエンドを選ぶ
 
-バックエンドは明示的に選択します。
+`device` で実行先を1つ選びます。次の例は CPU で量子ビットを反転し、
+基底状態 1 の確率が 1 になることを確認します。
 
 ```python
-from qulomb import Simulator
+from qulomb import CircuitBuilder, Simulator
 
-cpu = Simulator(device="cpu")
-metal = Simulator(device="metal")
-cuda = Simulator(device="cuda", precision="f32")
+simulator = Simulator(device="cpu", precision="f32")
+state = simulator.run(CircuitBuilder(1).x(0).build())
+print(state.probabilities())  # [0. 1.]
 ```
 
-明示的な Metal ソースビルドとランタイム確認は、
-[任意の Metal 検証](../CONTRIBUTING.ja.md#任意の-metal-検証)に従ってください。
+GPU で試すには、環境に合わせて `"cpu"` を `"metal"`、`"cuda"`、`"vulkan"` のいずれかに
+変更します。CUDA と Vulkan では、機器が倍精度に対応していれば `precision="f64"` も選べます。
 
-CPU は移植性のある開発用の実行経路です。Metal は Apple Silicon 向けの正式なバックエンドですが、
-ビルドやホストによっては利用できません。CUDA `f32` の状態ベクトル実行は実験的な機能であり、
-CUDA feature を有効にしてビルドしたネイティブ拡張でのみ受け付けます。
-既知のバックエンドが利用できない場合は `DeviceUnavailableError` を送出し、
-未対応のデバイスや機能には対応する構造化エラーを送出します。
-明示的に指定したバックエンドを、暗黙に別のデバイスへ変更することはありません。
+Apple Silicon の Metal には対応する GPU とランタイムが必要です。
+ソースからビルドする場合は[任意の Metal 検証](../CONTRIBUTING.ja.md#任意の-metal-検証)を参照してください。
 
-現在の成熟度と環境の状態は[互換性マトリクス](compatibility.md)、
-エラーの優先順位と対応関係は[エラーモデル](user_guide.ja.md#バックエンドを選ぶ)を参照してください。
+Linux x86_64 の 0.1.0a4 wheel には CPU・CUDA・Vulkan が含まれます。
+0.1.0a3 までの Linux wheel は CPU 専用です。CPU の実行に GPU ドライバーは不要です。
+ソースからビルドする場合は [Linux GPU のビルド手順](../CONTRIBUTING.ja.md#linux-で-cudavulkan-を検証する)を参照してください。
+
+- **CUDA** はプロセスから見える CUDA デバイスの 0 番を使います。対応する NVIDIA GPU と
+  ドライバーが必要です。`libcuda.so.1`、`libnvidia-ptxjitcompiler.so.1`、NVRTC
+  （`libnvrtc.so` と `libnvrtc-builtins.so` の対応版）を実行時に読み込めるようにしてください。
+- **Vulkan** は Vulkan ローダー（`libvulkan.so.1`）と GPU ベンダーの ICD を必要とします。
+  `vulkaninfo --summary` の物理 GPU の `deviceName` を `QULOMB_VULKAN_ADAPTER` に完全一致で指定します。
+  ディスクリート GPU と統合 GPU が対象です。SPIR-V と 64 ビット整数演算が必要で、
+  `f64` には `shaderFloat64` も必要です。
+
+```sh
+vulkaninfo --summary
+export QULOMB_VULKAN_ADAPTER='NVIDIA GeForce RTX 4070 SUPER'
+```
+
+上の名前は例です。Python を起動する前に実機の名前に置き換えてください。
+一致する GPU がない場合やデバイスを初期化できない場合は `DeviceUnavailableError` になります。
+機能を含まないビルドで CUDA や Vulkan を選ぶと `UnsupportedDeviceError`、未対応の精度や機能を
+指定すると `UnsupportedCapabilityError` になります。CPU への切り替えや精度の引き下げは行いません。
 
 ## 次に読む文書
 
-- [Python API リファレンス](api_reference.md)
+- [Python API リファレンス](https://uedakoki.github.io/qulomb/ja/api/index.html)
+- [形式定義と定理の索引](../verification/README.md)
 - [ドキュメント案内](README.md)

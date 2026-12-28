@@ -2,7 +2,15 @@
 // documented at the source level. Keep the exception local to the kernel modules.
 #![allow(missing_docs)]
 
+use cubecl::prelude::Cast;
 use cubecl::prelude::*;
+
+#[cfg(any(
+    feature = "metal",
+    feature = "cuda",
+    all(feature = "vulkan", target_os = "linux")
+))]
+pub(crate) mod folded;
 
 #[cube]
 fn restore_logical_index(low: u32, high: u32) -> usize {
@@ -145,10 +153,31 @@ pub fn general_pauli_expectation_contributions_kernel(
 
     let source = ABSOLUTE_POS;
     let flip_mask = restore_logical_index(flip_mask_low, flip_mask_high);
+    contributions[source] = pauli_contribution::<f32, f32>(
+        re,
+        im,
+        source,
+        flip_mask,
+        parity_mask_low,
+        parity_mask_high,
+        y_count_mod_four,
+    );
+}
+
+#[cube]
+fn pauli_contribution<T: Float, A: Float>(
+    re: &[T],
+    im: &[T],
+    source: usize,
+    flip_mask: usize,
+    parity_mask_low: u32,
+    parity_mask_high: u32,
+    y_count_mod_four: usize,
+) -> A {
     let target = source ^ flip_mask;
-    let sign = parity_sign(source, parity_mask_low, parity_mask_high);
-    let mut phase_re = 0.0;
-    let mut phase_im = 0.0;
+    let sign = A::cast_from(parity_sign(source, parity_mask_low, parity_mask_high));
+    let mut phase_re = A::new(0.0f32);
+    let mut phase_im = A::new(0.0f32);
     if y_count_mod_four == 0 {
         phase_re = sign;
     } else if y_count_mod_four == 1 {
@@ -159,9 +188,55 @@ pub fn general_pauli_expectation_contributions_kernel(
         phase_im = -sign;
     }
 
-    let transformed_re = phase_re * re[source] - phase_im * im[source];
-    let transformed_im = phase_re * im[source] + phase_im * re[source];
-    contributions[source] = re[target] * transformed_re + im[target] * transformed_im;
+    let source_re = A::cast_from(re[source]);
+    let source_im = A::cast_from(im[source]);
+    let transformed_re = phase_re * source_re - phase_im * source_im;
+    let transformed_im = phase_re * source_im + phase_im * source_re;
+    A::cast_from(re[target]) * transformed_re + A::cast_from(im[target]) * transformed_im
+}
+
+#[cube]
+pub(crate) fn compensated_add(sum: f64, correction: f64, value: f64) -> (f64, f64) {
+    let next = sum + value;
+    let residual = select(
+        sum.abs() >= value.abs(),
+        (sum - next) + value,
+        (value - next) + sum,
+    );
+    (next, correction + residual)
+}
+
+#[cube(launch_unchecked, address_type = "dynamic")]
+/// Independent term lanes retain the source order of each Neumaier sum.
+pub(crate) fn cpu_pauli_expectations_kernel<T: Float>(
+    re: &[T],
+    im: &[T],
+    masks: &[u32],
+    values: &mut [f64],
+    len: usize,
+    terms: usize,
+) {
+    let mut term = UNIT_POS as usize;
+    while term < terms {
+        let slot = term * 5usize;
+        let flip = restore_logical_index(masks[slot], masks[slot + 1]);
+        let parity_low = masks[slot + 2];
+        let parity_high = masks[slot + 3];
+        let phase = masks[slot + 4] as usize;
+        let mut sum = 0.0f64;
+        let mut correction = 0.0f64;
+        let mut source = 0usize;
+        while source < len {
+            let value =
+                pauli_contribution::<T, f64>(re, im, source, flip, parity_low, parity_high, phase);
+            let (next, corrected) = compensated_add(sum, correction, value);
+            sum = next;
+            correction = corrected;
+            source += 1usize;
+        }
+        values[term] = sum + correction;
+        term += CUBE_DIM as usize;
+    }
 }
 
 #[cube(launch_unchecked, address_type = "dynamic")]

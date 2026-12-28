@@ -15,12 +15,12 @@ headers on Linux, or Xcode Command Line Tools on macOS. CPU builds do not requir
 CUDA, Vulkan, or a GPU SDK.
 
 `rust-toolchain.toml` selects Rust 1.99.1 with rustfmt and Clippy for daily
-checks. The CPU minimum supported Rust version remains **1.85**, checked
+checks. The CPU minimum supported Rust version is **1.95**, checked
 separately with `just test-msrv`; the development pin does not raise the MSRV.
 `.python-version` selects ordinary CPython 3.13. uv can download it without a
 `python3.13` command on PATH. To use another compatible interpreter, set
-`UV_PYTHON` to its version or executable path. Python 3.14 QURI evaluation has
-[separate upstream limitations](docs/distribution.md).
+`UV_PYTHON` to its version or executable path. The [wheel targets](docs/distribution.md)
+use standard CPython 3.12 and 3.13.
 
 ## Setup and build
 
@@ -37,7 +37,7 @@ uv run --locked --extra quri python examples/bell_state.py
 
 This creates `.venv`, builds the native extension, and installs the locked test,
 API documentation, and development tools. The `dev` group provides Ruff
-0.17.6, ty 0.0.111, and maturin 1.16.0, also making them available to subprocesses
+0.17.6, ty 0.0.115, and maturin 1.16.0, also making them available to subprocesses
 such as the schema generator and wheel smoke checks. The isolated PEP 517
 backend is independently constrained to maturin 1.16.0 in `pyproject.toml`;
 `tool.maturin.locked` requires the tracked `Cargo.lock`. `uv --locked` separately
@@ -129,6 +129,14 @@ Additional opt-in gates (`just test-msrv`, `just dependency-matrix`,
 including cargo-deny, pip-audit, actionlint, and shellcheck. They are not
 prerequisites for the CPU source build or part of every `just check`.
 
+Until 15:00 UTC on January 1, 2027, the `quality` and `release-candidate`
+workflows for 0.1.0a4 continue with a warning if the only finding in the QURI
+profile is [CVE-2026-137940](https://github.com/python-pillow/Pillow/security/advisories/GHSA-rr9w-vmjp-9cg9)
+in Pillow 13.0.0. Qulomb and its examples do not call the affected `ImageMath`
+operations directly. Release candidates that lock this version of Pillow expire
+at the same time. The default `just audit-dependencies` command and periodic
+audits still fail on this finding.
+
 ## Optional Metal checks
 
 The GitHub Actions `quality` workflow runs CPU tests. For Metal-related changes
@@ -153,6 +161,30 @@ then runs the Python and Rust Metal tests. It honors `UV_PYTHON` and an existing
 does not replace it. `just test` deliberately forces Metal unavailable and does
 not establish GPU success. See the [Apple Silicon examples](docs/apple_silicon_workflows.md).
 
+## Check CUDA and Vulkan on Linux
+
+On Linux x86_64, check the [GPU requirements](docs/user_guide.md#selecting-a-backend).
+Enable both features from the repository root. Run `just rebuild` to return to a CPU build.
+
+```bash
+uv sync --locked --all-groups --extra quri --reinstall-package qulomb \
+  --config-setting=build-args=--features=cuda,vulkan
+```
+
+Test each GPU separately. For Vulkan, replace the example name with the exact
+physical GPU `deviceName` from `vulkaninfo --summary`. Use `--no-sync` to keep the
+GPU-enabled extension installed.
+
+```bash
+QULOMB_TEST_PRECISION_DEVICES=cuda uv run --no-sync pytest tests/quri/test_simulation_precision.py
+export QULOMB_VULKAN_ADAPTER='NVIDIA GeForce RTX 4070 SUPER'
+QULOMB_TEST_PRECISION_DEVICES=vulkan uv run --no-sync pytest tests/quri/test_simulation_precision.py
+```
+
+`test_vm` requires `quri-vm`. If it is unavailable, append `-k 'not test_vm'` to each
+command and record that you skipped VM coverage.
+Report CPU, CUDA and Vulkan results separately and identify any hardware checks you skipped.
+
 ## Pull requests and generated files
 
 Describe the problem, scope, relevant tests and results, and any unavailable
@@ -163,11 +195,11 @@ use Japanese as the source: edit Japanese first and translate into English in
 the same change. Code identifiers, comments, and in-code API documentation remain
 in English. Preserve technical names and verbatim code or logs.
 
-The [compatibility matrix](docs/compatibility.md) links to the
-public behavior contracts. Update the relevant public documentation and regression
-test when observable behavior changes. The [user guide](docs/user_guide.md) and
-[API reference](docs/api_reference.md) provide usage and documentation entry
-points. Internal agent documents are not prerequisites for contributing.
+Find the relevant definitions and theorems in the [formal specification index](verification/README.md).
+When observable behavior changes, update the formal specification, public documentation
+and regression tests. The [verification instructions](verification/PUBLIC.md) describe
+the scope and prerequisites. See the [user guide](docs/user_guide.md) and
+[API reference](docs/api_reference.md) for usage examples.
 
 For gate catalog changes, edit `schemas/quri_gate_compatibility.json`, then run:
 
@@ -176,9 +208,10 @@ just generate-gate-compatibility
 just check-gate-compatibility
 ```
 
-Do not directly edit `python/qulomb_quri/_generated_gate_compatibility.py` or
-`docs/quri_gate_compatibility.md`. The generator requires the locked Ruff
-formatter and fails clearly if it is missing.
+The generator writes `python/qulomb_quri/_generated_gate_compatibility.py` and the tables
+in `docs/site/{ja,en}/compatibility.md`. Leave these generated sections to the generator.
+It requires the locked Ruff formatter. For benchmark results, include the inputs,
+commands, source revision and reason for changing the baseline.
 
 Report ordinary bugs and security issues through
 [GitHub Issues](https://github.com/uedakoki/qulomb/issues).

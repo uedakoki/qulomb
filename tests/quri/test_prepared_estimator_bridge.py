@@ -210,7 +210,7 @@ def test_cuda_qsv_estimator_copies_reuses_and_releases_by_state_identity(monkeyp
 
 @pytest.mark.parametrize(
     ("device", "precision"),
-    [("metal", "f64"), ("cuda", "f64"), ("not-a-device", "f32")],
+    [("metal", "f64"), ("not-a-device", "f32")],
 )
 def test_quri_qsv_estimator_rejects_unsupported_backend_before_owned_copy(
     monkeypatch,

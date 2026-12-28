@@ -11,7 +11,7 @@ use qulomb_core::{
         cpu::{InitialState, RunOptions},
         metal, Pauli,
     },
-    statevector::{Precision, StateVector, StateVectorParts},
+    statevector::{Precision, StateVector},
 };
 
 macro_rules! circuit {
@@ -33,11 +33,24 @@ macro_rules! circuit_with_clbits {
     }};
 }
 
-fn f32_parts(state: &StateVector) -> (&[f32], &[f32]) {
-    match state.parts() {
-        StateVectorParts::F32 { re, im } => (re, im),
-        StateVectorParts::F64 { .. } => panic!("test requires f32 statevector"),
-    }
+#[path = "support/gpu_pauli.rs"]
+mod gpu_pauli;
+
+use gpu_pauli::f32_parts;
+
+fn run_pauli(
+    circuit: &Circuit,
+    options: RunOptions<'_>,
+    fused: bool,
+    dispatches: usize,
+) -> Result<StateVector, CoreError> {
+    let result = if fused {
+        metal::run_with_options_and_metrics(circuit, options)?
+    } else {
+        metal::run_unfused_with_options_and_metrics(circuit, options)?
+    };
+    assert_eq!(result.kernel_dispatch_count, dispatches);
+    Ok(result.state)
 }
 
 fn ghz_circuit(n_qubits: usize) -> Circuit {
@@ -292,6 +305,19 @@ fn metal_prepared_reductions_reuse_one_state_with_small_payload_metrics() {
 
 #[test]
 #[ignore = "requires Apple Silicon Metal runtime"]
+fn metal_prepared_pauli_batches_preserve_pairwise_results_and_input_slots() -> Result<(), CoreError>
+{
+    gpu_pauli::check_prepared_batches(
+        metal::prepare_state,
+        |circuit, terms| {
+            Ok(metal::general_pauli_expectations_with_metrics(circuit, terms)?.expectations)
+        },
+        0.0,
+    )
+}
+
+#[test]
+#[ignore = "requires Apple Silicon Metal runtime"]
 fn metal_prepared_marginal_probabilities_preserve_subset_order_and_readback_size() {
     let circuit = circuit!(2, x(0); h(1));
     let options = RunOptions {
@@ -487,6 +513,25 @@ fn metal_matches_cpu_for_mixed_pauli_rotation() {
         pauli_rotation(vec![2, 0, 1], vec![Pauli::X, Pauli::Y, Pauli::Z], 0.713);
     );
     assert_matches_cpu(&circuit);
+}
+
+#[test]
+#[ignore = "requires Apple Silicon Metal runtime"]
+fn metal_pauli_rotation_runs_preserve_complex_phases_and_boundaries() -> Result<(), CoreError> {
+    gpu_pauli::check_complex_rotations(run_pauli)
+}
+
+#[test]
+#[ignore = "requires Apple Silicon Metal runtime"]
+fn metal_pauli_rotation_runs_preserve_noncommuting_order_and_relative_signs(
+) -> Result<(), CoreError> {
+    gpu_pauli::check_noncommuting_rotations(run_pauli)
+}
+
+#[test]
+#[ignore = "requires Apple Silicon Metal runtime"]
+fn metal_small_pauli_rotations_limit_drift_across_chunks() -> Result<(), CoreError> {
+    gpu_pauli::check_small_rotations(run_pauli)
 }
 
 #[test]
@@ -861,7 +906,7 @@ fn metal_probability_readback_applies_nonzero_initial_state() {
 #[test]
 #[ignore = "requires Apple Silicon Metal runtime"]
 fn metal_native_sample_counts_match_cpu_probability_reference_matrix() {
-    // Frozen outputs of benches.benchmark_constants.sample_distribution_tolerance
+    // Frozen outputs of tests.support.sampling.sample_distribution_tolerance
     // for categories = 1 << n_qubits; the Python helper is the sole authority.
     for (n_qubits, shots, tolerance) in [
         (3_usize, 128_usize, 0.20227031998873976_f64),
@@ -1577,4 +1622,14 @@ fn metal_thirteen_target_gate_fusion_uses_four_cost_bounded_dispatches() {
         assert!((cpu_re - unfused_re).abs() <= 1e-5);
         assert!((cpu_im - unfused_im).abs() <= 1e-5);
     }
+}
+
+#[path = "support/gpu_shots.rs"]
+mod gpu_shots;
+
+#[test]
+#[ignore = "requires Apple Silicon Metal runtime"]
+fn metal_partial_batch_preserves_rng_and_dense_output() -> Result<(), qulomb_core::error::CoreError>
+{
+    gpu_shots::check_partial_batch(metal::run_shots)
 }

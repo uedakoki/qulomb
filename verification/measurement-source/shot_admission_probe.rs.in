@@ -1,0 +1,544 @@
+// No backend, allocator, command stream, or large memory is present here.
+// Check the imported product code against small, independent u128 oracles.
+#[derive(Debug, PartialEq, Eq)]
+enum CoreError {
+    InvalidInput(&'static str),
+    QubitCountTooLarge(usize),
+    QubitOutOfRange(usize),
+    UnsupportedCapability(&'static str),
+    ResourceSizeOverflow { operation: &'static str },
+    ResourceLimitExceeded { requested_bytes: usize, limit_bytes: usize },
+    ResourceAllocationFailed { requested_bytes: usize, message: String },
+    BackendExecutionFailed(String),
+}
+
+#[derive(PartialEq, Eq)]
+enum CoreErrorCode { UnsupportedCapability, Other }
+impl CoreError {
+    fn code(&self) -> CoreErrorCode {
+        match self {
+            Self::UnsupportedCapability(_) => CoreErrorCode::UnsupportedCapability,
+            _ => CoreErrorCode::Other,
+        }
+    }
+}
+mod error { pub(super) use super::{CoreError, CoreErrorCode}; }
+
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+enum AddressType { U32, U64 }
+#[derive(Clone, Copy)]
+struct Client {
+    hardware: Hardware,
+    memory: Memory,
+    units: u32,
+    u64_address: bool,
+    free: Option<usize>,
+}
+impl Client {
+    fn client(&self) -> &Self { self }
+    fn properties(&self) -> &Self { self }
+    fn supports_address(&self, address: AddressType) -> bool {
+        address == AddressType::U32 || self.u64_address
+    }
+}
+type CudaContext = Client;
+#[derive(Clone, Copy)]
+struct Hardware { max_cube_count: (u32, u32, u32) }
+#[derive(Clone, Copy)]
+struct Memory { max_page_size: u64, alignment: u64 }
+#[derive(Clone, Copy)]
+struct CubeDim(u32);
+impl CubeDim {
+    fn new(client: &Client, _: usize) -> Self { Self(client.units) }
+    fn num_elems(&self) -> u32 { self.0 }
+}
+#[derive(Debug)]
+struct CubeCount(u32, u32, u32);
+impl CubeCount {
+    fn new_1d(x: u32) -> Self { Self(x, 1, 1) }
+    fn new_3d(x: u32, y: u32, z: u32) -> Self { Self(x, y, z) }
+}
+struct LogicalIndexLanes { high: u32 }
+mod cubecl { pub mod server { pub struct Handle; } }
+mod device { pub(super) use super::{RECORD, TILE}; }
+mod resource { pub(super) use super::measurement_outcome_words; }
+mod statevector {
+    pub(super) use super::state_len;
+    #[derive(PartialEq, Eq, Clone, Copy)]
+    pub enum Precision { F32, F64 }
+}
+
+@COMMON@
+
+struct Circuit { n_qubits: usize, n_clbits: usize, gates: Vec<Gate> }
+impl Circuit {
+    fn circuit(&self) -> &Self { self }
+    fn gates(&self) -> &[Gate] { &self.gates }
+    fn n_qubits(&self) -> usize { self.n_qubits }
+    fn n_clbits(&self) -> usize { self.n_clbits }
+}
+enum Gate {
+    Measurement { targets: Vec<usize>, cbits: Vec<usize> },
+    UnitaryMatrix(MockUnitary),
+}
+#[derive(PartialEq)]
+enum MatrixPrecision { F64 }
+struct MockUnitary(usize);
+impl MockUnitary {
+    fn targets(&self) -> &[usize] { &[0; 30][..self.0] }
+    fn precision(&self) -> MatrixPrecision { MatrixPrecision::F64 }
+}
+
+mod shots {
+    use super::*;
+    use cubecl::server::Handle;
+    use simulator::resource::unitary_plane_bytes;
+    @BATCH@
+
+    mod shot_memory {
+        use super::*;
+        pub(super) fn available_bytes(client: &Client) -> Result<Option<usize>, CoreError> {
+            Ok(client.free)
+        }
+    }
+
+    pub(super) trait Backend {
+        fn client(&self) -> &Client;
+        fn preflight(&self, bytes: usize) -> Result<(), CoreError>;
+        fn geometry(&self, work: usize, operands: usize)
+            -> Result<(CubeCount, CubeDim, AddressType), CoreError>;
+    }
+
+    pub(super) struct Sizes {
+        pub capacity: usize,
+        pub state_bytes: usize,
+        pub classical_bytes: usize,
+        pub probability_bytes: usize,
+        pub outcome_bytes: usize,
+    }
+
+    pub(super) fn audit(
+        backend: &impl Backend, gates: &[Gate], shots: usize,
+        measurements: &[Measurement], layout: Layout,
+    ) -> Result<(Sizes, Option<WideTree>), CoreError> {
+        @BATCH_PREFLIGHT@
+        let sizes = Sizes {
+            capacity, state_bytes: row.state, classical_bytes: row.classical,
+            probability_bytes: row.probability, outcome_bytes: row.outcome,
+        };
+        Ok((sizes, WideTree::checked(capacity, max_outcomes)?))
+    }
+
+    // Independently enumerate feasible sizes instead of repeating the
+    // planner's division and minimum operations. The limits are synthetic.
+    pub(super) fn check_capacity() {
+        for (fixed, per_row, member) in [(0, 1, 1), (16, 40, 8), (512, 1040, 256),
+                                         (4, usize::MAX - 4, usize::MAX / 2)] {
+            for (shots, budget, allocation) in [
+                (7, 0, 1), (5, 16, 16), (3, 55, 8), (3, 56, 8), (3, 120, 8),
+                (4097, 10_000_000, 2_000_000), (4096, 12_001, 1535),
+                (1, usize::MAX, usize::MAX), (2, usize::MAX, usize::MAX),
+            ] {
+                let expected = (1..=shots.min(4096)).rev().find(|&n| {
+                    fixed as u128 + n as u128 * per_row as u128 <= budget as u128
+                        && n as u128 * member as u128 <= allocation as u128
+                });
+                let actual = batch_capacity(shots, budget, allocation,
+                    Footprint { fixed, per_row, member });
+                assert_eq!(actual.ok(), expected, "joint shot capacity");
+            }
+        }
+    }
+}
+
+mod metal {
+    use super::*;
+    @METAL@
+
+    struct Metal<'a> { client: &'a Client, limits: MetalResourceLimits }
+    impl shots::Backend for Metal<'_> {
+        fn client(&self) -> &Client { self.client }
+        @METAL_BACKEND@
+    }
+    // Descriptor values and their checked sizes come from the product code.
+    // No driver upload is attempted.
+    trait Payload { fn as_bytes(values: &[Self]) -> usize where Self: Sized; }
+    impl Payload for u32 { fn as_bytes(values: &[u32]) -> usize { std::mem::size_of_val(values) } }
+    fn create_buffer(_: &Client, _: usize) -> Result<cubecl::server::Handle, CoreError> {
+        Ok(cubecl::server::Handle)
+    }
+
+    pub(super) fn audit(
+        request: &Circuit, client: Client, shots: usize,
+    ) -> Result<(shots::Sizes, Option<WideTree>), CoreError> {
+        // Run the actual pure layout + RNG/descriptor admission used by the
+        // pinned ExecutionPlan, excluding its separate gate-plan machinery.
+        let circuit = request;
+        @METAL_PLAN@
+        layout.validate_measurement_indices()?;
+        MetalShotLayout::classical_descriptor(66)?;
+        let plan = request;
+        @METAL_PREFLIGHT@
+        assert_eq!(row_words, classical_words + 2);
+        shots::audit(&Metal { client: &client, limits }, gates, shots, &measurements,
+            shots::Layout { @METAL_LAYOUT@ })
+    }
+
+    pub(super) fn geometry(client: &Client, work: usize, bound: usize)
+      -> Result<(CubeCount, CubeDim, AddressType), CoreError> {
+        shot_launch_geometry(client, work, bound)
+    }
+}
+
+mod simulator {
+    pub mod resource {
+        use crate::{CoreError, Gate, MatrixPrecision, state_len};
+        @CUDA_PEAK@
+    }
+}
+
+mod cuda {
+    use super::*;
+    @CUDA@
+    struct Cuda<'a> { context: &'a Client }
+    impl shots::Backend for Cuda<'_> {
+        fn client(&self) -> &Client { self.context.client() }
+        @CUDA_BACKEND@
+    }
+
+    thread_local! { static FAIL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
+    fn try_reserve_vec<T>(len: usize) -> Result<Vec<T>, CoreError> {
+        if FAIL.get() {
+            return Err(CoreError::ResourceAllocationFailed {
+                requested_bytes: len * std::mem::size_of::<T>(), message: "injected".into(),
+            });
+        }
+        host_reserve_vec(len)
+    }
+
+    pub(super) fn precedence() {
+        use statevector::Precision::{F32, F64};
+        let wide = 1usize << 32;
+        let measure = |bit| Gate::Measurement { targets: vec![0], cbits: vec![bit] };
+        let check = |gates: &[Gate], shots, precision| {
+            preflight_cuda_shots(30, wide + 1, gates, shots, precision).err()
+        };
+        FAIL.set(true);
+        assert!(validate_measurement_count(0).is_ok());
+        assert!(validate_measurement_count(wide).is_ok());
+        assert!(matches!(validate_measurement_count(wide + 1),
+            Err(CoreError::ResourceSizeOverflow { operation: "CUDA measurement RNG ordinal range" })));
+        assert!(matches!(check(&[measure(0)], 1, F32),
+            Some(CoreError::ResourceAllocationFailed { requested_bytes: 4, .. })));
+        let unsupported = || Gate::UnitaryMatrix(MockUnitary(0));
+        assert_eq!(check(&[unsupported(), measure(0)], 1, F32),
+            Some(CoreError::UnsupportedCapability("injected gate")), "pending gate must win");
+        assert!(matches!(check(&[Gate::UnitaryMatrix(MockUnitary(30)), measure(0)], 1, F32),
+            Some(CoreError::ResourceSizeOverflow { operation: "CUDA unitary upload peak" })));
+        assert!(matches!(check(&[measure(0)], 1, F64),
+            Some(CoreError::UnsupportedCapability(_))));
+        assert_eq!(check(&[measure(wide), measure(0)], 1, F64),
+            Some(CoreError::UnsupportedCapability("CUDA measurement classical indices must fit in u32")));
+        assert!(matches!(check(&[measure(wide), measure(wide + 1)], 1, F32),
+            Some(CoreError::InvalidInput(_))), "later invalid must win");
+        assert!(matches!(check(&[measure(0)], wide + 1, F64),
+            Some(CoreError::ResourceSizeOverflow { operation: "CUDA shot RNG index range" })));
+        FAIL.set(false);
+    }
+
+    // Inject only the gate-local verdict. No matrix or device is allocated.
+    fn preflight_gate(_: usize, gate: &Gate) -> Result<(), CoreError> {
+        match gate {
+            Gate::UnitaryMatrix(MockUnitary(0)) => Err(CoreError::UnsupportedCapability("injected gate")),
+            Gate::UnitaryMatrix(_) => Ok(()),
+            _ => unreachable!(),
+        }
+    }
+    mod resource { use super::*; @CUDA_RESOURCE@ }
+    mod kernels { use super::*; @CUDA_GEOMETRY@ }
+    pub(super) fn geometry(client: &Client, work: usize, bound: usize)
+      -> Result<(CubeCount, CubeDim, AddressType), CoreError> {
+        kernels::wide_geometry(client, work, bound)
+    }
+
+    pub(super) fn audit(
+        request: &Circuit, context: Client, shots: usize,
+        precision: statevector::Precision,
+    ) -> Result<(CudaShotLayout, shots::Sizes, Option<WideTree>), CoreError> {
+        let layout = preflight_cuda_shots(
+            request.n_qubits(), request.n_clbits(), request.gates(), shots, precision,
+        )?;
+        let circuit = request;
+        @CUDA_PREFLIGHT@
+        let measurements: Vec<_> = layout.measurements.iter().map(|input| CudaShotMeasurement {
+            targets: cubecl::server::Handle, cbits: cubecl::server::Handle,
+            target_count: input.target_count, outcome_count: input.outcome_count,
+        }).collect();
+        let (sizes, tree) = shots::audit(&Cuda { context: &context }, circuit.gates(), shots,
+            &measurements, shots::Layout { @CUDA_LAYOUT@ })?;
+        Ok((layout, sizes, tree))
+    }
+    // Do not expose internal product fields through an invented public API.
+    pub(super) fn sizes(l: &CudaShotLayout) -> (usize, usize, usize, usize, Vec<usize>) {
+        (resource::state_buffers_bytes(l.state_len).unwrap(), l.probability_bytes,
+         l.outcome_bytes, l.classical_bytes,
+         l.measurements.iter().map(|m| m.outcome_count).collect())
+    }
+}
+
+// The prefix of WideShot::enqueue up to the first BufferArg, with the same
+// actual product computations. No shader code is called, even on success.
+struct Active<'a> {
+    row_stride: usize, outcomes: usize, classical_words: usize, target_count: usize,
+    tree: &'a WideTree,
+}
+impl Active<'_> {
+    fn check(&self, geometry: impl Fn(usize, usize) -> Result<(CubeCount, CubeDim, AddressType), CoreError>)
+        -> Result<(), CoreError> {
+        let tree = self.tree;
+        @ACTIVE@
+        let _ = (first, select_geo, probability_geo);
+        Ok(())
+    }
+}
+
+fn ceil(n: u128, d: u128) -> u128 { (n + d - 1) / d }
+
+fn layout_oracle(tree: &WideTree, rows: u128, outcomes: u128) {
+    let mut start = 0u128;
+    let mut next = ceil(outcomes, 4096);
+    let mut active = 0;
+    for l in &tree.levels[..tree.depth] {
+        assert_eq!((l.start as u128, l.count as u128), (start, next));
+        start += next;
+        next = ceil(next, 4096);
+        active += 1;
+    }
+    assert_eq!(active, 3);
+    assert_eq!(tree.per_row as u128, start);
+    assert_eq!(tree.words as u128, 12 * rows * start);
+    assert_eq!(tree.bytes() as u128, 48 * rows * start);
+}
+
+fn main() {
+    shots::check_capacity();
+    cuda::precedence();
+    use statevector::Precision;
+    // This is only 98 target descriptors plus the same small number of cbit
+    // descriptors. None of the computed state or probability bytes are allocated.
+    let request = Circuit {
+        n_qubits: 33, n_clbits: 70,
+        gates: [32, 33, 32].into_iter().map(|k| Gate::Measurement {
+            targets: (0..k).rev().collect(),
+            cbits: (0..k).map(|b| if b == k - 1 { 66 } else { b }).collect(),
+        }).collect(),
+    };
+    let n = 1u128 << 33;
+    let plane = 4 * n;
+    let client = Client {
+        hardware: Hardware { max_cube_count: (i32::MAX as u32, 65_535, 65_535) },
+        memory: Memory { max_page_size: plane as u64, alignment: 256 },
+        units: 32, u64_address: true, free: Some(usize::MAX),
+    };
+    let (m, Some(mtree)) = metal::audit(&request, client, 1).unwrap() else {
+        panic!("Metal widest backing");
+    };
+    let (c, sizes, Some(ctree)) = cuda::audit(&request, client, 1, Precision::F32)
+        .unwrap_or_else(|err| panic!("CUDA widest backing: {err:?}")) else {
+        panic!("CUDA widest backing");
+    };
+    let (cuda_state, cuda_bins, cuda_result, cuda_cbits, exits) = cuda::sizes(&c);
+    assert_eq!((m.capacity, sizes.capacity), (1, 1));
+    assert_eq!(m.state_bytes as u128, plane);
+    assert_eq!(m.probability_bytes as u128, plane);
+    assert_eq!(m.outcome_bytes, 8);
+    assert_eq!(m.classical_bytes, 16);
+    assert_eq!((sizes.state_bytes * 2, sizes.probability_bytes, sizes.outcome_bytes, sizes.classical_bytes),
+        (cuda_state, cuda_bins, cuda_result, cuda_cbits), "CUDA widest backing");
+    assert_eq!((cuda_state as u128, cuda_bins as u128, cuda_result, cuda_cbits), (plane*2, plane, 8, 12), "CUDA widest backing");
+    assert_eq!(exits, [1 << 32, 1 << 33, 1 << 32]);
+    // Exercise both actual planners with a wide measurement and a dense
+    // gate. Alongside two live state planes and two scratch planes, count the
+    // probability plane, tree, classical register, status and outcome. Only
+    // Metal also retains compact rows and four metadata words on the device.
+    let mut packed = Circuit {
+        n_qubits: 33, n_clbits: 70,
+        gates: vec![Gate::UnitaryMatrix(MockUnitary(3))],
+    };
+    packed.gates.push(Gate::Measurement { targets: (0..33).collect(), cbits: (0..33).collect() });
+    let tree = 48 * ((1u128 << 21) + 512 + 1);
+    let upload = 2 * (4 * 64 + 4 * 3 + 2 * 255);
+    for sparse in [false, true] {
+        let row = 5 * plane + tree + 8 + 4 + if sparse { 16 + 24 } else { 12 };
+        let fixed = upload + if sparse { 11 * 255 + 16 } else { 9 * 255 };
+        let two = 2 * (fixed + 2 * row);
+        for (free, expected) in [(None, 1), (Some(two - 1), 1), (Some(two), 2), (Some(2 * two), 3)] {
+            let mut device = client;
+            device.memory.max_page_size = (3 * plane) as u64;
+            device.free = free.map(|bytes| bytes as usize);
+            let (sizes, tree) = if sparse {
+                metal::audit(&packed, device, 5).unwrap()
+            } else {
+                let (_, sizes, tree) = cuda::audit(&packed, device, 5, Precision::F32).unwrap();
+                (sizes, tree)
+            };
+            assert_eq!(sizes.capacity, expected, "packed batch budget");
+            layout_oracle(&tree.unwrap(), expected as u128, n);
+        }
+    }
+    for (&outcomes, words) in exits.iter().zip([1, 2, 1]) {
+        assert_eq!(measurement_outcome_words(outcomes), words);
+        assert_eq!(WideTree::checked(1, outcomes).unwrap().is_some(), words > 1);
+    }
+    let (CubeCount(mx, 1, 1), _, a) = metal::geometry(&client, 1, 1 << 32).unwrap() else {
+        panic!("Metal one-axis geometry")
+    };
+    assert_eq!((mx, a), (1, AddressType::U64)); // Length, not outcome value.
+    type Geometry = fn(&Client, usize, usize) -> Result<(CubeCount, CubeDim, AddressType), CoreError>;
+    for (tree, geo, stride, cwords) in [
+        (&mtree, metal::geometry as Geometry, m.state_bytes / 4, m.classical_bytes / 4),
+        (&ctree, cuda::geometry, cuda_state / 8, cuda_cbits / 4),
+    ] {
+        layout_oracle(tree, 1, n);
+        let work = std::cell::RefCell::new(Vec::new());
+        Active { row_stride: stride, outcomes: n as usize, classical_words: cwords,
+                 target_count: 33, tree }.check(|threads, operands| {
+            assert_eq!(operands as u128, n);
+            let result = geo(&client, threads, operands)?;
+            let (CubeCount(x,y,z), d, address) = &result;
+            assert!(ceil(threads as u128, u128::from(d.0))
+                <= u128::from(*x) * u128::from(*y) * u128::from(*z));
+            assert_eq!(*address, AddressType::U64);
+            work.borrow_mut().push(threads);
+            Ok(result)
+        }).unwrap();
+        assert_eq!(work.into_inner(), [n as usize, 1, 1 << 21, 512, 1]);
+    }
+    let mut low = client;
+    low.memory.max_page_size -= 1;
+    let quota = |e| assert!(matches!(e, Some(CoreError::ResourceLimitExceeded {
+        requested_bytes, limit_bytes,
+    }) if requested_bytes as u128 == plane && limit_bytes as u128 == plane - 1));
+    quota(metal::audit(&request, low, 1).err());
+    quota(cuda::audit(&request, low, 1, Precision::F32).err());
+    // The state stride already fits, so the first rejected allocation is
+    // classical: ceil(2100/64) * 8 = 264 bytes, actually 512 after alignment.
+    let tiny = Circuit { n_qubits: 1, n_clbits: 2100,
+        gates: vec![Gate::Measurement { targets: vec![0], cbits: vec![66] }] };
+    let mut page = client;
+    page.memory.max_page_size = 300;
+    assert!(matches!(metal::audit(&tiny, page, 1).err(),
+        Some(CoreError::ResourceLimitExceeded { requested_bytes: 512, limit_bytes: 300 })),
+        "Metal aligned quota");
+    assert!(matches!(cuda::audit(&request, low, 1, Precision::F64).err(),
+        Some(CoreError::UnsupportedCapability(_))));
+    let mut unrepresented = client;
+    unrepresented.u64_address = false;
+    assert!(matches!(metal::audit(&request, unrepresented, 1).err(),
+        Some(CoreError::UnsupportedCapability(_))));
+    assert!(matches!(cuda::audit(&request, unrepresented, 1, Precision::F32).err(),
+        Some(CoreError::BackendExecutionFailed(_))));
+    for x in 1..=7 {
+        for y in 1..=5 {
+            for z in 1..=3 {
+                for g in 1..=x*y*z+1 {
+                    let observed = checked_wide_static_grid(g, (x,y,z));
+                    let capacity = [x,y,z].map(u128::from).into_iter().product();
+                    assert_eq!(observed.is_ok(), u128::from(g) <= capacity, "CUDA axes capacity");
+                    if let Ok([gx,gy,gz]) = observed {
+                        assert!(gx <= x && gy <= y && gz <= z);
+                        assert!(u128::from(g) <= [gx,gy,gz].map(u128::from).into_iter().product());
+                    }
+                }
+            }
+        }
+    }
+    // Planned metadata has no global allocation guarantee. These two checks
+    // deliberately distinguish representability of logical grid and axes.
+    let cubes = u128::from(u32::MAX);
+    assert!(checked_shot_cube_count((cubes * 32) as usize, 32).is_ok());
+    assert!(checked_shot_cube_count((cubes * 32 + 1) as usize, 32).is_err());
+    let (CubeCount(x, y, z), _, _) = cuda::geometry(
+        &client, (cubes * 32) as usize, 1).unwrap();
+    assert!(u128::from(x) * u128::from(y) * u128::from(z) > cubes);
+    println!("Actual 32/33/32 host plans, limits and all active wide geometry checked; no GPU or large allocation.");
+}
+
+#[cfg(kani)]
+#[kani::proof]
+fn live_cuda_grid_cover() {
+    // Symbolic bounded device tuples. The general Nat theorem separately
+    // handles arbitrary positive axes, but is not a driver theorem.
+    let [x, y, z] = (kani::any::<[u8; 3]>()).map(|v| u32::from(v & 7) + 1);
+    let work = (kani::any::<u16>() & 1023) as u32 + 1;
+    let actual = checked_wide_static_grid(work, (x, y, z));
+    let capacity = x * y * z; // maxima <= 8^3, independent of reductions
+    assert_eq!(actual.is_ok(), work <= capacity);
+    if let Ok([a,b,c]) = actual {
+        assert!(a <= x && b <= y && c <= z && a*b*c >= work);
+    }
+    kani::cover!(actual.is_ok());
+    kani::cover!(actual.is_err());
+}
+
+#[cfg(kani)]
+#[kani::proof]
+fn live_cuda_u32_cube_guard() {
+    let work: usize = kani::any();
+    let max_lanes = u64::from(u32::MAX) * 32;
+    let actual = checked_shot_cube_count(work, 32);
+    assert_eq!(actual.is_ok(), work as u64 <= max_lanes);
+    if let Ok(n) = actual {
+        let covered = u64::from(n) * 32;
+        assert!(work as u64 <= covered && covered - (work as u64) < 32);
+    }
+    kani::cover!(work as u64 == max_lanes);
+    kani::cover!(work as u64 == max_lanes + 1);
+}
+
+#[cfg(kani)]
+#[kani::proof]
+#[kani::unwind(8)]
+fn live_wide_tree_storage() {
+    let arity = (kani::any::<u8>() & 31) + 32;
+    let rows = if kani::any::<bool>() {
+        1usize << 32
+    } else {
+        usize::from(kani::any::<u8>() % 5)
+    };
+    let outcomes = 1usize << arity;
+    let actual = WideTree::checked(rows, outcomes);
+    kani::cover!(matches!(actual, Err(CoreError::ResourceSizeOverflow { .. })));
+    if rows == 0 || arity == 32 {
+        assert!(matches!(actual, Ok(None)));
+    } else {
+        // Independent scale calculation from the required contiguous levels.
+        // For this admitted power-of-two input domain, each level removes
+        // twelve outcome bits, and the final single record occurs once.
+        let depth = u32::from(arity).div_ceil(12) as usize;
+        let mut records = 0u128;
+        for level in 1..=depth {
+            let exponent = usize::from(arity).saturating_sub(12 * level);
+            let count = 1u128 << exponent;
+            if let Ok(Some(tree)) = &actual {
+                assert_eq!(tree.levels[level - 1].start as u128, records);
+                assert_eq!(tree.levels[level - 1].count as u128, count);
+            }
+            records += count;
+        }
+        let words = rows as u128 * records * 12;
+        let bytes = words * 4;
+        if bytes > usize::MAX as u128 {
+            assert!(matches!(actual, Err(CoreError::ResourceSizeOverflow { .. })));
+        } else {
+            let tree = actual.unwrap().unwrap();
+            assert_eq!(tree.depth, depth);
+            assert_eq!(tree.rows, rows);
+            assert_eq!(tree.words as u128, words);
+            assert_eq!(tree.bytes as u128, bytes);
+        }
+    }
+    kani::cover!(rows == 0 && arity == 33);
+    kani::cover!(rows == 1 && arity == 33);
+    kani::cover!(rows == 4 && arity == 63);
+}

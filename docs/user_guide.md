@@ -2,8 +2,9 @@
 
 English | [日本語](user_guide.ja.md)
 
-This guide shows how to use the public Python and QURI Parts APIs. See the
-[compatibility matrix](compatibility.md) for supported backends and gates.
+This guide covers the Python API and QURI Parts integration in Qulomb 0.1.0a4.
+The [English site](https://uedakoki.github.io/qulomb/en/) includes examples and API documentation.
+See the [compatibility matrix](compatibility.md) for supported backends and gates.
 
 For installation from PyPI and supported targets, see the
 [distribution guide](distribution.md#install-from-pypi).
@@ -28,10 +29,8 @@ optional `quri` extra.
 
 The extra requires `quri-parts-core`, `quri-parts-circuit`, and
 `quri-parts-rust` at `>=0.28.0`; the current `uv.lock` resolves all three to
-`0.28.0`. Use `--locked` to reproduce that resolution. Test and CI results
-identify the versions and backends actually checked; the dependency range is
-not a guarantee for every later version. The generated gate catalog retains
-its frozen 0.25.1 provenance independently of these dependencies.
+`0.28.0`. Use `--locked` to reproduce that resolution. Gate availability depends on the SDK version.
+See the [QURI gate catalog](quri_gate_compatibility.md) for requirements such as those for `Permutation`.
 
 ```bash
 uv run --locked --extra quri python examples/quri_sampler.py
@@ -56,10 +55,8 @@ print(state.norm())
 ```
 
 The Bell-state circuit has support at basis indices `0` and `3`. Qulomb uses
-little-endian indexing: qubit `0` is the least-significant bit. The builder
-supports the current 21-gate vocabulary listed in the
-[Python API reference](api_reference.md) and the gate rows of the
-[compatibility matrix](compatibility.md).
+little-endian indexing. Qubit `0` is the least-significant bit. See the
+[Python API reference](https://uedakoki.github.io/qulomb/en/api/index.html) for the builder's gate methods.
 
 Run the checked-in scripts from the repository root when you want a longer
 example:
@@ -71,7 +68,7 @@ uv run python examples/ghz_state.py
 
 ## Precision and initial state
 
-`f32` is the default precision. CPU `f64` is an experimental CPU-only path:
+`f32` is the default precision. CPU, CUDA and Vulkan also support `f64`. Metal supports `f32` only.
 
 ```python
 from qulomb import Simulator
@@ -91,11 +88,10 @@ vector = np.array([1, 0, 0, 0], dtype=np.complex64)
 zero_state = Simulator(device="cpu").run(circuit, initial_state=vector)
 ```
 
-CPU accepts `complex64` for `f32` and `complex128` for `f64`. Metal accepts the
-`f32`/`complex64` form when its runtime is available. Invalid shape, dtype,
+Use `complex64` arrays for `f32` and `complex128` arrays for `f64`. Invalid shape, dtype,
 normalization, finiteness, or basis range is rejected at the public boundary.
-See [Python API](user_guide.md#precision-and-initial-state) and
-[error model](user_guide.md#selecting-a-backend) for the complete boundary.
+See the [Python API](https://uedakoki.github.io/qulomb/en/api/index.html) and
+[device errors](#selecting-a-backend) for details.
 
 ## Sampling and measurements
 
@@ -152,7 +148,7 @@ not retain native execution resources or expose `close()`.
 The estimator accepts Pauli operators and a
 `CircuitQuantumState`/`GeneralCircuitQuantumState` (CQS) or `QuantumStateVector`
 (QSV) carrying initial amplitudes and an attached concrete circuit. These inputs
-work on CPU `f32`/`f64`, Metal `f32`, and experimental CUDA `f32`:
+work with `f32` and `f64` on CPU, CUDA and Vulkan, and with `f32` on Metal.
 
 ```python
 import numpy as np
@@ -187,9 +183,10 @@ uv run --extra quri python examples/quri_shot_runner.py
 ```
 
 The generic `convert_circuit()` route still rejects `Measurement`; the public
-shot runner is the documented route for measured QURI circuits. See the
-[QURI adapter specification](user_guide.md#native-quri-shot-runner)
-for result, ordering, validation, and backend boundaries.
+shot runner handles measured QURI circuits. See the [formal measurement rules](../verification/pair-index/Measurement.lean)
+for classical bit writes and result ordering.
+
+### Estimators and derivative helpers
 
 The estimator owns a selected-precision copy of QSV amplitudes and applies its
 attached concrete circuit once. It reuses prepared state only for the same
@@ -197,37 +194,29 @@ state object; pass a new object after changing a vector in place. The adapter
 also provides `convert_circuit`, `convert_operator`, and the explicit
 `convert_parametric_circuit` binding helper. Direct parametric execution,
 non-Pauli observables, and arbitrary initial-state input beyond QSV remain
-outside the current public adapter surface. CUDA `f32` estimator requests are
-supported experimentally for CQS and QSV with
-`PauliLabel`/`Operator` `X`/`Y`/`Z` terms through native general-Pauli
-reduction. CUDA `f32` sampler and ideal-sampler requests use the native
-execution path and materialize only a private probability vector for host-side
-sampling or weighting. CUDA `f64`, state types beyond CQS/QSV, and
-unsupported/new gate payloads remain unsupported.
-Unsupported requests fail explicitly; they do not fall back to CPU, Metal, or a
-reference simulator.
+outside the public adapter API. CUDA and Vulkan estimators evaluate Pauli terms
+in `PauliLabel` or `Operator` on the GPU. On those backends, standard and ideal
+samplers compute probabilities at the selected precision and transfer the
+probability vector to the host for draws or weighting.
 
 QURI Parts standard estimator helpers can wrap the base estimator for
-`CircuitQuantumState` and `ParametricCircuitQuantumState` on CPU `f32`/`f64`,
-Metal `f32`, and experimental CUDA `f32`. `create_general_estimator_from_estimator`
+`CircuitQuantumState` and `ParametricCircuitQuantumState` with `f32` and `f64`
+on CPU, CUDA and Vulkan, and with `f32` on Metal. `create_general_estimator_from_estimator`
 provides normal, parametric, concurrent, and concurrent-parametric forms with
 QURI broadcast semantics and input order; concurrent calls are evaluated
 sequentially. The standard parameter-shift gradient, numerical gradient, and
-parameter-shift Hessian helpers are supported through that wrapper. On CUDA,
-select the CUDA base estimator explicitly; QURI performs parameter binding and
-derivative arithmetic on the host while circuit simulation stays on CUDA.
-CUDA unavailable, unsupported gate/input, and execution errors propagate through
-the wrapper without CPU, Metal, or reference fallback. CUDA helper composition
-through the general and derivative helpers is limited to CQS and parametric
-CQS. Separately, QURI's `create_parametric_estimator(base_estimator)` accepts
-`ParametricQuantumStateVector`: binding produces a QSV evaluated by the same
-base estimator, including experimental CUDA `f32`. QSV composition through
-the general and derivative helpers and CUDA `f64` remain outside this
-integration. The base estimator owns `close()` and its context manager;
+parameter-shift Hessian helpers are supported through that wrapper. For GPU execution,
+select the device on the base estimator. QURI binds parameters and computes
+derivatives on the host while the selected device runs the circuit.
+Unavailable devices and unsupported inputs raise errors. Use CQS or parametric
+CQS with the general and derivative helpers.
+QURI's `create_parametric_estimator(base_estimator)` also accepts
+`ParametricQuantumStateVector`. Binding produces a QSV for the same base estimator.
+The base estimator owns `close()` and its context manager;
 the QURI wrapper has no `close()` and shared instance thread-safety is not
 guaranteed. Custom binding or differentiation engines and native parallel
 execution remain outside this integration. See the [helper example](../examples/quri_estimator_helpers.py)
-and the [estimator helper contract](user_guide.md#quri-parts).
+and the [formal estimator helper rules](../verification/pair-index/EstimatorHelpers.lean).
 
 ### Parametric and sampling helpers
 
@@ -236,21 +225,20 @@ regular or concurrent sampler, and can build sampling estimators from the
 concurrent sampler. Sampling estimators return an `Estimate` whose `.value` is
 the expectation estimated from counts and whose `.error` is the statistical
 standard error. The standard helper composition covers
-`CircuitQuantumState` and `ParametricCircuitQuantumState` on CPU `f32`/`f64`,
-Metal `f32`, and CUDA `f32` through the standard QURI Parts 0.28.0 parameter,
+`CircuitQuantumState` and `ParametricCircuitQuantumState` with `f32` and `f64`
+on CPU, CUDA and Vulkan, and `f32` on Metal through the standard QURI Parts 0.28.0 parameter,
 concurrent, and sampling-estimator helpers. The existing `QuantumStateVector` estimator path remains
-available as shown in the estimator example above. CUDA standard/ideal sampler
-execution and helper composition use the explicit f32 probability bridge, with
-sampling and estimator counts processed on the host.
+available as shown in the estimator example above. On CUDA and Vulkan, sampling and estimator counts
+are processed on the host.
 
 The adapter also provides `create_vector_state_sampler`,
 `create_concurrent_vector_state_sampler`, and `create_vector_ideal_state_sampler`
-for CQS/QSV on CPU `f32`/`f64`, Metal `f32`, and CUDA `f32`. A QSV's amplitudes
-are copied at the selected precision and its attached circuit is applied once;
-the caller's input is unchanged. QURI's
+for CQS/QSV with `f32` and `f64` on CPU, CUDA and Vulkan, and `f32` on Metal.
+The adapter copies a QSV's amplitudes at the selected precision and applies its circuit once.
+The caller's input is unchanged. QURI's
 `create_parametric_state_sampler_from_state_sampler` and `GeneralSampler`
 compose these factories, including parametric QSV. This is a separate
-[StateSampler contract](user_guide.md#quri-parts), with no
+[sampler example](https://uedakoki.github.io/qulomb/en/quri.html#general-samplers), with no
 independent native parallel execution or implicit backend fallback.
 
 See the [sampler helper example](../examples/quri_sampler_helpers.py) for the
@@ -270,14 +258,15 @@ uv run --extra quri python examples/quri_shot_runner.py
 `evaluate_state_to_vector(state, device=..., precision=...)` evaluates CQS/QSV
 once and returns a QURI QSV with an empty circuit. The exact overlap and
 weighted-sum overlap factories use this route, read both full amplitude vectors
-to the host, and calculate magnitude-squared overlap with NumPy. CPU
-`f32`/`f64`, Metal `f32`, and experimental CUDA `f32` are accepted; see the
+to the host, and calculate magnitude-squared overlap with NumPy. They accept
+`f32` and `f64` on CPU, CUDA and Vulkan, and `f32` on Metal. See the
 [overlap example](../examples/quri_overlap.py).
 
 For a QURI `NoiseModel`, density-matrix factories evaluate the mean channel
 action exactly; stochastic-vector samplers draw an independent noise trajectory
-for each shot. Both cover the 13 channels and three standard placements listed
-in the [noise contracts](user_guide.md#state-evaluation-overlap-and-noise).
+for each shot. Both support 13 channels and reject circuits with mid-circuit
+measurements or `Permutation`. See the [formal noise model](../verification/noise-source/Kraus.lean)
+and the [readout noise example](https://uedakoki.github.io/qulomb/en/quri.html#measurement-noise).
 The [density-matrix example](../examples/quri_density_matrix.py) demonstrates
 expectations, counts, and ideal weights. The
 [stochastic example](../examples/quri_stochastic_sampler.py) composes a noisy
@@ -298,40 +287,59 @@ error, and state-size estimates from a small reproducible run.
 
 ### Known limitations
 
-- Metal/CUDA `f64`, direct unbound parametric execution through public adapter
-  factories, and general/derivative estimator helpers on QSV remain unsupported.
-- Backend availability depends on the build and host. The
-  [compatibility matrix](compatibility.md) records maturity
-  separately from runtime evidence; these examples make no GPU availability claim.
+- Metal `f64`, direct execution of unbound parametric circuits through public
+  adapter factories, and general or derivative estimator helpers on QSV are unsupported.
+- `convert_circuit()` rejects mid-circuit measurements. Use `create_shot_runner()`
+  for measured circuits.
+- See the [compatibility matrix](compatibility.md) for precision and memory limits.
 
 ## Selecting a backend
 
-Backend selection is explicit:
+Choose one backend with `device`. This example flips a qubit on the CPU and
+shows that the probability of basis state 1 is 1.
 
 ```python
-from qulomb import Simulator
+from qulomb import CircuitBuilder, Simulator
 
-cpu = Simulator(device="cpu")
-metal = Simulator(device="metal")
-cuda = Simulator(device="cuda", precision="f32")
+simulator = Simulator(device="cpu", precision="f32")
+state = simulator.run(CircuitBuilder(1).x(0).build())
+print(state.probabilities())  # [0. 1.]
 ```
 
-For an explicit Metal source build and runtime check, follow
-[the optional Metal setup](../CONTRIBUTING.md#optional-metal-checks).
+To run on a GPU, replace `"cpu"` with `"metal"`, `"cuda"`, or `"vulkan"` as
+appropriate for your system. CUDA and Vulkan also accept `precision="f64"`
+on devices that support double precision.
 
-CPU is the portable development path. Metal is a formal Apple Silicon backend,
-but can be unavailable on a particular build or host. CUDA `f32` statevector
-execution is experimental and is accepted only by a native extension built with
-the CUDA feature. A known-but-unavailable backend raises
-`DeviceUnavailableError`; an unsupported device or capability raises the
-corresponding structured error. No explicit backend request is silently changed
-to another device.
+Metal requires an Apple Silicon GPU and a compatible runtime. For a source build,
+see [the optional Metal setup](../CONTRIBUTING.md#optional-metal-checks).
 
-Use the [compatibility matrix](compatibility.md) for the current
-maturity and environment status, and the [error model](user_guide.md#selecting-a-backend)
-for error precedence and mappings.
+The Linux x86_64 wheel for 0.1.0a4 includes CPU, CUDA and Vulkan. Linux wheels
+through 0.1.0a3 support CPU only. CPU execution needs no GPU driver. For a source
+build, see [the Linux GPU instructions](../CONTRIBUTING.md#check-cuda-and-vulkan-on-linux).
+
+- **CUDA** uses device 0 among the CUDA devices visible to the process. Use a
+  compatible NVIDIA GPU and driver. The process must be able to load
+  `libcuda.so.1`, `libnvidia-ptxjitcompiler.so.1` and compatible versions of
+  NVRTC (`libnvrtc.so` and `libnvrtc-builtins.so`).
+- **Vulkan** requires the Vulkan loader (`libvulkan.so.1`) and the GPU vendor's
+  installable client driver (ICD). Set `QULOMB_VULKAN_ADAPTER` to the exact
+  physical GPU `deviceName` from `vulkaninfo --summary`. Qulomb accepts discrete
+  and integrated GPUs. It requires SPIR-V and 64-bit integer operations.
+  Double precision also requires `shaderFloat64`.
+
+```sh
+vulkaninfo --summary
+export QULOMB_VULKAN_ADAPTER='NVIDIA GeForce RTX 4070 SUPER'
+```
+
+Replace the example name with your GPU's name before starting Python.
+A missing adapter or unavailable device raises `DeviceUnavailableError`.
+Choosing CUDA or Vulkan in a build without that feature raises `UnsupportedDeviceError`.
+Unsupported precision or capabilities raise `UnsupportedCapabilityError`.
+Qulomb never switches to CPU or reduces the requested precision.
 
 ## Where to look next
 
-- [Python API reference](api_reference.md)
+- [Python API reference](https://uedakoki.github.io/qulomb/en/api/index.html)
+- [Index of formal definitions and theorems](../verification/README.md)
 - [Documentation map](README.md)

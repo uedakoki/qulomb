@@ -1,0 +1,114 @@
+// All validation, Gram, output check and error-stage bodies below are taken
+// from the real source. Only allocation/physical transfer are outside this probe.
+use std::panic::{catch_unwind, AssertUnwindSafe};
+
+#[derive(Debug, PartialEq)]
+pub(super) enum CoreError {
+    InvalidUnitaryMatrix(&'static str),
+    InvalidInput(&'static str),
+    DeviceUnavailable(&'static str),
+    BackendExecutionFailed(String),
+}
+impl std::fmt::Display for CoreError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::InvalidInput(message) => write!(f, "@INVALID_INPUT_DISPLAY@", message),
+            other => write!(f, "{other:?}"),
+        }
+    }
+}
+
+@GRAM@
+
+@CUDA_NORM@
+
+@STAGES@
+
+#[test]
+fn complex_gram_and_validation_order() {
+    let re32 = [1.0, 0.0, 0.0, 0.0];
+    let im32 = [0.0, 1.0, 0.0, 0.0];
+    let re64 = re32.map(f64::from);
+    let im64 = im32.map(f64::from);
+    assert!(validate_unitary_f32(&re32, &im32, 2).is_err(), "missed imaginary f32 Gram defect");
+    assert!(validate_unitary_f64(&re64, &im64, 2).is_err(), "missed imaginary f64 Gram defect");
+    validate_unitary_f32(&[0.6, 0.0, 0.0, 1.0], &[0.8, 0.0, 0.0, 0.0], 2).unwrap();
+    validate_unitary_f64(&[0.6, 0.0, 0.0, 1.0], &[0.8, 0.0, 0.0, 0.0], 2).unwrap();
+    assert_eq!(
+        validate_unitary_shape_and_targets(&[1, 1], &re32, &im32),
+        Err(CoreError::InvalidUnitaryMatrix("unitary_matrix targets must differ"))
+    );
+    // Metadata only: before multiplication overflow there is a shape error;
+    // at the first unrepresentable dim*dim, not an unchecked wrap.
+    let targets: Vec<_> = (0..(usize::BITS as usize / 2)).collect();
+    assert_eq!(
+        validate_unitary_shape_and_targets(&targets[..targets.len() - 1], &re32, &im32),
+        Err(CoreError::InvalidUnitaryMatrix(
+            "unitary_matrix shape must be dim x dim where dim=2**targets.len()"
+        ))
+    );
+    assert_eq!(
+        validate_unitary_shape_and_targets(&targets, &re32, &im32),
+        Err(CoreError::InvalidUnitaryMatrix("unitary_matrix shape size overflow"))
+    );
+}
+
+struct CudaStatevector {
+    real: Vec<f32>,
+    imag: Vec<f32>,
+}
+impl CudaStatevector {
+@STATE_CHECK@
+}
+type CudaContext = ();
+mod resource {
+    pub(super) type CudaStateBuffers = Result<super::CudaStatevector, super::CoreError>;
+}
+#[derive(Debug, PartialEq)]
+struct CudaExecutionResult;
+impl CudaExecutionResult {
+    fn completed(_: CudaStatevector) -> Self { Self }
+}
+fn readback_statevector(
+    _: &CudaContext, buffers: resource::CudaStateBuffers, _: usize, _: &'static str
+) -> Result<CudaStatevector, CoreError> {
+    buffers
+}
+@READBACK@
+
+#[test]
+fn raw_readback_keeps_first_failure_and_separates_matrix_admission() {
+    let a = 1.0f32 + 2_f32.powi(-17);
+    validate_unitary_f32(&[0.0, 0.0, 0.0, 1.0], &[a, 0.0, 0.0, 0.0], 2).unwrap();
+    let once = CudaStatevector { real: vec![0.0, 0.0], imag: vec![a, 0.0] };
+    let twice = CudaStatevector { real: vec![-a*a, 0.0], imag: vec![0.0, 0.0] };
+    assert_eq!(readback_state(&(), Ok(once), 2, "probe"), Ok(CudaExecutionResult));
+    assert_eq!(
+        readback_state(&(), Ok(twice), 2, "probe"),
+        Err(CoreError::BackendExecutionFailed(
+            concat!(
+                "cuda readback stage failed: ",
+                "invalid input: cuda readback statevector must have norm one",
+            ).into()
+        ))
+    );
+    // Independent binary f32 witness: +80 ulps gives a rounded defect
+    // 0.000019073486328125, inside 2e-5 but outside 1.8e-5.
+    let near = 1.0 + 80.0 * f32::EPSILON;
+    validate_unitary_f32(&[0.0, 0.0, 0.0, 1.0], &[near, 0.0, 0.0, 0.0], 2).unwrap();
+    let near_output = CudaStatevector { real: vec![0.0, 0.0], imag: vec![near, 0.0] };
+    assert_eq!(readback_state(&(), Ok(near_output), 2, "near"), Ok(CudaExecutionResult));
+    // An accepted, smaller per-gate defect accumulates after three exact-axis
+    // operations: about 2.29e-5 is outside 2e-5 but inside 2.5e-5.
+    let step = 1.0 + 2_f32.powi(-18);
+    validate_unitary_f32(&[0.0, 0.0, 0.0, 1.0], &[step, 0.0, 0.0, 0.0], 2).unwrap();
+    let triple = CudaStatevector { real: vec![0.0, 0.0], imag: vec![-step*step*step, 0.0] };
+    assert!(matches!(
+        readback_state(&(), Ok(triple), 2, "triple"), Err(CoreError::BackendExecutionFailed(_))
+    ), "readback accepted a rounded norm defect outside the tolerance");
+    let transport = CoreError::BackendExecutionFailed("actual read failed first".into());
+    assert_eq!(
+        readback_state(&(), Err(transport), 2, "probe"),
+        Err(CoreError::BackendExecutionFailed("actual read failed first".into()))
+    );
+}

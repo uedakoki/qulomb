@@ -116,6 +116,18 @@ def test_probe_requires_selected_device_and_propagates_failure(tmp_path: Path) -
         )
 
 
+def test_public_probe_rejects_caught_panics_without_echoing_paths(tmp_path):
+    with pytest.raises(SystemExit, match="invalid output") as error:
+        wheel_smoke._probe(
+            Path(sys.executable),
+            'import sys; print("thread panicked at private.rs", file=sys.stderr); print("{}")',
+            project_root=ROOT,
+            cwd=tmp_path,
+            public_step="base cpu probe",
+        )
+    assert "private.rs" not in str(error.value)
+
+
 def test_base_only_binary_smoke_does_not_attempt_quri(monkeypatch, tmp_path: Path, capsys) -> None:
     commands = []
     probes = []

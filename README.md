@@ -2,29 +2,30 @@
 
 English | [日本語](https://github.com/uedakoki/qulomb/blob/main/README.ja.md)
 
-Qulomb is an experimental, portable GPU statevector simulator for quantum circuits,
-with Apple Silicon / Metal as its first evaluation target. It uses
-[CubeCL](https://github.com/tracel-ai/cubecl) for backend portability and
-provides an optional [QURI Parts](https://github.com/QunaSys/quri-parts)
-adapter. The goal is to explore GPU simulation without requiring CUDA, using
-explicit backend selection rather than a promise of support on every CubeCL target.
+Qulomb is a quantum circuit simulator. It uses [CubeCL](https://github.com/tracel-ai/cubecl)
+to run on CPUs, Apple Silicon GPUs (Metal), and Linux GPUs (CUDA and Vulkan).
+You can also use it with [QURI Parts](https://github.com/QunaSys/quri-parts).
+
+[English guide](https://uedakoki.github.io/qulomb/en/) · [日本語のガイド](https://uedakoki.github.io/qulomb/ja/)
 
 Qulomb is pre-alpha. APIs and performance may change, and API stability is not
 guaranteed.
 
 ## Install from PyPI
 
-[Qulomb](https://pypi.org/project/qulomb/) provides wheels for
-CPython 3.12 and 3.13 on Apple Silicon (macOS 27.0 minimum, CPU and Metal)
-and Linux x86_64 (glibc 2.28 minimum, CPU only).
-Python 3.14 is not part of this release.
+The 0.1.0a4 wheels target standard CPython 3.12 and 3.13. Each Apple Silicon wheel
+(macOS 27.0 or later) includes CPU and Metal. Each Linux x86_64 wheel (glibc 2.28
+or later) includes CPU, CUDA and Vulkan. Linux wheels through 0.1.0a3 support
+CPU only. Python 3.14 is outside the distribution targets for this release.
 
-Once 0.1.0a3 is available on PyPI, run these commands in a virtual environment with a supported Python version:
+Check [PyPI](https://pypi.org/project/qulomb/) for a 0.1.0a4 wheel that matches
+your platform and Python version. Run one of these commands in a virtual
+environment.
 
 ```sh
-python -m pip install 'qulomb==0.1.0a3'
-# With QURI Parts support:
-python -m pip install 'qulomb[quri]==0.1.0a3'
+python -m pip install --only-binary=:all: 'qulomb==0.1.0a4'
+# With QURI Parts support
+python -m pip install --only-binary=:all: 'qulomb[quri]==0.1.0a4'
 ```
 
 See the [distribution guide](https://github.com/uedakoki/qulomb/blob/main/docs/distribution.md) for supported environments and
@@ -45,9 +46,9 @@ uv run --locked --extra quri python examples/bell_state.py
 ```
 
 Rust 1.99.1/rustfmt/Clippy are selected by `rust-toolchain.toml`; the CPU MSRV
-remains 1.85. See [CONTRIBUTING](https://github.com/uedakoki/qulomb/blob/main/CONTRIBUTING.md) for prerequisites, checks, and
-rebuilding after native Rust edits, and the
-[checkout instructions](https://github.com/uedakoki/qulomb/blob/main/docs/user_guide.md#install-a-checkout) for explicit Metal.
+is 1.95. See [CONTRIBUTING](https://github.com/uedakoki/qulomb/blob/main/CONTRIBUTING.md) for prerequisites, checks, and
+rebuilding after native Rust edits. For GPU execution, see
+[backend selection and runtime requirements](https://github.com/uedakoki/qulomb/blob/main/docs/user_guide.md#selecting-a-backend).
 
 ## CPU quickstart
 
@@ -68,17 +69,20 @@ handling, Metal, and QURI Parts examples.
 
 ## Current contract
 
-The [compatibility matrix](https://github.com/uedakoki/qulomb/blob/main/docs/compatibility.md) is the entry point
-for the current support contract. CPU and Metal `f32` statevector execution are
-formal surfaces; CPU `f64` and explicit CUDA `f32` statevector execution are
-experimental. Backend selection is explicit and does not silently fall back to a
-different device. The matrix links to user-facing reference material.
-The QURI extra requires core/circuit/rust `>=0.28.0` (locked to `0.28.0`).
+CPU and Metal support `f32` statevector execution. CPU `f64` and both `f32`
+and `f64` on CUDA and Vulkan are experimental. Metal supports `f32` only.
+Choose a device explicitly. An unavailable device or precision raises an error.
 
-Useful entry points:
+CPU execution on Linux needs no GPU driver. CUDA requires a compatible NVIDIA
+driver and runtime libraries. Vulkan requires a loader and a GPU driver with
+an installable client driver (ICD). See the [compatibility matrix](https://github.com/uedakoki/qulomb/blob/main/docs/compatibility.md)
+for requirements and limits.
 
-- [API reference generation and viewing](https://github.com/uedakoki/qulomb/blob/main/docs/api_reference.md)
-- [Python API reference](https://github.com/uedakoki/qulomb/blob/main/docs/api_reference.md)
+The `quri` extra requires `quri-parts-core`, `quri-parts-circuit` and
+`quri-parts-rust` at `>=0.28.0`. The repository locks all three to `0.28.0`.
+
+- [Python API reference](https://uedakoki.github.io/qulomb/en/api/index.html)
+- [Generate a local API reference](https://github.com/uedakoki/qulomb/blob/main/docs/api_reference.md)
 - [QURI Parts guide](https://github.com/uedakoki/qulomb/blob/main/docs/user_guide.md#quri-parts)
 - [Examples](https://github.com/uedakoki/qulomb/tree/main/examples/)
 - [Reproducible Apple Silicon VQE and noise workflows](https://github.com/uedakoki/qulomb/blob/main/docs/apple_silicon_workflows.md)
@@ -109,6 +113,7 @@ notices do not certify that all publication conditions have been resolved.
 
 User-facing documentation is edited in Japanese first and translated into English.
 
-
 Report ordinary bugs and security issues through
 [GitHub Issues](https://github.com/uedakoki/qulomb/issues).
+
+[Index of formal definitions and theorems](https://github.com/uedakoki/qulomb/blob/main/verification/README.md) · [Reproduce formal checks](https://github.com/uedakoki/qulomb/blob/main/verification/PUBLIC.md)

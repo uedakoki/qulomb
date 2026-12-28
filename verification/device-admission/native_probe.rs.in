@@ -1,0 +1,311 @@
+// Actual request, constructor, feature export and dispatch bodies; no device or PyO3 runtime.
+#![allow(dead_code, unused_variables)]
+
+extern crate self as qulomb_core;
+
+@DEVICE@
+@PRECISION@
+
+#[derive(Debug, PartialEq, Eq)]
+enum CoreError {
+    ResourceAllocationFailed(usize),
+    UnsupportedDevice(String),
+    UnsupportedPrecision(String),
+    UnsupportedCapability(&'static str),
+    DeviceUnavailable(&'static str),
+    BackendExecutionFailed(String),
+}
+
+type PyResult<T> = Result<T, CoreError>;
+fn to_py_err(error: CoreError) -> CoreError { error }
+
+mod request_bridge {
+    use super::*;
+    @PARSE@
+}
+
+struct NativeSimulator { device: Device, precision: Precision }
+impl NativeSimulator {
+    @NEW@
+}
+
+@EXPORTS@
+
+struct OwnedInitialState;
+impl OwnedInitialState {
+    fn as_borrowed(&self) -> &() { &() }
+}
+
+struct Circuit { fail: Option<&'static str> }
+impl Circuit {
+    fn n_qubits(&self) -> usize { 1 }
+    fn gates(&self) -> &[crate::gate::Gate] { if self.fail == Some("cuda") { &[true] } else { &[false] } }
+}
+mod gate { pub type Gate = bool; }
+
+mod statevector {
+    use super::*;
+    pub struct StateVector(pub &'static str);
+    pub enum StateVectorParts<'a> { F32 { re: &'a [f32], im: &'a [f32] }, F64 }
+    impl StateVector {
+        pub fn parts(&self) -> StateVectorParts<'_> {
+            StateVectorParts::F32 { re: &[1.0, 0.0], im: &[0.0, 0.0] }
+        }
+        pub fn try_from_validated_f32_parts(_: &[f32], _: &[f32]) -> Result<Self, CoreError> {
+            Ok(Self("cuda"))
+        }
+    }
+}
+use statevector::StateVector;
+
+fn forward(circuit: &Circuit, selected: &'static str) -> Result<StateVector, CoreError> {
+    if circuit.fail == Some(selected) { Err(CoreError::BackendExecutionFailed("stub".to_owned())) }
+    else { Ok(StateVector(selected)) }
+}
+
+mod simulator {
+    use super::*;
+    @CUDA_TARGET@
+    #[cfg(feature = "cuda")]
+    pub use dispatch::run_cuda;
+    #[cfg(feature = "vulkan")]
+    pub use dispatch::run_vulkan;
+    mod gpu {
+        use super::*;
+        pub enum Gpu { Cuda, Vulkan }
+        impl Gpu {
+            pub fn run(self, circuit: &Circuit, options: cpu::RunOptions, _: bool)
+                -> Result<StateVector, CoreError> {
+                match self {
+                    Self::Cuda => {
+                        assert_eq!(options.precision, Precision::F64);
+                        if circuit.fail == Some("cuda") { Err(CoreError::DeviceUnavailable("cuda")) }
+                        else { Ok(StateVector("cuda")) }
+                    }
+                    Self::Vulkan => forward(circuit, "vulkan"),
+                }
+            }
+        }
+    }
+    pub mod cpu {
+        use super::*;
+        #[derive(Clone, Copy)]
+        pub struct RunOptions<'a> { pub precision: Precision, pub initial_state: &'a () }
+        @CPU_DISCARD@
+        fn run_with_options_and_fusion(circuit: &Circuit, _: RunOptions, _: bool)
+            -> Result<StateVector, CoreError> {
+            if circuit.fail == Some("cpu") { Err(CoreError::ResourceAllocationFailed(37)) }
+            else { Ok(StateVector("cpu")) }
+        }
+        pub fn run_with_options(circuit: &Circuit, _: RunOptions)
+            -> Result<StateVector, CoreError> { forward(circuit, "cpu") }
+        pub fn run_unfused_with_options(circuit: &Circuit, _: RunOptions)
+            -> Result<StateVector, CoreError> { forward(circuit, "cpu") }
+    }
+
+    // Retain the real dispatch and runtime call. These are small typed plan/data
+    // substitutes, not validators or kernels; those are separate obligations.
+    mod dispatch {
+        use super::{cpu::RunOptions, *};
+        struct ValidatedInitialState;
+        impl ValidatedInitialState {
+            fn validate(_: RunOptions, _: PlanBackendKind, _: usize) -> Result<Self, CoreError> {
+                Ok(Self)
+            }
+            fn materialize(self, _: usize, _: Precision) -> Result<StateVector, CoreError> {
+                Ok(StateVector("initial"))
+            }
+        }
+        fn state_len(_: usize) -> Result<usize, CoreError> { Ok(2) }
+        enum PlanBackendKind { CudaDirect }
+        enum PlanReadback { StateVector }
+        struct ExecutionPlan<'a>(&'a Circuit);
+        impl<'a> ExecutionPlan<'a> {
+            fn new_with_readback_and_fusion(
+                circuit: &'a Circuit, _: RunOptions, _: PlanBackendKind, _: &[u8],
+                _: PlanReadback, _: bool,
+            ) -> Result<Self, CoreError> { Ok(Self(circuit)) }
+            fn circuit(&self) -> &Circuit { self.0 }
+            fn cuda_fused_operations(&self) -> Option<&[fusion::LoweredOperation]> { None }
+        }
+        #[cfg(feature = "cuda")]
+        @CUDA_CORE@
+        #[cfg(feature = "cuda")]
+        @CUDA_PUBLIC@
+        #[cfg(feature = "vulkan")]
+        @VULKAN_PUBLIC@
+    }
+
+    pub mod fusion { pub type LoweredOperation = u8; }
+    #[cfg(feature = "cuda")]
+    mod runtime {
+        use super::*;
+        pub fn validate_cuda_f32_gates(_: usize, _: &[gate::Gate]) -> Result<(), CoreError> { Ok(()) }
+        mod cuda {
+            use super::*;
+            pub struct CudaF32ExecutionRequest<'a> {
+                pub n_qubits: usize,
+                pub real: &'a [f32],
+                pub imag: &'a [f32],
+                pub gates: &'a [gate::Gate],
+                pub fused_operations: Option<&'a [fusion::LoweredOperation]>,
+            }
+            pub struct CudaDispatch(usize);
+            pub struct CudaResult;
+            impl CudaResult {
+                pub fn observed_statevector(&self) -> &Self { self }
+                pub fn components(&self) -> (&[f32], &[f32]) { (&[1.0, 0.0], &[0.0, 0.0]) }
+            }
+            impl CudaDispatch {
+                pub fn new(ordinal: usize) -> Self { Self(ordinal) }
+                pub fn run_f32(self, request: CudaF32ExecutionRequest<'_>) -> Result<CudaResult, CoreError> {
+                    assert_eq!(self.0, 0);
+                    if request.gates == [true] { Err(CoreError::DeviceUnavailable("cuda")) }
+                    else { Ok(CudaResult) }
+                }
+            }
+        }
+        pub(super) @CUDA_RUNTIME@
+    }
+}
+use simulator::cpu;
+
+mod metal {
+    use super::*;
+    use simulator::cpu::RunOptions;
+    @METAL_SYNC@
+    enum PlanReadback { NoReadback }
+    struct Execution { client: bool, re_handle: u8, im_handle: u8 }
+    fn execute_to_device_with_fusion(circuit: &Circuit, _: RunOptions, _: bool, _: PlanReadback)
+        -> Result<Execution, CoreError> {
+        if circuit.fail == Some("allocation") { return Err(CoreError::ResourceAllocationFailed(53)); }
+        Ok(Execution { client: circuit.fail == Some("metal"), re_handle: 7, im_handle: 9 })
+    }
+    fn sync_client(fail: &bool, outputs: &[&u8]) -> Result<(), CoreError> {
+        assert_eq!(outputs, [&7, &9]);
+        if *fail { Err(CoreError::BackendExecutionFailed("sync".into())) } else { Ok(()) }
+    }
+    pub struct Metrics { pub state: StateVector, pub host_device_transfer_seconds: f64, pub kernel_dispatch_count: usize }
+    pub fn run_with_options_and_metrics(circuit: &Circuit, _: simulator::cpu::RunOptions)
+        -> Result<Metrics, CoreError> {
+        Ok(Metrics { state: forward(circuit, "metal")?, host_device_transfer_seconds: 0.1, kernel_dispatch_count: 1 })
+    }
+    pub fn run_unfused_with_options_and_metrics(circuit: &Circuit, options: simulator::cpu::RunOptions)
+        -> Result<Metrics, CoreError> { run_with_options_and_metrics(circuit, options) }
+}
+
+mod core_bridge {
+    use super::*;
+    @RESULT@
+    @DISPATCH@
+    const CUDA_UNSUPPORTED_OPERATION: &str = "unsupported";
+    const VULKAN_UNSUPPORTED_OPERATION: CoreError = CoreError::UnsupportedCapability("unsupported");
+    @NO_READBACK@
+}
+
+fn device_name(d: Device) -> &'static str {
+    match d {
+        Device::Cpu => "cpu",
+        Device::Metal => "metal",
+        #[cfg(feature = "cuda")]
+        Device::Cuda => "cuda",
+        #[cfg(feature = "vulkan")]
+        Device::Vulkan => "vulkan",
+    }
+}
+fn precision_name(p: Precision) -> &'static str {
+    match p { Precision::F32 => "f32", Precision::F64 => "f64" }
+}
+
+fn publish(d: Device, p: Precision, fused: bool) -> Result<&'static str, CoreError> {
+    let value = core_bridge::run_statevector(d, p, &Circuit { fail: None }, &OwnedInitialState, fused)?;
+    // Do not mistake the return value's nominal device label for the actual callee.
+    assert_eq!(value.device, d);
+    let failed = core_bridge::run_statevector(d, p, &Circuit { fail: Some(device_name(d)) }, &OwnedInitialState, fused);
+    match device_name(d) {
+        "cuda" => assert_eq!(failed.err(), Some(CoreError::DeviceUnavailable("cuda"))),
+        _ => assert!(matches!(failed, Err(CoreError::BackendExecutionFailed(_)))),
+    }
+    Ok(value.state.0)
+}
+
+fn main() {
+    assert_eq!(metal_feature_enabled(), cfg!(feature = "metal"));
+    assert_eq!(cuda_feature_enabled(), cfg!(feature = "cuda"));
+    assert_eq!(native_target_os(), std::env::consts::OS);
+    assert!(matches!(NativeSimulator::new("auto", "f32"), Err(CoreError::UnsupportedDevice(_))));
+    assert_eq!(vulkan_feature_enabled(), cfg!(feature = "vulkan"));
+    #[cfg(not(feature = "vulkan"))]
+    for precision in ["f32", "f64", "invalid"] {
+        assert_eq!(
+            NativeSimulator::new("vulkan", precision).err(),
+            Some(CoreError::UnsupportedDevice("vulkan".to_owned())),
+        );
+    }
+    assert!(matches!(NativeSimulator::new("cpu", "invalid"), Err(CoreError::UnsupportedPrecision(_))));
+
+    // Exercise the compiled dispatch arms even on a host which cannot admit Metal.
+    // These tagged callbacks are not a positive OS/runtime availability observation.
+    for fused in [false, true] {
+        let discard = |d, p, fail| core_bridge::run_no_readback(
+            d, p, &Circuit { fail }, &OwnedInitialState, fused,
+        );
+        for p in [Precision::F32, Precision::F64] {
+            assert_eq!(publish(Device::Cpu, p, fused), Ok("cpu"));
+            assert_eq!(discard(Device::Cpu, p, None), Ok(()));
+            assert_eq!(discard(Device::Cpu, p, Some("cpu")), Err(CoreError::ResourceAllocationFailed(37)));
+        }
+        #[cfg(feature = "metal")]
+        {
+            assert_eq!(discard(Device::Metal, Precision::F32, None), Ok(()));
+            assert_eq!(discard(Device::Metal, Precision::F32, Some("allocation")),
+                Err(CoreError::ResourceAllocationFailed(53)));
+            assert_eq!(discard(Device::Metal, Precision::F32, Some("metal")),
+                Err(CoreError::BackendExecutionFailed("sync".into())));
+        }
+        #[cfg(not(feature = "metal"))]
+        assert_eq!(discard(Device::Metal, Precision::F32, None), Err(CoreError::DeviceUnavailable("metal")));
+        #[cfg(feature = "cuda")]
+        assert_eq!(discard(Device::Cuda, Precision::F32, None), Err(CoreError::UnsupportedCapability("unsupported")));
+        #[cfg(feature = "metal")]
+        assert_eq!(publish(Device::Metal, Precision::F32, fused), Ok("metal"));
+        #[cfg(not(feature = "metal"))]
+        assert_eq!(publish(Device::Metal, Precision::F32, fused), Err(CoreError::DeviceUnavailable("metal")));
+        #[cfg(feature = "cuda")]
+        for p in [Precision::F32, Precision::F64] {
+            assert_eq!(publish(Device::Cuda, p, fused), Ok("cuda"));
+        }
+        #[cfg(all(feature = "vulkan", target_os = "linux"))]
+        for p in [Precision::F32, Precision::F64] {
+            assert_eq!(publish(Device::Vulkan, p, fused), Ok("vulkan"));
+        }
+    }
+
+    for fm in [false, true] {
+        std::env::set_var("QULOMB_FORCE_METAL_UNAVAILABLE", if fm { "1" } else { "0" });
+        for fc in [false, true] {
+            std::env::set_var("QULOMB_FORCE_CUDA_UNAVAILABLE", if fc { "1" } else { "0" });
+            for requested_device in ["cpu", "metal", "cuda", "vulkan"] {
+                for requested_precision in ["f32", "f64"] {
+                    let result = match NativeSimulator::new(requested_device, requested_precision) {
+                        Ok(sim) => {
+                            let actual = publish(sim.device, sim.precision, true).unwrap();
+                            assert_eq!(device_name(sim.device), actual);
+                            format!("{actual}:{}", precision_name(sim.precision))
+                        }
+                        Err(CoreError::UnsupportedDevice(_)) => "unsupported-device".to_owned(),
+                        Err(CoreError::UnsupportedCapability(_)) => "unsupported-capability".to_owned(),
+                        Err(CoreError::DeviceUnavailable(d)) => {
+                            assert_eq!(d, requested_device);
+                            "device-unavailable".to_owned()
+                        }
+                        Err(e) => panic!("unexpected admission error {e:?}"),
+                    };
+                    let target = match native_target_os() { "linux" => "linux", "macos" => "macos", _ => "other" };
+                    println!("{target}\t{}\t{}\t{}\t{}\t{}\t{requested_device}\t{requested_precision}\t{result}",
+                        u8::from(metal_feature_enabled()), u8::from(cuda_feature_enabled()), u8::from(vulkan_feature_enabled()), u8::from(fm), u8::from(fc));
+                }
+            }
+        }
+    }
+}

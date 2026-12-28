@@ -3,7 +3,7 @@ use pyo3::prelude::*;
 use qulomb_core::{
     circuit::{Circuit as CoreCircuit, CircuitBuilder as CoreCircuitBuilder},
     error::CoreError,
-    gate::Gate,
+    gate::{Gate, Pauli},
     parametric::{ParametricCircuit, ParametricCircuitBuilder},
 };
 
@@ -13,6 +13,125 @@ use crate::error::to_py_err;
 #[pyclass(frozen)]
 pub(crate) struct NativeCircuit {
     pub(crate) inner: CoreCircuit,
+}
+
+type GateRecord = (
+    &'static str,
+    Vec<usize>,
+    Vec<usize>,
+    Vec<f64>,
+    Vec<usize>,
+    Vec<(f64, f64)>,
+);
+
+#[pymethods]
+impl NativeCircuit {
+    fn gate_records(&self) -> Vec<GateRecord> {
+        self.inner.gates().iter().map(gate_record).collect()
+    }
+}
+
+fn pauli_ids(paulis: &[Pauli]) -> Vec<usize> {
+    paulis
+        .iter()
+        .map(|p| match p {
+            Pauli::X => 1,
+            Pauli::Y => 2,
+            Pauli::Z => 3,
+        })
+        .collect()
+}
+
+fn gate_record(gate: &Gate) -> GateRecord {
+    let controlled =
+        |name, target, controls| (name, vec![target], controls, vec![], vec![], vec![]);
+    let single = |name, target, params| (name, vec![target], vec![], params, vec![], vec![]);
+    match gate {
+        Gate::X { target } => single("X", *target, vec![]),
+        Gate::Y { target } => single("Y", *target, vec![]),
+        Gate::Z { target } => single("Z", *target, vec![]),
+        Gate::H { target } => single("H", *target, vec![]),
+        Gate::S { target } => single("S", *target, vec![]),
+        Gate::Sdag { target } => single("Sdag", *target, vec![]),
+        Gate::T { target } => single("T", *target, vec![]),
+        Gate::Tdag { target } => single("Tdag", *target, vec![]),
+        Gate::SqrtX { target } => single("SqrtX", *target, vec![]),
+        Gate::SqrtY { target } => single("SqrtY", *target, vec![]),
+        Gate::SqrtXdag { target } => single("SqrtXdag", *target, vec![]),
+        Gate::SqrtYdag { target } => single("SqrtYdag", *target, vec![]),
+        Gate::Rx { target, angle } => single("RX", *target, vec![*angle]),
+        Gate::Ry { target, angle } => single("RY", *target, vec![*angle]),
+        Gate::Rz { target, angle } => single("RZ", *target, vec![*angle]),
+        Gate::U1 { target, lambda } => single("U1", *target, vec![*lambda]),
+        Gate::U2 {
+            target,
+            phi,
+            lambda,
+        } => single("U2", *target, vec![*phi, *lambda]),
+        Gate::U3 {
+            target,
+            theta,
+            phi,
+            lambda,
+        } => single("U3", *target, vec![*theta, *phi, *lambda]),
+        Gate::GlobalPhase { phi } => ("GlobalPhase", vec![], vec![], vec![*phi], vec![], vec![]),
+        Gate::Cnot { control, target } => controlled("CNOT", *target, vec![*control]),
+        Gate::Cz { control, target } => controlled("CZ", *target, vec![*control]),
+        Gate::Toffoli {
+            control1,
+            control2,
+            target,
+        } => controlled("TOFFOLI", *target, vec![*control1, *control2]),
+        Gate::Swap { target1, target2 } => (
+            "SWAP",
+            vec![*target1, *target2],
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+        ),
+        Gate::Pauli { targets, paulis } => (
+            "Pauli",
+            targets.clone(),
+            vec![],
+            vec![],
+            pauli_ids(paulis),
+            vec![],
+        ),
+        Gate::PauliRotation {
+            targets,
+            paulis,
+            angle,
+        } => (
+            "PauliRotation",
+            targets.clone(),
+            vec![],
+            vec![*angle],
+            pauli_ids(paulis),
+            vec![],
+        ),
+        Gate::UnitaryMatrix(matrix) => (
+            "UnitaryMatrix",
+            matrix.targets().to_vec(),
+            vec![],
+            vec![],
+            vec![],
+            matrix.coefficients().collect(),
+        ),
+        Gate::MultiControlled {
+            controls,
+            target,
+            matrix,
+        } => (
+            "MultiControlled",
+            vec![*target],
+            controls.clone(),
+            vec![],
+            vec![],
+            matrix.re.into_iter().zip(matrix.im).collect(),
+        ),
+        Gate::Measurement { .. } => ("Measurement", vec![], vec![], vec![], vec![], vec![]),
+    }
 }
 
 /// Immutable private parameterized snapshot used by the QURI bridge.
@@ -28,6 +147,14 @@ impl NativeParametricCircuit {
     /// returned circuit is owned by exactly one run or prepared-state setup.
     pub(crate) fn bind(&self, values: &[f64]) -> Result<NativeCircuit, CoreError> {
         self.inner.bind(values).map(|inner| NativeCircuit { inner })
+    }
+}
+
+#[pymethods]
+impl NativeParametricCircuit {
+    #[pyo3(name = "bind")]
+    fn py_bind(&self, values: Vec<f64>) -> PyResult<NativeCircuit> {
+        self.bind(&values).map_err(to_py_err)
     }
 }
 
@@ -99,6 +226,13 @@ impl NativeParametricCircuitBuilder {
                 pyo3::exceptions::PyValueError::new_err("gate index out of range")
             })?;
         self.inner.push_concrete(gate.clone()).map_err(to_py_err)
+    }
+
+    fn append_circuit(&mut self, circuit: &NativeCircuit) -> PyResult<()> {
+        for gate in circuit.inner.gates() {
+            self.inner.push_concrete(gate.clone()).map_err(to_py_err)?;
+        }
+        Ok(())
     }
 
     fn snapshot(&self) -> NativeParametricCircuit {

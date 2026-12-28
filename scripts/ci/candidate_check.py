@@ -126,7 +126,7 @@ def main(argv: list[str] | None = None) -> None:
     else:
         baseline = os.environ["CONSUMER_GLIBC"]
         release.require(baseline in release.LINUX_GLIBC, "unsupported glibc baseline")
-        checks.append(baseline)
+        checks.extend(["driverless", baseline])
     release.require(
         release.wheel_record(wheel, target, root) == record, "wheel changed during validation"
     )

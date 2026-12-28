@@ -112,3 +112,55 @@ def test_metal_density_preflight_keeps_capability_resource_and_build_order() -> 
             )
         assert unavailable.value.error_code == "device_unavailable"
         assert unavailable.value.category == "device"
+
+
+@pytest.mark.parametrize(
+    "execute",
+    [Simulator._preflight_density_matrix, Simulator._run_density_matrix],
+    ids=["preflight", "run"],
+)
+def test_density_pauli_metadata_precedes_capability_and_budget(execute) -> None:
+    circuit = CircuitBuilder(2).build()
+    options = {"device": "metal", "precision": "f64", "max_memory_bytes": 1}
+
+    with pytest.raises(InvalidCircuitError, match="qubit index out of range: 2"):
+        execute(circuit, pauli_terms=((("I", 0),), (("Z", 2),)), **options)
+
+    with pytest.raises(InvalidCircuitError, match="density Pauli terms require unique qubits"):
+        execute(circuit, pauli_terms=((("I", 0), ("X", 0)),), **options)
+
+    with pytest.raises(
+        UnsupportedCapabilityError, match="general_pauli_expectations supports only X, Y, and Z"
+    ):
+        execute(circuit, pauli_terms=((("I", 0),),), **options)
+
+
+@pytest.mark.parametrize(
+    "execute",
+    [Simulator._preflight_density_matrix, Simulator._run_density_matrix],
+    ids=["preflight", "run"],
+)
+def test_density_budget_counts_each_pauli_term(execute) -> None:
+    circuit = CircuitBuilder(2).build()
+    terms = ((), (("X", 0), ("Y", 1)), (("Z", 1),), (("Z", 1),))
+    options = {"device": "cpu", "precision": "f64", "probabilities": True, "pauli_terms": terms}
+    matrix_bytes = 4 * 4 * 16
+    probability_bytes = 4 * 8
+    expectation_bytes = len(terms) * 8
+    row_bytes = 2 * 4 * 8  # CubeCL row and host reduction, with zero-copy readback.
+    required = matrix_bytes + row_bytes + probability_bytes + expectation_bytes
+
+    with pytest.raises(ExecutionError) as caught:
+        execute(circuit, max_memory_bytes=required - 1, **options)
+    assert caught.value.error_code == "resource_limit_exceeded"
+    assert caught.value.requested_bytes == required
+    assert caught.value.limit_bytes == required - 1
+
+    result = execute(circuit, max_memory_bytes=required, **options)
+    if execute is Simulator._run_density_matrix:
+        probabilities, expectations, trace = result
+        np.testing.assert_array_equal(probabilities, [1.0, 0.0, 0.0, 0.0])
+        assert expectations == (1.0, 0.0, 1.0, 1.0)
+        assert trace == 1.0
+    else:
+        assert result is None

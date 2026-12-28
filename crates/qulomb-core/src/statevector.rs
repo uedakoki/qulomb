@@ -160,6 +160,54 @@ impl StateVectorSizing {
     }
 }
 
+#[cfg(all(kani, target_pointer_width = "64"))]
+#[kani::proof]
+#[kani::unwind(34)] // Compare the longest operation name (33 bytes) and exit.
+fn state_vector_sizing_checks_bytes_and_errors() {
+    let n: usize = kani::any();
+    let (precision, bytes) = if kani::any() {
+        (Precision::F32, 4u128)
+    } else {
+        (Precision::F64, 8u128)
+    };
+    let result = StateVectorSizing::checked(n, precision);
+    if n >= 64 {
+        assert!(matches!(result, Err(CoreError::QubitCountTooLarge(width)) if width == n));
+        return;
+    }
+
+    let len = 1u128 << n;
+    let single = len * bytes;
+    let total = single * 2;
+    let max = usize::MAX as u128;
+    kani::cover!(n == 61 && precision == Precision::F32);
+    kani::cover!(n == 60 && precision == Precision::F64);
+    if single > max {
+        assert!(matches!(
+            result,
+            Err(CoreError::ResourceSizeOverflow {
+                operation: "state_len * scalar_bytes"
+            })
+        ));
+    } else if total > max {
+        assert!(matches!(
+            result,
+            Err(CoreError::ResourceSizeOverflow {
+                operation: "state_len * logical_element_bytes"
+            })
+        ));
+    } else {
+        assert!(result.is_ok_and(|size| size.n_qubits == n
+            && size.precision == precision
+            && size.state_len as u128 == len
+            && size.scalar_bytes as u128 == bytes
+            && size.element_bytes as u128 == bytes
+            && size.logical_element_bytes as u128 == 2 * bytes
+            && size.single_allocation_bytes as u128 == single
+            && size.persistent_bytes as u128 == total));
+    }
+}
+
 /// A pure estimate of an operation's persistent and temporary allocations.
 ///
 /// Temporary allocations passed to [`ResourceEstimate::from_sizing`] are
@@ -325,6 +373,44 @@ impl ResourceEstimate {
             estimated_peak_bytes: construction.0.max(execution_peak),
         })
     }
+}
+
+#[cfg(all(kani, target_pointer_width = "64"))]
+#[kani::proof]
+#[kani::unwind(40)] // Compare the 39-byte overflow operation name and exit.
+fn lifetime_summaries_keep_phase_peaks_separate() {
+    let construction: (usize, usize) = kani::any();
+    let temporary: (usize, usize) = kani::any();
+    kani::assume(construction.1 <= construction.0 && temporary.1 <= temporary.0);
+    let result = ResourceEstimate::for_statevector_with_lifetime_summaries(
+        3,
+        Precision::F32,
+        (0, 0),
+        construction,
+        temporary,
+    );
+
+    // Eight amplitudes in two 32-byte arrays, live during execution only.
+    let build = construction.0 as u128;
+    let run = 64 + temporary.0 as u128;
+    kani::cover!(run == usize::MAX as u128 + 1);
+    if run > usize::MAX as u128 {
+        assert!(matches!(
+            result,
+            Err(CoreError::ResourceSizeOverflow {
+                operation: "persistent bytes + temporary peak bytes"
+            })
+        ));
+        return;
+    }
+    kani::cover!(build == run + 1);
+    kani::cover!(run == build + 1);
+    let largest = 32u128.max(construction.1 as u128).max(temporary.1 as u128);
+    let Ok(estimate) = result else { panic!() };
+    assert!(estimate.persistent_bytes() == 64);
+    assert!(estimate.temporary_bytes() == temporary.0);
+    assert!(estimate.single_allocation_bytes() as u128 == largest);
+    assert!(estimate.estimated_peak_bytes() as u128 == build.max(run));
 }
 
 #[cfg(test)]
@@ -651,6 +737,21 @@ pub fn qubit_mask(qubit: usize) -> Result<usize, CoreError> {
     1usize
         .checked_shl(u32::try_from(qubit).unwrap_or(u32::MAX))
         .ok_or(CoreError::QubitIndexTooLarge(qubit))
+}
+
+#[cfg(kani)]
+#[kani::proof]
+fn logical_index_lanes_preserve_word_order() {
+    const RADIX: u64 = 1 << 32;
+    let value: u64 = kani::any();
+    let lanes = LogicalIndexLanes::from_u64(value);
+    assert!(u64::from(lanes.low) == value % RADIX);
+    assert!(u64::from(lanes.high) == value / RADIX);
+
+    let low: u32 = kani::any();
+    let high: u32 = kani::any();
+    let joined = LogicalIndexLanes { low, high }.as_u64();
+    assert!(joined == u64::from(low) + RADIX * u64::from(high));
 }
 
 #[cfg(test)]

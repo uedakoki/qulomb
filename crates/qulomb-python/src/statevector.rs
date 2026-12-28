@@ -155,10 +155,12 @@ impl HostStateVector {
         }
         match device {
             Device::Cpu | Device::Metal => {}
+            #[cfg(feature = "vulkan")]
+            Device::Vulkan => {}
             #[cfg(feature = "cuda")]
             Device::Cuda => {
                 let Self::F32(v) = &corrected else {
-                    return Err(reuse_error());
+                    return Ok(Some(corrected));
                 };
                 let components = v.iter().map(|z| z.re).chain(v.iter().map(|z| z.im));
                 if !qulomb_core::simulator::cuda_f32_norm_accepted(components) {

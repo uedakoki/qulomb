@@ -5,7 +5,10 @@ import csv
 import hashlib
 import io
 import json
+import os
+import shutil
 import subprocess
+import sys
 import tomllib
 import zipfile
 from pathlib import Path
@@ -141,6 +144,33 @@ def test_stage_is_byte_identical_without_git_or_symlinks(tmp_path):
         wheel_build.stage_source(source, tmp_path / "another stage")
 
 
+@pytest.mark.skipif(sys.platform != "linux", reason="manylinux build host")
+@pytest.mark.parametrize("checkout", [True, False])
+def test_linux_builder_passes_source_time_to_the_clean_environment(tmp_path, monkeypatch, checkout):
+    tools = tmp_path / "tools" / "dependencies"
+    tools.mkdir(parents=True)
+    for script in ("build_linux_wheel.sh", "build_linux_llvm.sh"):
+        shutil.copy(ROOT / "tools" / "dependencies" / script, tools)
+    monkeypatch.chdir(tmp_path)
+    Path("Cargo.lock").touch()
+    os.utime("Cargo.lock", (1700000000, 1700000000))
+    if checkout:
+        subprocess.run(["git", "init", "-q"], check=True)
+        monkeypatch.setenv("GIT_COMMITTER_DATE", "@1700000800 +0000")
+        git = ["git", "-c", "user.name=Test", "-c", "user.email=test@example.com"]
+        subprocess.run([*git, "commit", "--allow-empty", "-qm", "fixture"], check=True)
+    docker = tmp_path / "docker"
+    docker.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$0.args"\n')
+    docker.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}:{os.environ['PATH']}")
+    monkeypatch.delenv("QULOMB_LLVM_BUILD", raising=False)
+    subprocess.run(["bash", tools / "build_linux_wheel.sh", "3.13", "out"], check=True)
+    args = (tmp_path / "docker.args").read_text().splitlines()
+    start = args.index("-i", args.index("/usr/bin/env")) + 1
+    expected = 1700000800 if checkout else 1700000000
+    assert f"SOURCE_DATE_EPOCH={expected}" in args[start : args.index("/bin/bash")]
+
+
 @pytest.mark.parametrize("linux", [False, True])
 @pytest.mark.parametrize("private_native", [False, True])
 def test_build_overrides_poisoned_flags_before_maturin(
@@ -222,6 +252,8 @@ def test_build_overrides_poisoned_flags_before_maturin(
     assert f"--remap-path-prefix={sysroot_alias}=/qulomb/toolchain" in flags
     assert f"--remap-path-prefix={sysroot}=/qulomb/toolchain" in flags
     if linux:
+        assert command[command.index("--features") + 1] == "cuda,vulkan"
+        assert command[command.index("--compatibility") + 1] == "manylinux_2_28"
         assert not any(flag.startswith("-Clink-arg=") for flag in flags)
         assert "-L" not in flags
     else:
@@ -233,7 +265,7 @@ def test_build_overrides_poisoned_flags_before_maturin(
             "-Clink-arg=-Xlinker",
             f"-Clink-arg={sysroot}/",
         ]
-    assert env["CARGO_PROFILE_RELEASE_STRIP"] == "none"
+    assert env["CARGO_PROFILE_RELEASE_STRIP"] == ("symbols" if linux else "none")
     assert env["CARGO_TARGET_DIR"] == str((Path("/io") if linux else stage) / "target")
     assert env["TMPDIR"] == str((Path("/io") if linux else stage) / "tmp")
     if not linux:

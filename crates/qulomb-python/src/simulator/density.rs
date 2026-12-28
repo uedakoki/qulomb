@@ -107,7 +107,8 @@ impl NativeDensitySimulator {
         }
 
         validate_pauli_metadata(&pauli_terms, n_qubits).map_err(to_py_err)?;
-        let terms = request::parse_pauli_terms(pauli_terms).map_err(to_py_err)?;
+        let expectation_count = pauli_terms.len();
+        drop(pauli_terms);
         validate_density_support(self.device.as_str(), precision, &circuit.inner)
             .map_err(to_py_err)?;
 
@@ -136,7 +137,7 @@ impl NativeDensitySimulator {
             precision,
             max_channel_arity,
             probability_count,
-            terms.len(),
+            expectation_count,
             &channel_shapes,
             state64.is_some(),
             state_copy_bytes.unwrap_or(0),
@@ -365,20 +366,11 @@ impl NativeDensitySimulator {
                         Err(CoreError::DeviceUnavailable("metal"))
                     }
                 }
-                "cuda" => {
-                    #[cfg(feature = "cuda")]
-                    {
-                        qulomb_core::simulator::density::run_cuda(density_request)
-                    }
-                    #[cfg(not(feature = "cuda"))]
-                    {
-                        let _ = density_request;
-                        Err(CoreError::UnsupportedDevice("cuda".to_owned()))
-                    }
-                }
-                _ => Err(CoreError::UnsupportedCapability(
-                    "density-matrix noise execution supports only cpu, metal, or cuda",
-                )),
+                #[cfg(feature = "cuda")]
+                "cuda" => qulomb_core::simulator::density::run_cuda(density_request),
+                #[cfg(feature = "vulkan")]
+                "vulkan" => qulomb_core::simulator::density::run_vulkan(density_request),
+                other => Err(CoreError::UnsupportedDevice(other.to_owned())),
             })
             .map_err(|error| match error {
                 CoreError::ResourceLimitExceeded {
@@ -430,27 +422,17 @@ fn validate_density_support(
             "unsupported precision for device: metal does not support f64",
         )),
         "metal" => Ok(()),
-        "cuda" => {
-            request::parse_device("cuda")?;
-            if precision == Precision::F64 {
-                return Err(CoreError::UnsupportedCapability(
-                    "unsupported precision for device: cuda does not support f64",
-                ));
-            }
-            #[cfg(feature = "cuda")]
-            if !qulomb_core::simulator::cuda_target_os_supported() {
-                return Err(CoreError::UnsupportedCapability(
-                    "cuda is supported only on linux",
-                ));
+        "cuda" | "vulkan" => {
+            request::parse_device(device)?;
+            if !cfg!(target_os = "linux") {
+                return Err(CoreError::UnsupportedCapability(match device {
+                    "cuda" => "cuda is supported only on linux",
+                    _ => "vulkan is supported only on linux",
+                }));
             }
             Ok(())
         }
-        other => match request::parse_device(other) {
-            Err(error) => Err(error),
-            Ok(_) => Err(CoreError::UnsupportedCapability(
-                "density-matrix noise execution supports only cpu or metal",
-            )),
-        },
+        other => Err(CoreError::UnsupportedDevice(other.to_owned())),
     }
 }
 
@@ -490,18 +472,21 @@ fn preflight_density_memory(
             probability_count,
             expectation_count,
         )?,
-        "cuda" => estimate_cuda_density_peak_bytes(
+        "cuda" if precision == Precision::F32 => estimate_cuda_density_peak_bytes(
             circuit,
             channel_shapes,
             has_initial_state_vector,
             probability_count,
             expectation_count,
         )?,
-        _ => {
-            return Err(CoreError::UnsupportedCapability(
-                "density-matrix noise execution supports only cpu, metal, or cuda",
-            ));
-        }
+        "cuda" | "vulkan" => qulomb_core::simulator::density::estimate_gpu_density_peak_bytes(
+            circuit,
+            precision,
+            max_channel_arity,
+            probability_count,
+            expectation_count,
+        )?,
+        other => return Err(CoreError::UnsupportedDevice(other.to_owned())),
     };
     let channel_copy_bytes = channel_shapes
         .iter()
@@ -678,13 +663,11 @@ fn validate_pauli_metadata(
             seen |= mask;
         }
     }
-    for term in terms {
-        for (pauli, _) in term {
-            if !matches!(pauli.as_str(), "X" | "Y" | "Z") {
-                return Err(CoreError::UnsupportedCapability(
-                    "general_pauli_expectations supports only X, Y, and Z",
-                ));
-            }
+    for (pauli, _) in terms.iter().flatten() {
+        if !matches!(pauli.as_str(), "X" | "Y" | "Z") {
+            return Err(CoreError::UnsupportedCapability(
+                "general_pauli_expectations supports only X, Y, and Z",
+            ));
         }
     }
     Ok(())

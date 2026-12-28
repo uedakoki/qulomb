@@ -1,0 +1,138 @@
+// Compile live dispatch bodies with tagged failures at the first core call.
+#![allow(dead_code, unused_variables)]
+extern crate self as qulomb_core;
+@DEVICE@
+@PRECISION@
+
+#[derive(Debug)]
+enum CoreError {
+    Observed(&'static str, Device, Precision),
+    UnsupportedDevice(String),
+    DeviceUnavailable(&'static str),
+    BackendExecutionFailed(String),
+}
+struct Circuit;
+struct OwnedInitialState;
+impl OwnedInitialState {
+    fn as_borrowed(&self) {}
+}
+struct RunOptions { precision: Precision, initial_state: () }
+type PreparedState = ();
+type StochasticApplication<'a> = &'a ();
+struct StochasticRequest<'a> {
+    circuit: &'a Circuit, options: RunOptions, applications: &'a [StochasticApplication<'a>],
+    shots: u64, seed: Option<u64>,
+}
+type StateVector = State;
+struct State;
+struct DensityRequest { options: RunOptions }
+enum StateVectorParts { F32 { re: Vec<f32>, im: Vec<f32> }, F64 }
+impl State {
+    fn parts(&self) -> StateVectorParts { unreachable!() }
+}
+mod trajectory {
+    use super::*;
+    pub fn try_reserve<T>(_: usize, _: &str) -> Result<Vec<T>, CoreError> { unreachable!() }
+}
+
+mod simulator {
+    use super::*;
+    macro_rules! shots {
+        ($name:ident, $d:ident) => {
+            pub fn $name(_: &Circuit, _: usize, p: Precision, _: Option<u64>)
+                -> Result<Vec<(Vec<u64>, usize)>, CoreError> {
+                Err(CoreError::Observed("shots", Device::$d, p))
+            }
+        };
+    }
+    macro_rules! options {
+        ($name:ident, $op:literal, $d:ident, $out:ty) => {
+            pub fn $name(_: &Circuit, o: RunOptions, _: bool) -> Result<$out, CoreError> {
+                Err(CoreError::Observed($op, Device::$d, o.precision))
+            }
+        };
+    }
+    pub mod density {
+        use super::*;
+        pub fn run_cuda(r: DensityRequest) -> Result<(), CoreError> {
+            Err(CoreError::Observed("density", Device::Cuda, r.options.precision))
+        }
+        pub fn run_vulkan(r: DensityRequest) -> Result<(), CoreError> {
+            Err(CoreError::Observed("density", Device::Vulkan, r.options.precision))
+        }
+    }
+    options!(run_cuda, "state", Cuda, State);
+    options!(run_vulkan, "state", Vulkan, State);
+    shots!(run_cuda_shots, Cuda);
+    shots!(run_vulkan_shots, Vulkan);
+    options!(prepare_cuda, "prepared", Cuda, PreparedState);
+    options!(prepare_vulkan, "prepared", Vulkan, PreparedState);
+    options!(cuda_probabilities_f32, "probabilities", Cuda, (Vec<f32>, f64, usize));
+    options!(cuda_probabilities, "probabilities", Cuda, (Vec<f64>, f64, usize));
+    options!(vulkan_probabilities, "probabilities", Vulkan, (Vec<f64>, f64, usize));
+    pub mod cpu {
+        pub(crate) use crate::RunOptions;
+        use super::*;
+        shots!(run_shots, Cpu);
+        options!(prepare_state, "prepared", Cpu, PreparedState);
+        pub fn run_unfused_with_options(_: &Circuit, o: RunOptions) -> Result<State, CoreError> {
+            Err(CoreError::Observed("state", Device::Cpu, o.precision))
+        }
+        pub fn run_with_options(_: &Circuit, o: RunOptions) -> Result<State, CoreError> {
+            Err(CoreError::Observed("probabilities", Device::Cpu, o.precision))
+        }
+    }
+    pub mod trajectory {
+        use super::*;
+        pub struct StochasticResult;
+        impl StochasticResult {
+            pub fn into_counts(self) -> Vec<(u64,u64)> { unreachable!() }
+        }
+        macro_rules! route {
+            ($name:ident, $d:ident) => {
+                pub fn $name(r: StochasticRequest) -> Result<StochasticResult, CoreError> {
+                    Err(CoreError::Observed("trajectory", Device::$d, r.options.precision))
+                }
+            };
+        }
+        route!(run_cpu, Cpu);
+        route!(run_cuda, Cuda);
+        route!(run_vulkan, Vulkan);
+    }
+}
+mod bridge {
+    use super::*;
+    use simulator::{cpu, trajectory::run_cpu};
+    @BODIES@
+    pub(super) struct Density { pub device: String }
+    impl Density {
+        pub fn run(&self, precision: Precision) -> Result<(), CoreError> {
+            fn run_cpu(r: DensityRequest) -> Result<(), CoreError> {
+                Err(CoreError::Observed("density", Device::Cpu, r.options.precision))
+            }
+            let initial_state = OwnedInitialState;
+            let density_request = DensityRequest { options: @DENSITY_OPTIONS@ };
+            @DENSITY_DISPATCH@
+        }
+    }
+}
+fn main() {
+    use bridge::*;
+    for d in [Device::Cuda, Device::Vulkan] {
+        for p in [Precision::F32, Precision::F64] {
+            for error in [
+                run_statevector(d, p, &Circuit, &OwnedInitialState, false).err(),
+                Density { device: format!("{d:?}").to_lowercase() }.run(p).err(),
+                probabilities(d, p, &Circuit, &OwnedInitialState).err(),
+                prepare_state(d, p, &Circuit, &OwnedInitialState, true).err(),
+                run_shots(d, p, &Circuit, 17, Some(5)).err(),
+                run_trajectory(d, p, &Circuit, &OwnedInitialState, &[], 17, Some(5)).err(),
+            ] {
+                let Some(CoreError::Observed(op, dev, prec)) = error else {
+                    panic!("lost execution failure")
+                };
+                println!("{op} {dev:?} {prec:?}");
+            }
+        }
+    }
+}

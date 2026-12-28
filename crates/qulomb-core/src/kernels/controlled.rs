@@ -11,9 +11,9 @@ fn restore_logical_index(low: u32, high: u32) -> usize {
 
 #[cube(launch_unchecked, address_type = "dynamic")]
 /// Apply a controlled-NOT gate in place.
-pub fn apply_cnot_kernel(
-    re: &mut [f32],
-    im: &mut [f32],
+pub fn apply_cnot_kernel<F: Float>(
+    re: &mut [F],
+    im: &mut [F],
     control_low: u32,
     control_high: u32,
     target_low: u32,
@@ -43,9 +43,9 @@ pub fn apply_cnot_kernel(
 
 #[cube(launch_unchecked, address_type = "dynamic")]
 /// Apply a controlled-Z gate in place.
-pub fn apply_cz_kernel(
-    re: &mut [f32],
-    im: &mut [f32],
+pub fn apply_cz_kernel<F: Float>(
+    re: &mut [F],
+    im: &mut [F],
     control_low: u32,
     control_high: u32,
     target_low: u32,
@@ -67,9 +67,9 @@ pub fn apply_cz_kernel(
 
 #[cube(launch_unchecked, address_type = "dynamic")]
 /// Apply a TOFFOLI gate in place.
-pub fn apply_toffoli_kernel(
-    re: &mut [f32],
-    im: &mut [f32],
+pub fn apply_toffoli_kernel<F: Float>(
+    re: &mut [F],
+    im: &mut [F],
     control1_low: u32,
     control1_high: u32,
     control2_low: u32,

@@ -4,9 +4,9 @@ use cubecl::prelude::*;
 
 #[cube(launch_unchecked, address_type = "dynamic")]
 /// Apply `exp(-i angle P/2)` for an arbitrary tensor-product Pauli operator.
-pub fn apply_pauli_rotation_kernel(
-    re: &mut [f32],
-    im: &mut [f32],
+pub fn apply_pauli_rotation_kernel<F: Float + LaunchArg>(
+    re: &mut [F],
+    im: &mut [F],
     len: usize,
     _arity: usize,
     flip_mask_low: u32,
@@ -16,8 +16,8 @@ pub fn apply_pauli_rotation_kernel(
     z_mask_low: u32,
     z_mask_high: u32,
     y_count_mod_four: u32,
-    cosine: f32,
-    sine: f32,
+    cosine: F,
+    sine: F,
 ) {
     if ABSOLUTE_POS >= len {
         terminate!();
@@ -37,27 +37,27 @@ pub fn apply_pauli_rotation_kernel(
         }
     }
     let partner = index ^ flip_mask;
-    let mut phase0_re = 1.0f32;
-    let mut phase0_im = 0.0f32;
-    let mut phase1_re = 1.0f32;
-    let mut phase1_im = 0.0f32;
+    let mut phase0_re = F::new(1.0f32);
+    let mut phase0_im = F::new(0.0f32);
+    let mut phase1_re = F::new(1.0f32);
+    let mut phase1_im = F::new(0.0f32);
     if y_count_mod_four == 1 {
-        phase0_re = 0.0f32;
-        phase0_im = 1.0f32;
-        phase1_re = 0.0f32;
-        phase1_im = 1.0f32;
+        phase0_re = F::new(0.0f32);
+        phase0_im = F::new(1.0f32);
+        phase1_re = F::new(0.0f32);
+        phase1_im = F::new(1.0f32);
     }
     if y_count_mod_four == 2 {
-        phase0_re = -1.0f32;
-        phase0_im = 0.0f32;
-        phase1_re = -1.0f32;
-        phase1_im = 0.0f32;
+        phase0_re = -F::new(1.0f32);
+        phase0_im = F::new(0.0f32);
+        phase1_re = -F::new(1.0f32);
+        phase1_im = F::new(0.0f32);
     }
     if y_count_mod_four == 3 {
-        phase0_re = 0.0f32;
-        phase0_im = -1.0f32;
-        phase1_re = 0.0f32;
-        phase1_im = -1.0f32;
+        phase0_re = F::new(0.0f32);
+        phase0_im = -F::new(1.0f32);
+        phase1_re = F::new(0.0f32);
+        phase1_im = -F::new(1.0f32);
     }
     let index_low = index & 0xffff_ffffusize;
     let index_high = index >> 32;
@@ -146,7 +146,8 @@ pub fn apply_pauli_rotation_kernel(
     let coeff0_im = -sine * phase1_re;
     let coeff1_re = sine * phase0_im;
     let coeff1_im = -sine * phase0_re;
-    re[index] = cosine * a0_re - cosine * 0.0f32 * a0_im + coeff0_re * a1_re - coeff0_im * a1_im;
+    re[index] =
+        cosine * a0_re - cosine * F::new(0.0f32) * a0_im + coeff0_re * a1_re - coeff0_im * a1_im;
     im[index] = cosine * a0_im + coeff0_re * a1_im + coeff0_im * a1_re;
     re[partner] = cosine * a1_re + coeff1_re * a0_re - coeff1_im * a0_im;
     im[partner] = cosine * a1_im + coeff1_re * a0_im + coeff1_im * a0_re;

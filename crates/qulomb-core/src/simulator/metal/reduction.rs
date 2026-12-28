@@ -27,10 +27,15 @@ use crate::{
         DeviceAllocationMember, InitialState, Pauli, PlanReadback, PreparedReductionResult,
         RunOptions,
     },
-    statevector::{logical_qubit_mask, state_len, try_reserve_vec, Precision},
+    statevector::{state_len, try_reserve_vec, Precision},
 };
 use cubecl::{calculate_cube_count_elemwise, prelude::*};
 use std::time::Instant;
+
+use crate::simulator::runtime::{
+    folded::{self, Backend},
+    pauli::{general_pauli_masks, pairwise_dispatch_count, z_qubit_parity_mask},
+};
 
 pub(super) const BLOCK_SIZE: usize = 256;
 /// Internal Metal expectation-reduction strategy.
@@ -98,25 +103,9 @@ impl PreparedMetalState {
         n_qubits: usize,
         terms: &[Vec<(Pauli, usize)>],
     ) -> Result<PreparedReductionResult, CoreError> {
-        let mut masks = try_reserve_vec::<(u64, u64, usize)>(terms.len())?;
-        for term in terms {
-            let mut flip_mask = 0u64;
-            let mut parity_mask = 0u64;
-            let mut y_count = 0usize;
-            for &(pauli, qubit) in term {
-                let bit = logical_qubit_mask(qubit)?;
-                debug_assert!(qubit < n_qubits);
-                match pauli {
-                    Pauli::X => flip_mask |= bit,
-                    Pauli::Y => {
-                        flip_mask |= bit;
-                        parity_mask |= bit;
-                        y_count += 1;
-                    }
-                    Pauli::Z => parity_mask |= bit,
-                }
-            }
-            masks.push((flip_mask, parity_mask, y_count % 4));
+        let masks = general_pauli_masks(n_qubits, terms, true)?;
+        if folded::supports(self.len) {
+            return folded::evaluate(self, &masks);
         }
         prepared_pairwise_expectations(
             self,
@@ -465,7 +454,7 @@ pub fn general_pauli_expectations_with_metrics(
     circuit: &Circuit,
     terms: &[Vec<(Pauli, usize)>],
 ) -> Result<MetalMultiExpectationResult, CoreError> {
-    let masks = general_pauli_masks(circuit.n_qubits(), terms)?;
+    let masks = general_pauli_masks(circuit.n_qubits(), terms, false)?;
     let expectation_count = masks.len();
     let expectations_bytes = checked_allocation_bytes(
         expectation_count,
@@ -714,7 +703,7 @@ where
     )?;
     let (dispatches_per_term, reduction_dispatch_count) =
         checked_prepared_pairwise_dispatch_count(state.len, expectation_count)?;
-    let mut values = try_reserve_vec::<f64>(expectation_count)?;
+    let values = try_reserve_vec::<f64>(expectation_count)?;
     let limits = resource_limits(&state.client)?;
     preflight_allocation(output_bytes, limits)?;
     preflight_allocation(contribution_bytes, limits)?;
@@ -738,50 +727,84 @@ where
         )?;
     }
 
-    sync_client(&state.client, &[&output_handle])?;
-    let transfer_started = Instant::now();
-    let readback = read_buffer(&state.client, output_handle)?;
-    let host_device_transfer_seconds = transfer_started.elapsed().as_secs_f64();
-    let host_device_transfer_bytes = readback.len();
-    let readback = checked_readback::<f32>(&readback, expectation_count, readback_context)?;
-    values.extend(readback.iter().copied().map(f64::from));
-    Ok(PreparedReductionResult {
+    state.read_expectations(
+        output_handle,
+        expectation_count,
+        readback_context,
         values,
-        host_device_transfer_seconds,
-        host_device_transfer_bytes,
         reduction_dispatch_count,
         temporary_buffer_bytes,
-    })
+    )
+}
+
+impl folded::Backend for PreparedMetalState {
+    fn planes(&self) -> folded::Planes<'_> {
+        folded::Planes {
+            client: &self.client,
+            re_handle: &self.re_handle,
+            im_handle: &self.im_handle,
+            len: self.len,
+        }
+    }
+
+    fn allocate(
+        &self,
+        output_bytes: usize,
+        scratch_bytes: usize,
+        extent: usize,
+    ) -> Result<folded::Buffers, CoreError> {
+        let limits = resource_limits(&self.client)?;
+        preflight_allocation(output_bytes, limits)?;
+        preflight_allocation(scratch_bytes, limits)?;
+        let address = required_address_type(extent, &[]);
+        validate_address_type(&self.client, address)?;
+        Ok(folded::Buffers {
+            address,
+            scratch: create_empty_buffer(&self.client, scratch_bytes)?,
+            output: create_empty_buffer(&self.client, output_bytes)?,
+        })
+    }
+
+    fn launch(&self, message: &'static str, run: impl FnOnce()) -> Result<(), CoreError> {
+        launch_kernel(message, run)
+    }
+
+    fn read_expectations(
+        &self,
+        output_handle: cubecl::server::Handle,
+        expectation_count: usize,
+        readback_context: &'static str,
+        mut values: Vec<f64>,
+        reduction_dispatch_count: usize,
+        temporary_buffer_bytes: usize,
+    ) -> Result<PreparedReductionResult, CoreError> {
+        sync_client(&self.client, &[&output_handle])?;
+        let transfer_started = Instant::now();
+        let readback = read_buffer(&self.client, output_handle)?;
+        let host_device_transfer_seconds = transfer_started.elapsed().as_secs_f64();
+        let host_device_transfer_bytes = readback.len();
+        let readback = checked_readback::<f32>(&readback, expectation_count, readback_context)?;
+        values.extend(readback.iter().copied().map(f64::from));
+        Ok(PreparedReductionResult {
+            values,
+            host_device_transfer_seconds,
+            host_device_transfer_bytes,
+            reduction_dispatch_count,
+            temporary_buffer_bytes,
+        })
+    }
 }
 
 pub(super) fn checked_prepared_pairwise_dispatch_count(
     state_len: usize,
     term_count: usize,
 ) -> Result<(usize, usize), CoreError> {
-    let mut stride =
-        state_len
-            .checked_next_power_of_two()
-            .ok_or(CoreError::ResourceSizeOverflow {
-                operation: "prepared pairwise padded reduction length",
-            })?
-            / 2;
-    let mut dispatches_per_term = 0usize;
-    while stride > 0 {
-        dispatches_per_term =
-            dispatches_per_term
-                .checked_add(1)
-                .ok_or(CoreError::ResourceSizeOverflow {
-                    operation: "prepared pairwise dispatches per term",
-                })?;
-        stride /= 2;
-    }
-    let total_dispatches =
-        term_count
-            .checked_mul(dispatches_per_term)
-            .ok_or(CoreError::ResourceSizeOverflow {
-                operation: "prepared reduction dispatch count",
-            })?;
-    Ok((dispatches_per_term, total_dispatches))
+    pairwise_dispatch_count(
+        state_len,
+        term_count,
+        "prepared pairwise padded reduction length",
+        "prepared reduction dispatch count",
+    )
 }
 
 fn reduce_z_expectation_pairwise(
@@ -956,79 +979,6 @@ fn reduce_z_expectation_block(
     })
 }
 
-fn z_qubit_parity_mask(
-    n_qubits: usize,
-    z_qubits: &[usize],
-    allow_identity: bool,
-) -> Result<u64, CoreError> {
-    if z_qubits.is_empty() && !allow_identity {
-        return Err(CoreError::UnsupportedCapability(
-            "single_term_z_expectation requires at least one Z qubit",
-        ));
-    }
-    let mut mask = 0u64;
-    for &qubit in z_qubits {
-        if qubit >= n_qubits {
-            return Err(CoreError::QubitOutOfRange(qubit));
-        }
-        let bit = logical_qubit_mask(qubit)?;
-        if (mask & bit) != 0 {
-            return Err(CoreError::UnsupportedCapability(
-                "single_term_z_expectation requires unique Z qubits",
-            ));
-        }
-        mask |= bit;
-    }
-    Ok(mask)
-}
-
-fn general_pauli_masks(
-    n_qubits: usize,
-    terms: &[Vec<(Pauli, usize)>],
-) -> Result<Vec<(u64, u64, usize)>, CoreError> {
-    if terms.is_empty() {
-        return Err(CoreError::UnsupportedCapability(
-            "general_pauli_expectations requires at least one term",
-        ));
-    }
-    terms
-        .iter()
-        .map(|term| {
-            if term.is_empty() {
-                return Err(CoreError::UnsupportedCapability(
-                    "general_pauli_expectations requires non-identity terms",
-                ));
-            }
-            let mut seen = 0u64;
-            let mut flip_mask = 0u64;
-            let mut parity_mask = 0u64;
-            let mut y_count = 0usize;
-            for &(pauli, qubit) in term {
-                if qubit >= n_qubits {
-                    return Err(CoreError::QubitOutOfRange(qubit));
-                }
-                let bit = logical_qubit_mask(qubit)?;
-                if (seen & bit) != 0 {
-                    return Err(CoreError::UnsupportedCapability(
-                        "general_pauli_expectations requires unique qubits within each term",
-                    ));
-                }
-                seen |= bit;
-                match pauli {
-                    Pauli::X => flip_mask |= bit,
-                    Pauli::Y => {
-                        flip_mask |= bit;
-                        parity_mask |= bit;
-                        y_count += 1;
-                    }
-                    Pauli::Z => parity_mask |= bit,
-                }
-            }
-            Ok((flip_mask, parity_mask, y_count % 4))
-        })
-        .collect()
-}
-
 fn launch_probabilities(
     client: &Client,
     re_handle: &cubecl::server::Handle,
@@ -1044,7 +994,7 @@ fn launch_probabilities(
     // SAFETY: Handles are allocated for `len` f32 values above, and the launch
     // dimensions cover exactly the `len` amplitudes consumed by the kernel.
     launch_kernel("metal probability kernel launch failed", || unsafe {
-        probabilities_kernel::launch_unchecked(
+        probabilities_kernel::launch_unchecked::<f32, f32>(
             client,
             cube_count,
             cube_dim,

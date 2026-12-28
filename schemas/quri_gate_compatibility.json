@@ -1,6 +1,6 @@
 {
-  "schema_version": 2,
-  "quri_parts_version": "0.25.1",
+  "schema_version": 3,
+  "quri_sdk_revision": "c26ff6f99d8f040a9b4df7e2196b30a16df20bc9",
   "gates": [
     {"quri_name":"Identity","classification":"DIRECT_CONCRETE","builder_method":"identity","target_arity":1,"control_arity":0,"parameter_shape":null},
     {"quri_name":"X","classification":"DIRECT_CONCRETE","builder_method":"x","target_arity":1,"control_arity":0,"parameter_shape":null},
@@ -44,6 +44,7 @@
     {"quri_name":"Pauli","classification":"DIRECT_CONCRETE","builder_method":"pauli","target_arity":{"min":1,"max":null},"control_arity":0,"parameter_shape":["paulis"]},
     {"quri_name":"PauliRotation","classification":"DIRECT_CONCRETE","builder_method":"pauli_rotation","target_arity":{"min":1,"max":null},"control_arity":0,"parameter_shape":["paulis","angle"]},
     {"quri_name":"UnitaryMatrix","classification":"DIRECT_CONCRETE","builder_method":"unitary_matrix","target_arity":{"min":1,"max":null},"control_arity":0,"parameter_shape":"matrix"},
+    {"quri_name":"Permutation","classification":"DIRECT_CONCRETE","builder_method":"_multi_controlled","target_arity":{"min":1,"max":null},"control_arity":{"min":0,"max":null},"parameter_shape":"permutation_table"},
     {"quri_name":"ParametricRX","classification":"BIND_TO_CONCRETE","builder_method":null,"target_arity":1,"control_arity":0,"parameter_shape":"angle"},
     {"quri_name":"ParametricRY","classification":"BIND_TO_CONCRETE","builder_method":null,"target_arity":1,"control_arity":0,"parameter_shape":"angle"},
     {"quri_name":"ParametricRZ","classification":"BIND_TO_CONCRETE","builder_method":null,"target_arity":1,"control_arity":0,"parameter_shape":"angle"},

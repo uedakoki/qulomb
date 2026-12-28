@@ -1,4 +1,4 @@
-"""Move only hash-checked, canonical GitHub build artifacts through a physical Mac."""
+"""Move only hash-checked, canonical GitHub build artifacts through physical GPU hosts."""
 
 from __future__ import annotations
 
@@ -15,13 +15,9 @@ from scripts.ci import release
 from scripts.ci.release import require
 
 MAC = tuple(target for target in release.TARGETS if target.startswith("macos"))
-HOST_LIMIT = (
-    b"CubeCL Metal backend requires Metal 3.0+. "
-    b"Device 'Apple Paravirtual device' does not support Metal 3."
-)
 
 
-def run_for(source: dict[str, str], run_id: int, path: str, event: str, result: str) -> dict:
+def run_for(source: dict[str, str], run_id: int) -> dict:
     """Fetch and match a completed canonical workflow run."""
     run = release.api(f"actions/runs/{run_id}")
     require(
@@ -29,10 +25,10 @@ def run_for(source: dict[str, str], run_id: int, path: str, event: str, result: 
         and run["head_sha"] == source["source"]
         and run["head_branch"] == "main"
         and run["head_repository"]["full_name"] == source["repository"]
-        and run["path"] == path
-        and run["event"] == event
+        and run["path"] == ".github/workflows/release-candidate.yml"
+        and run["event"] == "workflow_dispatch"
         and run["status"] == "completed"
-        and run["conclusion"] == result,
+        and run["conclusion"] == "success",
         "run is not the exact completed canonical workflow/source",
     )
     return run
@@ -57,70 +53,9 @@ def artifact_for(source: dict[str, str], run_id: int, name: str) -> dict:
     return artifact
 
 
-def verify_hosted_quality(source: dict[str, str], run_id: int) -> None:
-    """Allow building inputs only for the measured VM GPU limitation, not a regression."""
-    run = run_for(source, run_id, ".github/workflows/quality.yml", "push", "failure")
-    attempt = run["run_attempt"]
-    summary_name = f"qulomb-validation-summary-{run_id}-{attempt}"
-    with release.verified_archive(
-        artifact_for(source, run_id, summary_name), {f"{summary_name}.json"}
-    ) as archive:
-        summary = json.loads(archive.read(f"{summary_name}.json"))
-    provenance = summary["provenance"]
-    require(
-        summary["target_sha"] == provenance["run_sha"] == source["source"]
-        and provenance["repository"] == source["repository"]
-        and provenance["run_id"] == str(run_id)
-        and provenance["run_attempt"] == attempt
-        and provenance["workflow"] == "quality"
-        and provenance["event_name"] == "push"
-        and summary["producer"]["status"] == "passed"
-        and summary["aggregate"]["required_failures"] == ["backend:metal"],
-        "only the exact hosted Metal failure can qualify",
-    )
-    name = f"qulomb-metal-evidence-{run_id}-{attempt}"
-    metal = artifact_for(source, run_id, name)
-    require(
-        summary["backends"]["metal"]
-        == {
-            "required": True,
-            "status": "failed",
-            "reference": {
-                "artifact_id": str(metal["id"]),
-                "artifact_name": name,
-                "target_sha": source["source"],
-                "run_id": str(run_id),
-                "run_attempt": attempt,
-            },
-        },
-        "quality summary does not bind the exact Metal artifact",
-    )
-    record_name = f"qulomb-metal-evidence-{run_id}.json"
-    log_name = f"qulomb-metal-test-metal-{run_id}.log"
-    with release.verified_archive(metal, {record_name, log_name}) as archive:
-        record = json.loads(archive.read(record_name))
-        require(
-            record["target_sha"] == source["source"]
-            and record["run_id"] == str(run_id)
-            and record["run_attempt"] == attempt
-            and record["metal_build_exit_status"] == 0
-            and record["status"] == record["result"] == "failed"
-            and record["metal_doctor_exit_status"] == 0
-            and record["metal_doctor_status"] == "unknown"
-            and record["metal_test_exit_status"] == 1
-            and record["metal_large_state_exit_status"] is None
-            and record["python_metal_tests_exit_status"] is None
-            and record["rust_metal_tests_exit_status"] is None
-            and HOST_LIMIT in archive.read(log_name),
-            "not the known pre-test Metal 3 VM limit",
-        )
-
-
 def prepared(current: dict[str, str], run_id: int) -> dict[str, str]:
     """Bind the current source and candidate to the maintainer's prepare run."""
-    run = run_for(
-        current, run_id, ".github/workflows/release-candidate.yml", "workflow_dispatch", "success"
-    )
+    run = run_for(current, run_id)
     login = current["repository"].split("/")[0]
     require(
         run["actor"]["login"] == run["triggering_actor"]["login"] == login,
@@ -143,24 +78,58 @@ def get_input(origin: dict[str, str], target: str, directory: Path) -> dict:
     return {"id": artifact["id"], "digest": artifact["digest"]}
 
 
-def collect(run_id: int) -> None:
-    """Run the checked-out first-party tests on the physical Mac, then emit a receipt."""
+def collect(run_id: int, platform: str = "mac") -> None:
+    """Collect GPU evidence from a clean checkout of the canonical prepare source."""
     current = release.public_repo()
     require(
         release.git("rev-parse", "HEAD")
         == current["source"]
         == release.api("git/ref/heads/main")["object"]["sha"]
         and not release.git("status", "--porcelain", "--untracked-files=no"),
-        "physical Mac must run the exact clean canonical source",
+        "GPU host must run the exact clean canonical source",
     )
     origin = prepared(current, run_id)
     receipt: dict[str, Any] = {
         "schema": 1,
         "origin": origin,
         "tree": release.git("rev-parse", "HEAD^{tree}"),
-        "quality_run": os.environ.get("QUALITY_RUN", ""),
-        "mac": {},
     }
+    if platform == "mac":
+        receipt.update(collect_mac(origin))
+    else:
+        require(platform == "linux", "unknown GPU platform")
+        receipt["linux"] = collect_linux(origin)
+    print(json.dumps(receipt, sort_keys=True, separators=(",", ":")))
+
+
+def collect_linux(origin: dict[str, str]) -> dict:
+    """Run the published GPU paths on each validated Linux wheel."""
+    from scripts.ci import linux_gpu_probe
+
+    evidence = {}
+    with tempfile.TemporaryDirectory(prefix="qulomb-linux-inputs-") as tmp:
+        for target in release.LINUX:
+            directory = Path(tmp) / target
+            directory.mkdir()
+            artifact = get_input(origin, target, directory)
+            record = json.loads((directory / f"{target}.json").read_text())
+            release.validate_record(record, target, origin)
+            wheel = directory / release.filename(target, origin["version"])
+            require(
+                record["wheel"] == release.wheel_record(wheel, target, Path.cwd()),
+                "Linux wheel differs from hosted validation",
+            )
+            probe = linux_gpu_probe.run(wheel)
+            require(
+                probe == release.gpu_evidence(record["wheel"]["sha256"]),
+                "incomplete Linux GPU evidence",
+            )
+            evidence[target] = {"artifact": artifact, "probe": probe}
+    return evidence
+
+
+def collect_mac(origin: dict[str, str]) -> dict:
+    """Run the source Metal checks and the installed Mac wheel consumers."""
     clean_env = {
         key: value
         for key, value in os.environ.items()
@@ -196,7 +165,7 @@ def collect(run_id: int) -> None:
         subprocess.run(
             ["nix", "develop", "--command", *command], check=True, env=clean_env, stdout=2
         )
-    receipt["source_metal"] = ["suite", "large-state"]
+    records = {}
     with tempfile.TemporaryDirectory(prefix="qulomb-candidate-inputs-") as tmp:
         for target in MAC:
             directory = Path(tmp) / target
@@ -212,6 +181,7 @@ def collect(run_id: int) -> None:
                     "uv",
                     "run",
                     "--no-project",
+                    "--managed-python",
                     "--python",
                     python,
                     "--with",
@@ -228,35 +198,44 @@ def collect(run_id: int) -> None:
             )
             evidence = json.loads((directory / "validated" / f"{target}.json").read_text())
             release.validate_record(evidence, target, origin)
-            receipt["mac"][target] = {"artifact": artifact, "record": evidence}
-    print(json.dumps(receipt, sort_keys=True, separators=(",", ":")))
+            records[target] = {"artifact": artifact, "record": evidence}
+    return {"mac": records, "source_metal": ["suite", "large-state"]}
 
 
-def finalize(raw: str) -> None:
-    """Bind the maintainer's receipt to GitHub's original build bytes and freeze."""
-    require(0 < len(raw) < 50_000, "bounded physical Mac receipt required")
+def finalize(raw: str, linux_raw: str) -> None:
+    """Bind both GPU receipts to the original build bytes and freeze."""
+    require(
+        0 < len(raw) < 50_000 and 0 < len(linux_raw) < 50_000,
+        "bounded Mac and Linux GPU receipts required",
+    )
     receipt = json.loads(raw)
+    linux = json.loads(linux_raw)
+    require(
+        isinstance(receipt, dict)
+        and isinstance(linux, dict)
+        and isinstance(receipt.get("origin"), dict)
+        and isinstance(receipt.get("mac"), dict)
+        and isinstance(linux.get("linux"), dict),
+        "Mac and Linux GPU receipt objects required",
+    )
     current = release.public_repo()
     origin = receipt["origin"]
     run_id = int(release.checked(origin["run_id"], r"[1-9][0-9]*"))
+    common = {"schema": 1, "origin": origin, "tree": release.git("rev-parse", "HEAD^{tree}")}
     require(
-        receipt["schema"] == 1
-        and origin == prepared(current, run_id)
+        origin == prepared(current, run_id)
         and origin["run_id"] != current["run_id"]
-        and receipt["tree"] == release.git("rev-parse", "HEAD^{tree}")
-        and receipt["quality_run"] == os.environ.get("QUALITY_RUN", "")
-        and set(receipt["mac"]) == set(MAC),
-        "receipt source/tree/run/quality/targets mismatch",
-    )
-    require(
-        receipt.get("source_metal") == ["suite", "large-state"],
-        "physical Mac source Metal suite and large-state check required",
+        and receipt == common | {"mac": receipt["mac"], "source_metal": ["suite", "large-state"]}
+        and linux == common | {"linux": linux["linux"]}
+        and set(receipt["mac"]) == set(MAC)
+        and set(linux["linux"]) == set(release.LINUX),
+        "GPU receipt source/tree/run/attempt/targets or Metal suite mismatch",
     )
     custody = {
         "origin": origin,
-        "quality_run": receipt["quality_run"],
         "artifacts": {},
         "source_metal": receipt["source_metal"],
+        "linux_gpu": {},
     }
     with tempfile.TemporaryDirectory(prefix="qulomb-candidate-freeze-") as tmp:
         directory = Path(tmp)
@@ -266,6 +245,7 @@ def finalize(raw: str) -> None:
             path = directory / f"{target}.json"
             if target in MAC:
                 entry = receipt["mac"][target]
+                require(set(entry) == {"artifact", "record"}, "unexpected Mac receipt fields")
                 require(artifact == entry["artifact"], "physical Mac artifact ID/digest mismatch")
                 record = entry["record"]
                 require(
@@ -274,7 +254,11 @@ def finalize(raw: str) -> None:
                 )
                 (directory / "toolchain.json").unlink()
             else:
+                entry = linux["linux"][target]
+                require(set(entry) == {"artifact", "probe"}, "unexpected Linux receipt fields")
+                require(artifact == entry["artifact"], "Linux artifact ID/digest mismatch")
                 record = json.loads(path.read_text())
+                custody["linux_gpu"][target] = entry["probe"]
             release.validate_record(record, target, origin)
             wheel = directory / release.filename(target, current["version"])
             require(
@@ -288,16 +272,17 @@ def finalize(raw: str) -> None:
 
 
 def main() -> None:
-    """Collect the Mac receipt or finalize using it as bounded data."""
+    """Collect a physical GPU receipt or finalize using both as bounded data."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=("collect", "finalize"))
     parser.add_argument("--run", type=int)
+    parser.add_argument("--platform", choices=("mac", "linux"), default="mac")
     args = parser.parse_args()
     if args.command == "collect":
         require(args.run and args.run > 0, "prepare run ID required")
-        collect(args.run)
+        collect(args.run, args.platform)
     else:
-        finalize(os.environ.get("MAC_RECEIPT", ""))
+        finalize(os.environ.get("MAC_RECEIPT", ""), os.environ.get("LINUX_RECEIPT", ""))
 
 
 if __name__ == "__main__":

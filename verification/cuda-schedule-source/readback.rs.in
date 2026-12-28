@@ -1,0 +1,39 @@
+mod readback {
+    struct CudaStatevector {
+        real: Vec<f32>,
+        imag: Vec<f32>,
+    }
+    impl CudaStatevector {
+        // FROM_READBACK
+        // COMPONENTS
+    }
+    struct CudaExecutionResult {
+        runtime_completed: bool,
+        observed_statevector: CudaStatevector,
+    }
+    impl CudaExecutionResult {
+        // COMPLETED
+        // OBSERVED_STATEVECTOR
+    }
+    // DECODE_F32_READBACK
+
+    pub fn run() {
+        // Little-endian IEEE binary32: (1/2, 1/2) and (-1/2, 1/2).
+        let real = [0, 0, 0, 0x3f, 0, 0, 0, 0x3f];
+        let imag = [0, 0, 0, 0xbf, 0, 0, 0, 0x3f];
+        let state = CudaStatevector::from_readback(&real, &imag, 2, "CUDA execution").unwrap();
+        let result = CudaExecutionResult::completed(state);
+        assert!(result.runtime_completed);
+        let (real_values, imag_values) = result.observed_statevector().components();
+        assert_eq!(real_values, [0.5, 0.5]);
+        assert_eq!(imag_values, [-0.5, 0.5], "distinct CUDA imaginary readback");
+        assert!(matches!(
+            CudaStatevector::from_readback(&real, &imag[..4], 2, "CUDA execution"),
+            Err(error) if error == "CUDA execution imag readback returned 4 bytes; expected 8"
+        ));
+    }
+}
+
+fn main() {
+    readback::run();
+}

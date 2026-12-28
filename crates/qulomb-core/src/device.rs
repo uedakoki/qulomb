@@ -8,4 +8,7 @@ pub enum Device {
     /// NVIDIA CUDA execution through `CubeCL`.
     #[cfg(feature = "cuda")]
     Cuda,
+    /// Explicit Vulkan execution through `CubeCL` and SPIR-V.
+    #[cfg(feature = "vulkan")]
+    Vulkan,
 }

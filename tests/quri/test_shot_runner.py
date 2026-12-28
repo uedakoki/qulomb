@@ -383,7 +383,7 @@ def test_shot_runner_rejects_invalid_seed_before_conversion(device: str, seed: o
 
 @pytest.mark.parametrize(
     ("device", "precision"),
-    [("metal", "f64"), ("cuda", "f64"), ("bogus", "f32"), ("cpu", "invalid")],
+    [("metal", "f64"), ("bogus", "f32"), ("cpu", "invalid")],
 )
 def test_shot_runner_rejects_unsupported_selection_without_fallback(
     device: str, precision: str

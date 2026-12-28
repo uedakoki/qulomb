@@ -2,28 +2,27 @@
 
 [English](README.md) | 日本語
 
-Qulomb は量子回路向けの実験的で移植性のある GPU 状態ベクトルシミュレーターです。
-最初の評価対象は Apple Silicon / Metal です。
-[CubeCL](https://github.com/tracel-ai/cubecl) によってバックエンドの移植性を確保し、
-オプションで [QURI Parts](https://github.com/QunaSys/quri-parts) アダプターを提供します。
-CUDA を必須としない GPU シミュレーションを探求することが目標です。
-バックエンドを明示的に選択し、CubeCL のすべての対象でのサポートを約束するものではありません。
+Qulomb は量子回路シミュレーターです。[CubeCL](https://github.com/tracel-ai/cubecl) を使い、
+CPU、Apple Silicon の GPU（Metal）、Linux の GPU（CUDA・Vulkan）で計算します。
+[QURI Parts](https://github.com/QunaSys/quri-parts) からも利用できます。
+
+[日本語のガイド](https://uedakoki.github.io/qulomb/ja/) · [English guide](https://uedakoki.github.io/qulomb/en/)
 
 Qulomb はプレアルファ段階です。API や性能は変更されることがあり、API の安定性は保証しません。
 
 ## PyPI からインストールする
 
-[Qulomb](https://pypi.org/project/qulomb/) は CPython 3.12 / 3.13 向けの
-wheel を提供します。Apple Silicon（macOS 27.0 以上）は CPU と Metal、Linux x86_64
-（glibc 2.28 以上）は CPU のみです。
-Python 3.14 は今回の配布対象外です。
+0.1.0a4 の配布対象は通常の CPython 3.12・3.13 です。Apple Silicon（macOS 27.0 以上）では
+CPU と Metal、Linux x86_64（glibc 2.28 以上）では CPU・CUDA・Vulkan を同じ wheel に収めます。
+0.1.0a3 までの Linux wheel は CPU 専用です。Python 3.14 は今回の配布対象外です。
 
-PyPI に 0.1.0a3 が掲載されたら、対応する Python の仮想環境で実行してください。
+[PyPI](https://pypi.org/project/qulomb/) でお使いの環境に合う 0.1.0a4 の wheel を確認し、
+Python の仮想環境で次のいずれかを実行してください。
 
 ```sh
-python -m pip install 'qulomb==0.1.0a3'
-# QURI Parts 連携も使う場合:
-python -m pip install 'qulomb[quri]==0.1.0a3'
+python -m pip install --only-binary=:all: 'qulomb==0.1.0a4'
+# QURI Parts 連携も使う場合
+python -m pip install --only-binary=:all: 'qulomb[quri]==0.1.0a4'
 ```
 
 詳しくは[配布ガイド](docs/distribution.md)を参照してください。
@@ -42,9 +41,9 @@ uv sync --locked --all-groups --extra quri
 uv run --locked --extra quri python examples/bell_state.py
 ```
 
-Rust 1.99.1、rustfmt、Clippy は `rust-toolchain.toml` で選択します。CPU の MSRV は 1.85 のままです。
+Rust 1.99.1、rustfmt、Clippy は `rust-toolchain.toml` で選択します。CPU の MSRV は 1.95 です。
 前提条件、検証、Rust 編集後の再ビルドは[開発への参加](CONTRIBUTING.ja.md)、
-明示的な Metal の利用は[リポジトリからの導入手順](docs/user_guide.ja.md#リポジトリからインストールする)を参照してください。
+GPU を使う場合は[バックエンドの選択と実行条件](docs/user_guide.ja.md#バックエンドを選ぶ)を参照してください。
 
 ## CPU で使い始める
 
@@ -65,16 +64,19 @@ Qulomb の量子ビットのインデックスはリトルエンディアンで�
 
 ## 現在のサポート範囲
 
-現在のサポート範囲は[互換性マトリクス](docs/compatibility.md)から確認できます。
-CPU と Metal の `f32` 状態ベクトル実行は正式なサポート対象です。
-CPU の `f64` と、明示的に選択する CUDA の `f32` 状態ベクトル実行は実験的な機能です。
-バックエンドは明示的に選択し、別のデバイスへ暗黙にフォールバックすることはありません。
-QURI extra は core/circuit/rust の `>=0.28.0` を必要とし、現在は `0.28.0` に固定しています。
+CPU と Metal の `f32` 状態ベクトル実行は正式なサポート対象です。CPU の `f64` と、
+Linux での CUDA・Vulkan の `f32` と `f64` は実験的です。Metal は `f32` のみです。
+デバイスを明示的に選びます。指定したデバイスや精度を使えない場合はエラーになります。
 
-関連する文書・サンプル:
+Linux の CPU 実行に GPU ドライバーは不要です。CUDA には対応する NVIDIA ドライバーと
+実行時ライブラリ、Vulkan にはローダーと GPU の ICD が必要です。
+[互換性マトリクス](docs/compatibility.md)で実行条件と制約を確認してください。
 
-- [API リファレンスの生成と閲覧](docs/api_reference.md)
-- [Python API リファレンス](docs/api_reference.md)
+`quri` extra は `quri-parts-core`、`quri-parts-circuit`、`quri-parts-rust` の
+`>=0.28.0` を要求します。リポジトリでは 3 パッケージとも `0.28.0` に固定しています。
+
+- [Python API リファレンス](https://uedakoki.github.io/qulomb/ja/api/index.html)
+- [API リファレンスをローカルで生成する](docs/api_reference.md)
 - [QURI Parts の使い方](docs/user_guide.ja.md#quri-parts)
 - [サンプル](examples/)
 - [再現可能な Apple Silicon の VQE・ノイズワークフロー](docs/apple_silicon_workflows.md)
@@ -104,6 +106,7 @@ Qulomb 独自のコードと文書は [Apache-2.0](LICENSE) でライセンス�
 これらの通知は、公開条件がすべて解決済みであることを証明するものではありません。
 
 利用者向け文書は日本語版を原文として編集し、英語版へ翻訳します。
-詳細は上記の言語方針を参照してください。
 
 通常の不具合とセキュリティ問題は [GitHub Issues](https://github.com/uedakoki/qulomb/issues) に報告してください。
+
+[形式定義と定理の索引](verification/README.md) · [形式検証を追試する](verification/PUBLIC.ja.md)

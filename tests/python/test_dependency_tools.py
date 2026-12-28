@@ -289,60 +289,67 @@ def test_matrix_resolves_interpreters_before_build_and_preserves_all_rows(
     ]
 
 
-def test_msrv_commands_use_pinned_rustup_without_caller_shadowing(
-    monkeypatch, tmp_path: Path
-) -> None:
-    monkeypatch.setenv("RUSTC", "/nix/caller-rustc")
-    monkeypatch.setenv("RUSTUP_TOOLCHAIN", "stable")
+def test_toolchain_checks_do_not_use_the_project_compiler(monkeypatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("RUSTUP_HOME", "/caller/rustup")
+    monkeypatch.setenv("RUSTC", "/caller/rustc")
+    monkeypatch.setenv("RUSTDOC", "/caller/rustdoc")
+    monkeypatch.setenv("RUSTUP_TOOLCHAIN", "nightly")
     calls = []
+    updates = []
 
     def run(command, **kwargs):
+        if command[:3] == ["rustup", "toolchain", "install"]:
+            assert command[3:] == ["stable", "--profile", "minimal", "--no-self-update"]
+            assert kwargs["env"]["RUSTUP_HOME"] == str(tmp_path / "target/rustup-stable")
+            updates.append(command)
+            return rust_check.subprocess.CompletedProcess(command, 0, "", "")
+        if command[-3:] == ["rustc", "--print", "sysroot"]:
+            if command[3] == "stable":
+                assert len(updates) == 1
+            assert command[:3] == ["rustup", "run", "--install"]
+            assert "RUSTC" not in kwargs["env"]
+            assert "RUSTUP_TOOLCHAIN" not in kwargs["env"]
+            return rust_check.subprocess.CompletedProcess(command, 0, f"/tools/{command[3]}\n", "")
         calls.append((command, kwargs))
         return rust_check.subprocess.CompletedProcess(command, 0, "", "")
 
     monkeypatch.setattr(rust_check.subprocess, "run", run)
-
-    assert all(result.status == "ok" for result in rust_check.run_msrv_checks(tmp_path))
-    assert [command for command, _ in calls] == [
-        [
-            "rustup",
-            "run",
-            "--install",
-            "1.85.0",
-            "cargo",
-            "test",
-            "--locked",
-            "-p",
-            "qulomb-core",
-            "--no-default-features",
-        ],
-        [
-            "rustup",
-            "run",
-            "--install",
-            "1.85.0",
-            "cargo",
-            "check",
-            "--locked",
-            "--workspace",
-            "--all-targets",
-            "--no-default-features",
-        ],
+    assert [result.status for result in rust_check.run_msrv_checks(tmp_path)] == ["ok", "ok"]
+    assert not updates
+    assert rust_check.run_latest_check(tmp_path).status == "ok"
+    expected = [
+        ("1.95.0", "msrv-test", ["test", "--locked", "-p", "qulomb-core", "--no-default-features"]),
+        (
+            "1.95.0",
+            "msrv-check",
+            ["check", "--locked", "--workspace", "--all-targets", "--no-default-features"],
+        ),
+        (
+            "stable",
+            "latest-all-features",
+            ["check", "--locked", "--workspace", "--all-targets", "--all-features"],
+        ),
     ]
-    for (_, kwargs), target in zip(calls, ("msrv-test", "msrv-check"), strict=True):
+    for (command, kwargs), (toolchain, target, args) in zip(calls, expected, strict=True):
+        home = str(tmp_path / "target/rustup-stable") if toolchain == "stable" else "/caller/rustup"
+        assert kwargs["env"]["RUSTUP_HOME"] == home
+        assert command == ["rustup", "run", toolchain, "cargo", *args]
         assert kwargs["cwd"] == tmp_path
         assert kwargs["env"]["CARGO_TARGET_DIR"] == str(tmp_path / "target" / target)
-        assert "RUSTC" not in kwargs["env"]
+        assert kwargs["env"]["RUSTC"] == f"/tools/{toolchain}/bin/rustc"
+        assert kwargs["env"]["RUSTDOC"] == f"/tools/{toolchain}/bin/rustdoc"
         assert "RUSTUP_TOOLCHAIN" not in kwargs["env"]
 
-    assert rust_check.run_latest_check(tmp_path).status == "ok"
-    command, kwargs = calls[-1]
-    assert command == [
-        "cargo",
-        "check",
-        "--locked",
-        "--workspace",
-        "--all-targets",
-        "--all-features",
-    ]
-    assert kwargs["env"]["CARGO_TARGET_DIR"] == str(tmp_path / "target" / "latest-all-features")
+
+def test_missing_stable_does_not_fall_back_to_the_project_pin(monkeypatch, tmp_path):
+    calls = []
+
+    def run(command, **kwargs):
+        calls.append(command)
+        return rust_check.subprocess.CompletedProcess(command, 1, "", "toolchain unavailable")
+
+    monkeypatch.setattr(rust_check.subprocess, "run", run)
+    result = rust_check.run_latest_check(tmp_path)
+    assert result.status == "execerror"
+    assert "toolchain unavailable" in result.output
+    assert len(calls) == 1 and "cargo" not in calls[0]

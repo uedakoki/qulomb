@@ -264,6 +264,87 @@ fn validate_concrete_gate(n_qubits: usize, n_clbits: usize, gate: &Gate) -> Resu
     builder.push(gate.clone())
 }
 
+#[cfg(kani)]
+mod binding {
+    use super::*;
+    use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering::Relaxed};
+
+    #[kani::proof]
+    #[kani::unwind(64)] // Include the diagnostic string comparisons.
+    fn bind_checks_length_before_finiteness() {
+        let bits: [u64; 3] = kani::any();
+        let len: usize = kani::any();
+        kani::assume(len <= 3);
+        let result = validate_values(&bits.map(f64::from_bits)[..len], 2);
+        let nonfinite = |x: u64| (x >> 52) & 0x7ff == 0x7ff;
+        if len != 2 {
+            assert!(matches!(
+                result,
+                Err(CoreError::InvalidInput(
+                    "parametric vector length must equal parameter_count"
+                ))
+            ));
+            kani::cover!(len == 3 && nonfinite(bits[0]));
+        } else if nonfinite(bits[0]) || nonfinite(bits[1]) {
+            assert!(matches!(
+                result,
+                Err(CoreError::InvalidInput(
+                    "parametric values must be finite real numbers"
+                ))
+            ));
+            kani::cover!(!nonfinite(bits[0]) && nonfinite(bits[1]));
+        } else {
+            assert!(result.is_ok());
+            kani::cover!(bits[0] == (-0.0f64).to_bits() && bits[1] == 1);
+        }
+    }
+
+    // Observe bind's output before validation and snapshotting. The proof is
+    // single-threaded; skip dropping unrelated gate payloads in the solver.
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+    static BITS: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
+
+    fn observe(_: &mut CircuitBuilder, gate: Gate) -> Result<(), CoreError> {
+        let index = NEXT.fetch_add(1, Relaxed);
+        let angle = match (index, &gate) {
+            (0, Gate::Rx { target: 0, angle })
+            | (1, Gate::Ry { target: 1, angle })
+            | (2, Gate::Rz { target: 2, angle }) => angle,
+            _ => panic!("unexpected bound gate"),
+        };
+        BITS[index].store(angle.to_bits(), Relaxed);
+        std::mem::forget(gate);
+        Ok(())
+    }
+
+    #[kani::proof]
+    #[kani::stub(CircuitBuilder::push, observe)]
+    #[kani::unwind(4)]
+    fn bind_preserves_shared_slots() {
+        let plan = ParametricCircuit {
+            n_qubits: 3,
+            n_clbits: 0,
+            parameter_count: 2,
+            gates: vec![
+                ParametricGate::Rx { target: 0, slot: 0 },
+                ParametricGate::Ry { target: 1, slot: 1 },
+                ParametricGate::Rz { target: 2, slot: 0 },
+            ],
+        };
+        let [a, b]: [f64; 2] = kani::any();
+        kani::assume(a.is_finite() && b.is_finite());
+        let result = plan.bind(&[a, b]);
+        assert!(result.is_ok());
+        std::mem::forget(result);
+        std::mem::forget(plan);
+        assert!(NEXT.load(Relaxed) == 3);
+        assert!(BITS[0].load(Relaxed) == a.to_bits());
+        assert!(BITS[1].load(Relaxed) == b.to_bits());
+        assert!(BITS[2].load(Relaxed) == a.to_bits());
+        kani::cover!(a.to_bits() == 0 && b.to_bits() == (-0.0f64).to_bits());
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::ParametricCircuitBuilder;

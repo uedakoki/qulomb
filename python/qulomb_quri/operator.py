@@ -9,6 +9,9 @@ from numbers import Integral
 from struct import calcsize
 from typing import Any, Protocol, cast
 
+import numpy as np
+from quri_parts.core.operator import SinglePauli
+
 from .errors import (
     OperatorConversionError,
     UnsupportedOperatorError,
@@ -30,6 +33,8 @@ class PauliLike(Protocol):
 type PauliLabelLike = tuple[tuple[int, PauliLike], ...]
 
 _SUPPORTED_PAULI_NAMES = frozenset({"I", "X", "Y", "Z"})
+_X, _Y, _Z = SinglePauli.X, SinglePauli.Y, SinglePauli.Z
+_X_NAME, _Y_NAME, _Z_NAME = _X.name, _Y.name, _Z.name
 _USIZE_MAX = (1 << (calcsize("P") * 8)) - 1
 
 
@@ -54,6 +59,9 @@ def _safe_index_summary(index: int) -> str:
 
 
 def _normalize_pauli_index(index: object) -> int:
+    if type(index) is int and 0 <= index <= _USIZE_MAX:
+        return index
+
     summary = _safe_value_summary(index)
 
     try:
@@ -91,10 +99,21 @@ def _normalize_pauli_index(index: object) -> int:
 
 
 def _normalize_pauli_name(pauli: PauliLike) -> str:
+    # SinglePauli is an IntEnum, so equal values need not be canonical members.
+    if pauli is _X:
+        return _X_NAME
+    if pauli is _Y:
+        return _Y_NAME
+    if pauli is _Z:
+        return _Z_NAME
+
     try:
         name = pauli.name
     except Exception:  # noqa: BLE001 - hostile payloads must not leak raw attribute errors.
         raise OperatorConversionError("invalid Pauli label payload") from None
+
+    if type(name) is str and name in _SUPPORTED_PAULI_NAMES:
+        return name
 
     try:
         is_name_str = isinstance(name, str)
@@ -111,14 +130,21 @@ def _normalize_pauli_name(pauli: PauliLike) -> str:
 
 
 def _normalize_coefficient(coeff: object) -> complex:
-    summary = _safe_value_summary(coeff)
+    # Capture the original representation before user-defined conversion hooks run.
+    kind = type(coeff)
+    is_scalar = kind is np.float64 or kind is np.complex128 or kind is float or kind is complex
+    summary = None if is_scalar else _safe_value_summary(coeff)
     try:
         normalized = complex(cast(Any, coeff))
     except Exception:  # noqa: BLE001 - hostile coefficient conversion must not leak raw errors.
+        if summary is None:
+            summary = _safe_value_summary(coeff)
         raise OperatorConversionError(
             f"invalid operator coefficient {summary}: expected complex-compatible value"
         ) from None
     if not isfinite(normalized.real) or not isfinite(normalized.imag):
+        if summary is None:
+            summary = _safe_value_summary(coeff)
         raise OperatorConversionError(
             f"invalid operator coefficient {summary}: expected finite complex-compatible value"
         )

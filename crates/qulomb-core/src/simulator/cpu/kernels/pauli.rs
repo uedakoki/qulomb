@@ -21,3 +21,15 @@ pub(super) fn for_each_rotation_pair(
         source += 1;
     }
 }
+
+#[cfg(kani)]
+#[kani::proof]
+fn nonzero_pauli_mask_has_valid_rotation_pivot() {
+    let mask: usize = kani::any();
+    kani::assume(mask != 0);
+    let pivot = rotation_pivot(mask);
+    assert!(pivot.is_power_of_two());
+    assert_eq!(mask & pivot, pivot);
+    kani::cover!(mask == usize::MAX);
+    kani::cover!(mask == 1usize << (usize::BITS - 1));
+}

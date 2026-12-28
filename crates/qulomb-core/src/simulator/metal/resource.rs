@@ -11,7 +11,7 @@ use cubecl::prelude::*;
 use crate::{
     compact_counts::MAX_COMPACT_NATIVE_COUNT_ENTRIES,
     error::CoreError,
-    simulator::{resource::measurement_outcome_words, ExecutionPlan},
+    simulator::ExecutionPlan,
     statevector::{state_len, LogicalIndexLanes},
 };
 
@@ -25,23 +25,6 @@ use super::runtime::backend_panic_error;
 pub(super) struct MetalResourceLimits {
     pub(super) max_allocation_bytes: usize,
     pub(super) alignment_bytes: usize,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct MetalShotDeviceLayout {
-    pub(super) state_len: usize,
-    pub(super) classical_limbs: usize,
-    pub(super) classical_words: usize,
-    pub(super) logical_state_bytes: usize,
-    pub(super) stride_bytes: usize,
-    pub(super) stride_elems: usize,
-    pub(super) state_bytes: usize,
-    pub(super) classical_bytes: usize,
-    pub(super) probability_bytes: usize,
-    pub(super) row_words: usize,
-    pub(super) row_bytes: usize,
-    pub(super) shot_u32_bytes: usize,
-    pub(super) outcome_bytes: usize,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -62,101 +45,6 @@ pub(super) const COMPACT_SAMPLE_HEADER_AND_CHECKSUM_BYTES: usize = 36;
 pub(super) struct CompactSampleRowsReadback {
     pub(super) prefix_elements: usize,
     pub(super) trim_bytes: usize,
-}
-
-pub(super) fn checked_shot_device_layout(
-    n_qubits: usize,
-    n_clbits: usize,
-    shots: usize,
-    max_targets: usize,
-    alignment_bytes: usize,
-) -> Result<MetalShotDeviceLayout, CoreError> {
-    if alignment_bytes == 0 || alignment_bytes % std::mem::size_of::<f32>() != 0 {
-        return Err(CoreError::BackendExecutionFailed(
-            "metal shot alignment is not compatible with f32 state rows".to_owned(),
-        ));
-    }
-    let state_len = state_len(n_qubits)?;
-    let classical_limbs = n_clbits
-        .checked_add(63)
-        .ok_or(CoreError::ResourceSizeOverflow {
-            operation: "shot classical limb count",
-        })?
-        / 64;
-    let classical_words =
-        classical_limbs
-            .checked_mul(2)
-            .ok_or(CoreError::ResourceSizeOverflow {
-                operation: "shot classical words",
-            })?;
-    let max_outcomes =
-        1usize
-            .checked_shl(max_targets as u32)
-            .ok_or(CoreError::ResourceSizeOverflow {
-                operation: "shot outcome count",
-            })?;
-    let logical_state_bytes = state_len.checked_mul(std::mem::size_of::<f32>()).ok_or(
-        CoreError::ResourceSizeOverflow {
-            operation: "shot state row bytes",
-        },
-    )?;
-    let stride_bytes =
-        checked_aligned_bytes(logical_state_bytes, alignment_bytes, "shot state stride")?;
-    let stride_elems = stride_bytes / std::mem::size_of::<f32>();
-    let state_bytes = shots
-        .checked_mul(stride_bytes)
-        .ok_or(CoreError::ResourceSizeOverflow {
-            operation: "shot state backing",
-        })?;
-    let classical_bytes = shots
-        .checked_mul(classical_words)
-        .and_then(|value| value.checked_mul(std::mem::size_of::<u32>()))
-        .ok_or(CoreError::ResourceSizeOverflow {
-            operation: "shot classical backing",
-        })?;
-    let probability_bytes = shots
-        .checked_mul(max_outcomes)
-        .and_then(|value| value.checked_mul(std::mem::size_of::<f32>()))
-        .ok_or(CoreError::ResourceSizeOverflow {
-            operation: "shot probability backing",
-        })?;
-    let row_words = classical_words
-        .checked_add(2)
-        .ok_or(CoreError::ResourceSizeOverflow {
-            operation: "shot aggregation row words",
-        })?;
-    let row_bytes = shots
-        .checked_mul(row_words)
-        .and_then(|value| value.checked_mul(std::mem::size_of::<u32>()))
-        .ok_or(CoreError::ResourceSizeOverflow {
-            operation: "shot aggregation backing",
-        })?;
-    let shot_u32_bytes =
-        shots
-            .checked_mul(std::mem::size_of::<u32>())
-            .ok_or(CoreError::ResourceSizeOverflow {
-                operation: "shot u32 buffer bytes",
-            })?;
-    let outcome_bytes = checked_allocation_bytes(
-        shots,
-        measurement_outcome_words(max_outcomes) * std::mem::size_of::<u32>(),
-        "shot selected outcome bytes",
-    )?;
-    Ok(MetalShotDeviceLayout {
-        state_len,
-        classical_limbs,
-        classical_words,
-        logical_state_bytes,
-        stride_bytes,
-        stride_elems,
-        state_bytes,
-        classical_bytes,
-        probability_bytes,
-        row_words,
-        row_bytes,
-        shot_u32_bytes,
-        outcome_bytes,
-    })
 }
 
 pub(super) fn checked_shot_readback_layout(
@@ -315,43 +203,6 @@ pub(super) fn checked_allocation_bytes(
     element_count
         .checked_mul(element_bytes)
         .ok_or(CoreError::ResourceSizeOverflow { operation })
-}
-
-pub(super) fn checked_shot_view(
-    backing: &cubecl::server::Handle,
-    shot: usize,
-    stride_bytes: usize,
-    logical_bytes: usize,
-    backing_bytes: usize,
-) -> Result<cubecl::server::Handle, CoreError> {
-    let start = shot
-        .checked_mul(stride_bytes)
-        .ok_or(CoreError::ResourceSizeOverflow {
-            operation: "metal shot row offset",
-        })?;
-    let end = backing_bytes
-        .checked_sub(start)
-        .and_then(|remaining| remaining.checked_sub(logical_bytes))
-        .ok_or(CoreError::ResourceSizeOverflow {
-            operation: "metal shot row bounds",
-        })?;
-    let start = u64::try_from(start).map_err(|_| CoreError::ResourceSizeOverflow {
-        operation: "metal shot row offset conversion",
-    })?;
-    let end = u64::try_from(end).map_err(|_| CoreError::ResourceSizeOverflow {
-        operation: "metal shot row end conversion",
-    })?;
-    let view = backing.clone().offset_start(start).offset_end(end);
-    let expected_bytes =
-        u64::try_from(logical_bytes).map_err(|_| CoreError::ResourceSizeOverflow {
-            operation: "metal shot row size conversion",
-        })?;
-    if view.size_in_used() != expected_bytes {
-        return Err(CoreError::BackendExecutionFailed(
-            "metal shot row view has an unexpected size".to_owned(),
-        ));
-    }
-    Ok(view)
 }
 
 pub(super) fn logical_lanes(value: u64) -> LogicalIndexLanes {
@@ -539,82 +390,6 @@ mod tests {
         },
         statevector::{logical_qubit_mask, Precision},
     };
-
-    #[test]
-    fn shot_layout_checks_padded_rows_and_all_concrete_buffer_sizes() {
-        let layout = checked_shot_device_layout(1, 65, 3, 1, 256).unwrap();
-        assert_eq!(layout.state_len, 2);
-        assert_eq!(layout.logical_state_bytes, 8);
-        assert_eq!(layout.stride_bytes, 256);
-        assert_eq!(layout.stride_elems, 64);
-        assert_eq!(layout.state_bytes, 768);
-        assert_eq!(layout.classical_limbs, 2);
-        assert_eq!(layout.classical_words, 4);
-        assert_eq!(layout.classical_bytes, 48);
-        assert_eq!(layout.probability_bytes, 24);
-        assert_eq!(layout.row_words, 6);
-        assert_eq!(layout.row_bytes, 72);
-        assert_eq!(layout.shot_u32_bytes, 12);
-        assert_eq!(layout.outcome_bytes, 12);
-    }
-
-    #[cfg(target_pointer_width = "64")]
-    #[test]
-    fn shot_device_layout_wide_results_use_two_words_without_allocating_state() {
-        let narrow = checked_shot_device_layout(33, 66, 2, 32, 256).unwrap();
-        let wide = checked_shot_device_layout(33, 66, 2, 33, 256).unwrap();
-        assert_eq!((narrow.shot_u32_bytes, narrow.outcome_bytes), (8, 8));
-        assert_eq!((wide.shot_u32_bytes, wide.outcome_bytes), (8, 16));
-        assert_eq!(
-            (wide.state_bytes, wide.probability_bytes),
-            (1 << 36, 1 << 36)
-        );
-        assert_eq!(
-            preflight_allocation(
-                wide.state_bytes,
-                MetalResourceLimits {
-                    max_allocation_bytes: 1 << 30,
-                    alignment_bytes: 256,
-                },
-            ),
-            Err(CoreError::ResourceLimitExceeded {
-                requested_bytes: 1 << 36,
-                limit_bytes: 1 << 30,
-            })
-        );
-    }
-
-    #[test]
-    fn shot_layout_rejects_non_f32_alignment_and_checked_size_overflow() {
-        assert_eq!(
-            checked_shot_device_layout(1, 1, 1, 1, 2),
-            Err(CoreError::BackendExecutionFailed(
-                "metal shot alignment is not compatible with f32 state rows".to_owned(),
-            ))
-        );
-        assert_eq!(
-            checked_shot_device_layout(1, 1, usize::MAX, 1, 4),
-            Err(CoreError::ResourceSizeOverflow {
-                operation: "shot state backing",
-            })
-        );
-    }
-
-    #[test]
-    fn shot_resource_preflight_applies_the_explicit_limit_to_padded_backings() {
-        let layout = checked_shot_device_layout(1, 1, 3, 1, 256).unwrap();
-        let limits = MetalResourceLimits {
-            max_allocation_bytes: 512,
-            alignment_bytes: 256,
-        };
-        assert_eq!(
-            preflight_allocation(layout.state_bytes, limits),
-            Err(CoreError::ResourceLimitExceeded {
-                requested_bytes: 768,
-                limit_bytes: 512,
-            })
-        );
-    }
 
     #[test]
     fn shot_readback_layout_is_metadata_plus_compact_final_prefix_only() {

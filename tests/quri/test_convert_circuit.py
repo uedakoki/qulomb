@@ -1,5 +1,6 @@
 import os
 import re
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -9,6 +10,7 @@ from qulomb_quri import (
     CircuitConversionError,
     UnsupportedGateError,
     convert_circuit,
+    convert_gate,
     convert_parametric_circuit,
 )
 from qulomb_quri._generated_gate_compatibility import (
@@ -17,7 +19,7 @@ from qulomb_quri._generated_gate_compatibility import (
     QURI_GATE_SPECS,
     CompatibilityClass,
 )
-from quri_parts.circuit import QuantumCircuit, QuantumGate
+from quri_parts.circuit import QuantumCircuit, QuantumGate, gate_names
 
 _INVALID_QURI_PARAM_OBJECT = object()
 _CUDA_HOST = pytest.mark.skipif(
@@ -203,7 +205,10 @@ def test_quri_catalog_is_the_converter_dispatch_metadata() -> None:
     }
 
     assert direct_specs.keys() == DIRECT_CONCRETE_QURI_NAMES
-    assert len(direct_specs) == 42
+    assert len(direct_specs) == 43
+    # The released circuit package predates the SDK's Permutation factory.
+    sdk_only = set() if hasattr(gate_names, "Permutation") else {"Permutation"}
+    assert QURI_GATE_SPECS.keys() - sdk_only == gate_names.GATE_NAMES
     assert all(spec.builder_method is not None for spec in direct_specs.values())
     assert EXPLICITLY_UNSUPPORTED_QURI_NAMES == {"Measurement"}  # noqa: SIM300
 
@@ -572,6 +577,22 @@ def test_reject_invalid_concrete_quri_qubit_indices_with_gate_context(
     assert excinfo.value.__cause__ is None
 
 
+def test_qubit_index_conversion_reports_first_invalid_subclass_after_usize_bounds() -> None:
+    class InvalidIndex(int):
+        def __int__(self) -> int:
+            raise RuntimeError("int boom")
+
+    maximum = (1 << (np.dtype(np.uintp).itemsize * 8)) - 1
+    gate = SimpleNamespace(
+        name="Pauli", target_indices=(0, maximum, InvalidIndex(1), True), control_indices=()
+    )
+
+    with pytest.raises(
+        CircuitConversionError, match="target index 2 must be a non-negative integer"
+    ):
+        convert_circuit(_duck_quri_circuit(gate))
+
+
 def test_reject_invalid_concrete_quri_qubit_index_when_int_conversion_raises() -> None:
     from numbers import Integral
 
@@ -843,6 +864,11 @@ def test_reject_unreadable_concrete_quri_parameters_with_gate_context(
     )
 
 
+def test_missing_classical_width_defaults_to_zero() -> None:
+    source = SimpleNamespace(qubit_count=2, gates=())
+    assert convert_circuit(source).n_clbits == 0
+
+
 def test_reject_invalid_quri_circuit_width_as_conversion_error() -> None:
     source = type("MalformedCircuit", (), {"qubit_count": 0, "gates": ()})()
 
@@ -1088,7 +1114,8 @@ def test_convert_parametric_families_preserve_concrete_structure_and_order(
     from quri_parts.circuit import LinearMappedParametricQuantumCircuit
 
     class RecordingBuilder:
-        def __init__(self, n_qubits: int) -> None:
+        def __init__(self, n_qubits: int, n_clbits: int) -> None:
+            self.n_clbits = n_clbits
             self.n_qubits = n_qubits
             self.gates: list[tuple[str, tuple[object, ...]]] = []
 
@@ -1135,6 +1162,7 @@ def test_convert_parametric_families_preserve_concrete_structure_and_order(
         swapped = convert_parametric_circuit(source, (values[1], values[0]))
 
     assert actual.n_qubits == expected.n_qubits == 3
+    assert actual.n_clbits == expected.n_clbits == swapped.n_clbits == 0
     assert len(actual.gates) == len(expected.gates) == 3
     assert actual.gates == expected.gates == expected_gates
     assert swapped.n_qubits == 3
@@ -1491,6 +1519,7 @@ def test_convert_quri_arbitrary_arity_unitary_cuda_parity() -> None:
     "source",
     [
         object(),
+        SimpleNamespace(qubit_count=1, cbit_count=-1, gates=()),
         type("MalformedCircuit", (), {"qubit_count": 1, "gates": 1})(),
         type(
             "MalformedCircuit",
@@ -1758,6 +1787,65 @@ def _multi_controlled_quri_circuit(
     return source
 
 
+@pytest.mark.parametrize(
+    "source",
+    [
+        _single_qubit_gate_circuit("add_RX_gate", -0.42),
+        _multi_controlled_quri_circuit("MCRY", params=(0.37,)),
+        _unitary_matrix_gate_circuit(),
+    ],
+    ids=["rotation", "multi-controlled", "matrix"],
+)
+def test_convert_gate_appends_in_order_like_convert_circuit(source: QuantumCircuit) -> None:
+    builder = CircuitBuilder(source.qubit_count, n_clbits=1).x(0)
+    for gate in source.gates:
+        assert convert_gate(gate, builder) is builder
+    actual = builder.h(0).build()
+    assert actual.n_clbits == 1
+
+    reference = QuantumCircuit(source.qubit_count)
+    reference.add_X_gate(0)
+    reference.extend(source)
+    reference.add_H_gate(0)
+    simulator = Simulator(device="cpu")
+    np.testing.assert_allclose(
+        simulator.run(actual).to_numpy(),
+        simulator.run(convert_circuit(reference)).to_numpy(),
+        atol=1e-6,
+    )
+
+
+@pytest.mark.parametrize(
+    ("gate", "error"),
+    [
+        (SimpleNamespace(name="ParametricRX"), UnsupportedGateError),
+        (SimpleNamespace(name="Measurement"), UnsupportedGateError),
+        (SimpleNamespace(name="Unknown"), UnsupportedGateError),
+        (SimpleNamespace(name="X", target_indices=(-1,)), CircuitConversionError),
+        (QuantumGate("Identity", (2,)), CircuitConversionError),
+        (QuantumGate("CNOT", (0,), (2,)), CircuitConversionError),
+        (
+            SimpleNamespace(
+                name="Permutation",
+                target_indices=(0,),
+                control_indices=(1,),
+                control_values=(0,),
+                permutation=SimpleNamespace(table=(1, 0), diagonal=(1, 0)),
+            ),
+            CircuitConversionError,
+        ),
+    ],
+)
+def test_convert_gate_rejects_like_convert_circuit_without_appending(gate, error) -> None:
+    builder = CircuitBuilder(2, n_clbits=1).x(0)
+    reference = _capture_convert_circuit_exception(_duck_quri_circuit(gate, qubit_count=2))
+    with pytest.raises(error) as raised:
+        convert_gate(gate, builder)
+    assert type(raised.value) is type(reference) is error
+    state = Simulator(device="cpu").run(builder.x(1).build()).to_numpy()
+    np.testing.assert_array_equal(state, [0, 0, 0, 1])
+
+
 def _apply_single_qubit_oracle(initial: np.ndarray, target: int, matrix: np.ndarray) -> np.ndarray:
     expected = initial.copy()
     for base in range(initial.size):
@@ -1991,6 +2079,41 @@ def test_quri_pauli_rotation_mixed_pair_and_diagonal_phase(
         np.testing.assert_allclose(result.to_numpy(), expected, atol=tolerance, rtol=0)
 
 
+@pytest.mark.parametrize(
+    ("name", "params", "amplitude"), [("Pauli", (), 1j), ("PauliRotation", (np.pi,), 1)]
+)
+def test_convert_pauli_accepts_mixed_integral_ids(
+    name: str, params: tuple[float, ...], amplitude: complex
+) -> None:
+    gate = SimpleNamespace(
+        name=name, target_indices=(2, 0, 1), pauli_ids=(np.int64(2), 3, np.uint8(1)), params=params
+    )
+    circuit = convert_circuit(_duck_quri_circuit(gate, qubit_count=3))
+    expected = np.zeros(8, dtype=np.complex128)
+    expected[6] = amplitude
+    np.testing.assert_allclose(
+        Simulator(device="cpu", precision="f64").run(circuit).to_numpy(), expected, atol=1e-13
+    )
+
+
+class _ExplodingPauliId(int):
+    def __hash__(self) -> int:
+        raise RuntimeError("hash failed")
+
+
+@pytest.mark.parametrize(("name", "params"), [("Pauli", ()), ("PauliRotation", (np.pi,))])
+@pytest.mark.parametrize("invalid_id", [0, 4, True, [], 1.0, np.bool_(True), _ExplodingPauliId(1)])
+def test_convert_pauli_rejects_invalid_quri_ids_in_mixed_sequence(
+    name: str, params: tuple[float, ...], invalid_id: object
+) -> None:
+    gate = SimpleNamespace(
+        name=name, target_indices=(2, 0, 1), pauli_ids=(1, invalid_id, 3), params=params
+    )
+
+    with pytest.raises(CircuitConversionError, match="Pauli targets and pauli_ids"):
+        convert_circuit(_duck_quri_circuit(gate, qubit_count=3))
+
+
 @pytest.mark.parametrize("invalid_id", [0, 4, True, []])
 def test_convert_pauli_rejects_invalid_quri_ids(invalid_id: object) -> None:
     gate = type(
@@ -2001,3 +2124,79 @@ def test_convert_pauli_rejects_invalid_quri_ids(invalid_id: object) -> None:
 
     with pytest.raises(CircuitConversionError, match="Pauli targets and pauli_ids"):
         convert_circuit(_duck_quri_circuit(gate))
+
+
+def test_compiled_snapshot_survives_edits_and_reuses_conversion(monkeypatch):
+    from qulomb_quri import compile_circuit, create_vector_estimator, create_vector_sampler
+    from quri_parts.core.operator import pauli_label
+    from quri_parts.core.state import GeneralCircuitQuantumState
+
+    circuit = QuantumCircuit(2)
+    circuit.add_X_gate(1)
+    sample = create_vector_sampler(device="cpu", seed=12)
+    expected = sample(circuit, 9)
+    estimator = create_vector_estimator(device="cpu")
+    observable = pauli_label("Z1")
+    expected_estimate = estimator(observable, GeneralCircuitQuantumState(2, circuit))
+
+    compiled = compile_circuit(circuit)
+    snapshot = convert_circuit(compiled)
+    circuit.add_X_gate(0)
+    assert sample(circuit, 9) == {3: 9}
+    with pytest.raises(AttributeError):
+        compiled.add_X_gate(0)
+
+    def reject_conversion(*args, **kwargs):
+        pytest.fail("compiled circuit was converted again")
+
+    monkeypatch.setattr(quri_convert, "_convert_circuit", reject_conversion)
+    with estimator:
+        for _ in range(2):
+            assert convert_circuit(compiled) is snapshot
+            assert sample(compiled, 9) == expected == {2: 9}
+            state = GeneralCircuitQuantumState(2, compiled)
+            assert estimator(observable, state) == expected_estimate
+            assert expected_estimate.value == -1
+
+
+def test_compile_rejects_shot_only_gate():
+    from qulomb_quri import compile_circuit
+
+    circuit = QuantumCircuit(1, 1)
+    circuit.measure(0, 0)
+    with pytest.raises(UnsupportedGateError, match="Measurement"):
+        compile_circuit(circuit)
+
+
+def test_compiled_copy_and_unbound_mutation():
+    import copy
+    import pickle
+
+    from qulomb_quri import compile_circuit, create_vector_sampler
+
+    source = QuantumCircuit(1)
+    source.add_X_gate(0)
+    compiled = compile_circuit(source)
+    sample = create_vector_sampler(device="cpu")
+    for clone in (copy.deepcopy(compiled), pickle.loads(pickle.dumps(compiled))):
+        assert sample(clone, 3) == {1: 3}
+    QuantumCircuit.add_X_gate(compiled, 0)
+    with pytest.raises(CircuitConversionError, match="modified"):
+        sample(compiled, 3)
+    with pytest.raises(CircuitConversionError, match="modified"):
+        compiled.freeze()
+
+
+def test_compiled_estimator_cache_rejects_unbound_mutation():
+    from qulomb_quri import compile_circuit, create_vector_estimator
+    from quri_parts.core.operator import pauli_label
+    from quri_parts.core.state import GeneralCircuitQuantumState
+
+    compiled = compile_circuit(QuantumCircuit(1))
+    state = GeneralCircuitQuantumState(1, compiled)
+    z = pauli_label("Z0")
+    with create_vector_estimator(device="cpu") as estimate:
+        assert estimate(z, state).value == 1
+        QuantumCircuit.add_X_gate(compiled, 0)
+        with pytest.raises(CircuitConversionError, match="modified"):
+            estimate(z, state)

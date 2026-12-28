@@ -231,6 +231,53 @@ fn bounded_norm_contribution_f64(re: f64, im: f64) -> Option<f64> {
     }
 }
 
+#[cfg(kani)]
+#[kani::proof]
+fn f64_bounded_norm_contribution_is_nonnegative_and_finite() {
+    let re: f64 = kani::any();
+    let im: f64 = kani::any();
+    kani::assume(re.is_finite() && im.is_finite());
+    let absolute_bits = |value: f64| value.to_bits() & (u64::MAX >> 1);
+    let bound = 0x4000_0000_0000_0000; // binary64 encoding of 2
+    let within_bound = absolute_bits(re).max(absolute_bits(im)) <= bound;
+    let contribution = bounded_norm_contribution_f64(re, im);
+    assert_eq!(contribution.is_some(), within_bound);
+    if let Some(contribution) = contribution {
+        assert!((0.0..=8.0).contains(&contribution));
+    }
+    kani::cover!(absolute_bits(re) == bound && absolute_bits(im) == bound);
+    kani::cover!(!within_bound);
+}
+
+#[cfg(kani)]
+#[kani::proof]
+#[kani::unwind(36)] // For comparing validation messages.
+fn f64_initial_state_rejects_overflowing_squares_in_input_order() {
+    let bits: u64 = kani::any();
+    let exponent = (bits >> 52) & 0x7ff;
+    // All finite binary64 amplitudes with magnitude at least 2^512.
+    kani::assume((1535..2047).contains(&exponent));
+    let large = f64::from_bits(bits);
+    let trailing = if kani::any() { 0.0 } else { f64::NAN };
+    let outside_shape: bool = kani::any();
+    let expected = if outside_shape {
+        "initial_state shape must be (2**n,)"
+    } else if trailing.is_nan() {
+        "initial_state values must be finite"
+    } else {
+        "initial_state must be normalized"
+    };
+    let values = [(large, 0.0), (trailing, 0.0)];
+    let len = if outside_shape { 1 } else { 2 };
+    kani::cover!(exponent == 1535 && !outside_shape && trailing == 0.0);
+    kani::cover!(!outside_shape && trailing.is_nan());
+    kani::cover!(outside_shape && trailing.is_nan());
+    assert_eq!(
+        validate_interleaved_f64(values.into_iter(), len),
+        Err(CoreError::InvalidInput(expected)),
+    );
+}
+
 /// Validate an interleaved single-precision statevector before ownership
 /// transfer into the structure-of-arrays execution representation.
 ///
@@ -329,6 +376,17 @@ fn host_plan_key_with_fusion(
             Some(LoweringCapability::SequentialSingleQubitF64),
             StaticCapability::CpuDiagonal,
         ),
+        #[cfg(any(feature = "cuda", all(feature = "vulkan", target_os = "linux")))]
+        PlanBackendKind::Gpu(_) => (
+            false,
+            fusion_override
+                .filter(|enabled| *enabled)
+                .map(|_| match precision {
+                    Precision::F32 => LoweringCapability::SequentialSingleQubit,
+                    Precision::F64 => LoweringCapability::SequentialSingleQubitF64,
+                }),
+            StaticCapability::CpuDiagonal,
+        ),
         PlanBackendKind::CpuDirect => (false, None, StaticCapability::None),
         #[cfg(all(feature = "vulkan", target_os = "linux"))]
         PlanBackendKind::VulkanDirect => (false, None, StaticCapability::None),
@@ -387,6 +445,9 @@ pub(crate) struct HostPlan {
     unitary_staging_bytes: usize,
     unitary_matrix_bytes: usize,
     unitary_target_bytes: usize,
+    cpu_gate_scratch: StorageAllocationSummary,
+    #[cfg(any(feature = "cuda", all(feature = "vulkan", target_os = "linux")))]
+    gate_device_bytes: usize,
     #[cfg(feature = "cuda")]
     cuda_fused_operations: Option<Vec<LoweredOperation>>,
 }
@@ -403,6 +464,84 @@ fn largest_unitary(circuit: &Circuit, generic_arity: usize) -> Option<(usize, bo
             _ => None,
         })
         .max()
+}
+
+pub(super) fn cpu_gate_scratch(
+    circuit: &Circuit,
+    backend: &PlanBackend,
+    precision: Precision,
+) -> Result<StorageAllocationSummary, CoreError> {
+    Ok(gate_scratch(circuit, backend, precision)?.0)
+}
+
+// The execution peak includes host staging. Only the second value counts
+// against the GPU's memory budget.
+pub(super) fn gate_scratch(
+    circuit: &Circuit,
+    backend: &PlanBackend,
+    precision: Precision,
+) -> Result<(StorageAllocationSummary, usize), CoreError> {
+    const OVERFLOW: CoreError = CoreError::ResourceSizeOverflow {
+        operation: "gate buffers",
+    };
+    let operations = match backend {
+        PlanBackend::CpuSequential(operations) => operations.as_slice(),
+        #[cfg(any(feature = "cuda", all(feature = "vulkan", target_os = "linux")))]
+        PlanBackend::Gpu(ops) => ops.as_deref().unwrap_or_default(),
+        PlanBackend::CpuDirect => &[],
+        _ => return Ok((StorageAllocationSummary::default(), 0)),
+    };
+    if circuit.gates().is_empty() {
+        return Ok((StorageAllocationSummary::default(), 0));
+    }
+    let scalar = precision.scalar_bytes();
+    let max_run = operations
+        .iter()
+        .filter_map(|op| match op {
+            LoweredOperation::DiagonalRun(run) => Some(run.gates().len()),
+            _ => None,
+        })
+        .max()
+        .unwrap_or(0);
+    // Each diagonal run owns the descriptors and both phase planes on the
+    // host and in the runtime. Only one run is encoded at a time.
+    let selectors = max_run.checked_mul(7 * size_of::<u32>()).ok_or(OVERFLOW)?;
+    let phase = max_run.checked_mul(4 * scalar).ok_or(OVERFLOW)?;
+    let diagonal = selectors
+        .checked_add(phase)
+        .and_then(|n| n.checked_add(phase))
+        .and_then(|n| n.checked_mul(2))
+        .ok_or(OVERFLOW)?;
+    let mut largest = selectors.max(phase);
+    let mut unitary = 0;
+    let mut device_bytes = diagonal / 2;
+    // Widths one and two are passed as scalars. Wider matrices use two
+    // uploaded planes, one reusable conversion plane, and two pairs of masks.
+    if let Some((arity, _)) = largest_unitary(circuit, 3) {
+        let pair =
+            ResourceEstimate::for_statevector(circuit.n_qubits(), precision)?.persistent_bytes();
+        let dim = state_len(arity)?;
+        let matrix = dim
+            .checked_mul(dim)
+            .and_then(|n| n.checked_mul(scalar))
+            .ok_or(OVERFLOW)?;
+        let mask = arity.checked_mul(size_of::<u32>()).ok_or(OVERFLOW)?;
+        unitary = matrix
+            .checked_mul(3)
+            .and_then(|n| n.checked_add(mask.checked_mul(4)?))
+            .and_then(|n| n.checked_add(pair))
+            .ok_or(OVERFLOW)?;
+        // The conversion plane and one copy of each mask stay on the host.
+        device_bytes = device_bytes.max(unitary - matrix - 2 * mask);
+        largest = largest.max(matrix).max(mask);
+    }
+    Ok((
+        StorageAllocationSummary {
+            total_bytes: diagonal.max(unitary),
+            largest_bytes: largest,
+        },
+        device_bytes,
+    ))
 }
 
 // Only the requested capacities are known before building the snapshot.
@@ -445,6 +584,20 @@ impl HostPlan {
         let mut observed_planning_metrics = None;
         #[cfg_attr(not(feature = "cuda"), allow(unused_mut))]
         let (backend, mut planned_storage) = match key.backend {
+            #[cfg(any(feature = "cuda", all(feature = "vulkan", target_os = "linux")))]
+            PlanBackendKind::Gpu(_) => {
+                if let Some(capability) = key.lowering {
+                    let planned = plan_operations(&circuit, &CpuDiagonalCapability)?;
+                    observed_planning_metrics = Some(planning_metrics(&planned));
+                    let storage = planned_storage_summary(&planned)?;
+                    (
+                        PlanBackend::Gpu(Some(lower_operations(&planned, capability)?)),
+                        storage,
+                    )
+                } else {
+                    (PlanBackend::Gpu(None), StorageAllocationSummary::default())
+                }
+            }
             PlanBackendKind::CpuDirect => {
                 (PlanBackend::CpuDirect, StorageAllocationSummary::default())
             }
@@ -507,6 +660,12 @@ impl HostPlan {
             None
         };
         let lowered_storage = match &backend {
+            #[cfg(any(feature = "cuda", all(feature = "vulkan", target_os = "linux")))]
+            PlanBackend::Gpu(ops) => ops
+                .as_ref()
+                .map(lowered_storage_summary)
+                .transpose()?
+                .unwrap_or_default(),
             PlanBackend::CpuSequential(ops) | PlanBackend::MetalFused(ops) => {
                 lowered_storage_summary(ops)?
             }
@@ -604,6 +763,10 @@ impl HostPlan {
                     })?,
             };
         }
+        let (cpu_gate_scratch, gate_device_bytes) =
+            gate_scratch(&circuit, &backend, key.precision)?;
+        #[cfg(not(any(feature = "cuda", all(feature = "vulkan", target_os = "linux"))))]
+        let _ = gate_device_bytes;
         let snapshot_bytes = circuit.snapshot_storage_bytes()?;
         #[cfg(test)]
         source.record_host_plan_build();
@@ -623,6 +786,9 @@ impl HostPlan {
             unitary_staging_bytes,
             unitary_matrix_bytes,
             unitary_target_bytes,
+            cpu_gate_scratch,
+            #[cfg(any(feature = "cuda", all(feature = "vulkan", target_os = "linux")))]
+            gate_device_bytes,
             #[cfg(feature = "cuda")]
             cuda_fused_operations,
         })
@@ -684,6 +850,49 @@ pub(crate) struct ExecutionPlan<'a> {
 }
 
 impl<'a> ExecutionPlan<'a> {
+    pub(super) fn new_cpu_pauli(
+        circuit: &Circuit,
+        options: RunOptions<'a>,
+        backend: PlanBackendKind,
+        terms: usize,
+        scalar: bool,
+    ) -> Result<Self, CoreError> {
+        let output =
+            terms
+                .checked_mul(size_of::<f64>())
+                .ok_or(CoreError::ResourceSizeOverflow {
+                    operation: "reduction output length * element size",
+                })?;
+        let masks =
+            terms
+                .checked_mul(size_of::<[u32; 5]>())
+                .ok_or(CoreError::ResourceSizeOverflow {
+                    operation: "CPU Pauli mask bytes",
+                })?;
+        // Batch results are reserved on the host before gate execution. The
+        // scalar path keeps its host mask and result on the stack.
+        let host_output = (!scalar).then_some(DeviceAllocationMember::Output(output));
+        let reduction = StorageAllocationSummary {
+            total_bytes: output
+                .checked_add(masks)
+                .and_then(|n| n.checked_add(if scalar { 0 } else { masks }))
+                .ok_or(CoreError::ResourceSizeOverflow {
+                    operation: "CPU Pauli reduction buffers",
+                })?,
+            largest_bytes: output.max(masks),
+        };
+        Self::new_with_readback_and_output_phase_and_fusion(
+            circuit,
+            options,
+            backend,
+            host_output.as_slice(),
+            PlanReadback::NoReadback,
+            false,
+            None,
+            reduction,
+        )
+    }
+
     pub(crate) fn new_metal_shots(
         circuit: &Circuit,
         shots: usize,
@@ -778,7 +987,7 @@ impl<'a> ExecutionPlan<'a> {
         )
     }
 
-    #[cfg(feature = "cuda")]
+    #[cfg(any(feature = "cuda", all(feature = "vulkan", target_os = "linux")))]
     pub(crate) fn new_with_readback_and_fusion(
         circuit: &Circuit,
         options: RunOptions<'a>,
@@ -795,6 +1004,7 @@ impl<'a> ExecutionPlan<'a> {
             readback,
             false,
             Some(gate_fusion),
+            StorageAllocationSummary::default(),
         )
     }
 
@@ -838,9 +1048,11 @@ impl<'a> ExecutionPlan<'a> {
             readback,
             pre_dispatch_outputs,
             fusion_override,
+            StorageAllocationSummary::default(),
         )
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn new_with_readback_and_output_phase_and_fusion(
         circuit: &Circuit,
         options: RunOptions<'a>,
@@ -849,6 +1061,7 @@ impl<'a> ExecutionPlan<'a> {
         readback: PlanReadback,
         pre_dispatch_outputs: bool,
         fusion_override: Option<bool>,
+        cpu_reduction: StorageAllocationSummary,
     ) -> Result<Self, CoreError> {
         // This is the single semantic validation/capability boundary.  It
         // precedes every snapshot, planner, and backend/device allocation.
@@ -1078,9 +1291,14 @@ impl<'a> ExecutionPlan<'a> {
             device_lifetime_groups(&device_allocations)?;
         // The plan remains live while gates are dispatched, but is dropped by
         // `execute_plan_to_device` before reduction/readback starts.
+        let gate_workspace = match backend {
+            #[cfg(any(feature = "cuda", all(feature = "vulkan", target_os = "linux")))]
+            PlanBackend::Gpu(_) => host.cpu_gate_scratch.total_bytes,
+            _ => scratch,
+        };
         let gate_phase = plan_host
             .checked_add(device_state)
-            .and_then(|sum| sum.checked_add(scratch))
+            .and_then(|sum| sum.checked_add(gate_workspace))
             .and_then(|sum| sum.checked_add(host.unitary_staging_bytes))
             .and_then(|sum| sum.checked_add(if pre_dispatch_outputs { output } else { 0 }))
             .ok_or(CoreError::ResourceSizeOverflow {
@@ -1108,8 +1326,22 @@ impl<'a> ExecutionPlan<'a> {
             backend,
             PlanBackend::CpuSequential(_) | PlanBackend::CpuDirect
         ) {
+            // Gates and reductions upload separate copies of the host state,
+            // but never at the same time. CPU readback aliases the pool buffer.
+            let resident = if circuit.gates().is_empty() && cpu_reduction.total_bytes == 0 {
+                0
+            } else {
+                ResourceEstimate::for_statevector(circuit.n_qubits(), options.precision)?
+                    .persistent_bytes()
+            };
+            let cpu_scratch = host
+                .cpu_gate_scratch
+                .total_bytes
+                .max(cpu_reduction.total_bytes);
             plan_host
                 .checked_add(host_output)
+                .and_then(|sum| sum.checked_add(resident))
+                .and_then(|sum| sum.checked_add(cpu_scratch))
                 .ok_or(CoreError::ResourceSizeOverflow {
                     operation: "CPU plan and output lifetime sum",
                 })?
@@ -1138,6 +1370,8 @@ impl<'a> ExecutionPlan<'a> {
             .fold(host_output_largest, usize::max)
             .max(reduction_peak.1)
             .max(readback_largest)
+            .max(host.cpu_gate_scratch.largest_bytes)
+            .max(cpu_reduction.largest_bytes)
             .max(
                 host_allocations
                     .iter()
@@ -1196,6 +1430,14 @@ impl<'a> ExecutionPlan<'a> {
     pub(crate) fn planning_metrics(&self) -> Option<PlanningMetrics> {
         self.host.planning_metrics
     }
+    #[cfg(any(feature = "cuda", all(feature = "vulkan", target_os = "linux")))]
+    pub(super) fn gate_device_storage(&self) -> (usize, usize) {
+        (
+            self.host.cpu_gate_scratch.largest_bytes,
+            self.host.gate_device_bytes,
+        )
+    }
+
     pub(crate) fn device_allocations(&self) -> &[DeviceAllocationMember] {
         &self.device_allocations
     }

@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
+from cmath import exp
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from math import isfinite
 from numbers import Integral, Real
 from operator import index as operator_index
 from struct import calcsize
+from types import MappingProxyType
 from typing import SupportsFloat, SupportsIndex, cast
 
 from qulomb import Circuit, CircuitBuilder, InvalidCircuitError
+from quri_parts.circuit import ImmutableQuantumCircuit, QuantumCircuit, QuantumGate, UnitaryMatrix
 
 from ._generated_gate_compatibility import (
     BIND_TO_CONCRETE_QURI_NAMES,
@@ -27,6 +30,7 @@ from .errors import (
     _safe_value_summary as _safe_quri_value_summary,
 )
 
+_PAULI_LABELS = MappingProxyType({1: "X", 2: "Y", 3: "Z"})
 _USIZE_MAX = (1 << (calcsize("P") * 8)) - 1
 _BIND_TO_CONCRETE_PARAMETRIC_NAMES = frozenset(name.upper() for name in BIND_TO_CONCRETE_QURI_NAMES)
 
@@ -77,6 +81,62 @@ def _matrix_for_multi_controlled(name: str, parameters: tuple[float, ...]) -> li
 
         return [[1, 0], [0, cmath.exp(1j * parameters[0])]]
     raise CircuitConversionError(f"unsupported QURI multi-controlled gate: {name}")
+
+
+def _multi_controlled_gate(
+    targets: list[int],
+    controls: list[int],
+    matrix: list[list[complex]],
+    source: tuple[str, tuple[float, ...]] | None,
+) -> QuantumGate:
+    if source is not None:
+        name, params = source
+        if _matrix_for_multi_controlled(name, params) == matrix:
+            return QuantumGate(name, targets, controls, params=params)
+    else:
+        for name, spec in QURI_GATE_SPECS.items():
+            if (
+                name.startswith("MC")
+                and not spec.parameter_shape
+                and _matrix_for_multi_controlled(name, ()) == matrix
+            ):
+                return QuantumGate(name, targets, controls)
+    raise UnsupportedGateError("cannot exactly represent MultiControlled matrix in QURI")
+
+
+def circuit_from_qulomb(circuit: Circuit) -> ImmutableQuantumCircuit:
+    """Copy a concrete Qulomb circuit into an immutable QURI circuit.
+
+    Global phase is preserved by a scalar unitary on qubit zero. Measurement
+    and multi-controlled matrices without an exact named QURI representation
+    raise `UnsupportedGateError`.
+    """
+    if not isinstance(circuit, Circuit):
+        raise CircuitConversionError("expected an immutable Qulomb Circuit")
+    result = QuantumCircuit(circuit.n_qubits, circuit.n_clbits)
+    records, controlled_sources = circuit._gate_records()
+    sources = iter(controlled_sources)
+    for name, targets, controls, params, paulis, entries in records:
+        if name == "Measurement":
+            raise UnsupportedGateError("Measurement is only supported by the shot runner")
+        if name == "GlobalPhase":
+            scalar = exp(1j * params[0])
+            gate = UnitaryMatrix([0], [[scalar, 0], [0, scalar]])
+        elif name in {"UnitaryMatrix", "MultiControlled"}:
+            dim = 1 << len(targets)
+            matrix = [
+                [complex(re, im) for re, im in entries[i : i + dim]]
+                for i in range(0, len(entries), dim)
+            ]
+            gate = (
+                UnitaryMatrix(targets, matrix)
+                if name == "UnitaryMatrix"
+                else _multi_controlled_gate(targets, controls, matrix, next(sources))
+            )
+        else:
+            gate = QuantumGate(name, targets, controls, params=params, pauli_ids=paulis)
+        result.add_gate(gate)
+    return result.freeze()
 
 
 def _arity_bounds(arity: int | tuple[int, int | None]) -> tuple[int, int | None]:
@@ -215,6 +275,107 @@ def _convert_simple_gate(
     return method(*controls, *targets, *parameters)
 
 
+def _controlled_matrix(
+    builder: CircuitBuilder,
+    controls: Sequence[int],
+    target: int,
+    matrix: object,
+    source: tuple[str, tuple[float, ...]] | None = None,
+) -> CircuitBuilder:
+    if controls:
+        return builder._multi_controlled(controls, target, matrix, source)
+    return builder.unitary_matrix([target], matrix)
+
+
+def _apply_to_pair(
+    builder: CircuitBuilder,
+    targets: tuple[int, ...],
+    controls: tuple[int, ...],
+    left: int,
+    right: int,
+    matrix: object,
+) -> None:
+    """Conjugate a one-bit operation to act on just two local basis states."""
+    difference = left ^ right
+    pivot = difference.bit_length() - 1
+    target = targets[pivot]
+    others = tuple(bit for i, bit in enumerate(targets) if i != pivot)
+    # CNOTs make the labels agree outside the pivot. Negative controls
+    # then select the common label without allocating a dense matrix.
+    flips = tuple(bit for i, bit in enumerate(targets[:pivot]) if difference >> i & 1)
+    common = right if left >> pivot & 1 else left
+    zeros = tuple(bit for i, bit in enumerate(targets) if i != pivot and not common >> i & 1)
+    for bit in flips:
+        builder.cnot(target, bit)
+    for bit in zeros:
+        builder.x(bit)
+    _controlled_matrix(builder, controls + others, target, matrix)
+    for bit in zeros:
+        builder.x(bit)
+    for bit in flips:
+        builder.cnot(target, bit)
+
+
+def _append_permutation(
+    builder: CircuitBuilder,
+    gate: GateLike,
+    targets: tuple[int, ...],
+    controls: tuple[int, ...],
+    circuit_gate_index: int,
+    qubit_count: int,
+) -> CircuitBuilder:
+    bits = targets + controls
+    if len(set(bits)) != len(bits) or max(bits) >= qubit_count:
+        raise _QuriPayloadError("targets and controls must be distinct and in range")
+    permutation = _require_attr(gate, "permutation", gate_name="Permutation")
+    table = _normalize_quri_qubit_indices(
+        _require_attr(permutation, "table", gate_name="Permutation"),
+        gate_name="Permutation",
+        circuit_gate_index=circuit_gate_index,
+        field="table",
+    )
+    if len(table) != 1 << len(targets) or len(set(table)) != len(table) or max(table) >= len(table):
+        raise _QuriPayloadError("expected a permutation of all target basis indices")
+    values = _normalize_quri_qubit_indices(
+        _require_attr(gate, "control_values", gate_name="Permutation"),
+        gate_name="Permutation",
+        circuit_gate_index=circuit_gate_index,
+        field="control value",
+    )
+    if len(values) != len(controls) or any(value > 1 for value in values):
+        raise _QuriPayloadError("expected one binary value per control")
+    diagonal = _require_attr(permutation, "diagonal", gate_name="Permutation")
+    phases: list[complex] = []
+    if diagonal is not None:
+        try:
+            phases = [complex(value) for value in cast(Iterable[complex], diagonal)]
+        except Exception as exc:
+            raise _QuriPayloadError("invalid phase diagonal") from exc
+        if len(phases) != len(table) or not all(abs(abs(z) - 1) <= 1e-6 for z in phases):
+            raise _QuriPayloadError("expected one unit phase per output")
+        phases = [z / abs(z) for z in phases]
+
+    zeros = tuple(bit for bit, value in zip(controls, values, strict=True) if not value)
+    for bit in zeros:
+        builder.x(bit)
+    # Each cycle (a b c ...) is the sequence of swaps (a b), (a c), ...
+    visited = bytearray(len(table))
+    for start, destination in enumerate(table):
+        if visited[start]:
+            continue
+        while destination != start:
+            _apply_to_pair(builder, targets, controls, start, destination, [[0, 1], [1, 0]])
+            visited[destination] = 1
+            destination = table[destination]
+    for index in range(0, len(phases), 2):
+        even, odd = phases[index : index + 2]
+        if even != 1 or odd != 1:
+            _apply_to_pair(builder, targets, controls, index, index + 1, [[even, 0], [0, odd]])
+    for bit in zeros:
+        builder.x(bit)
+    return builder
+
+
 def _convert_direct_gate(
     builder: CircuitBuilder,
     gate: GateLike,
@@ -224,6 +385,16 @@ def _convert_direct_gate(
     circuit_gate_index: int,
     qubit_count: int,
 ) -> CircuitBuilder:
+    if name == "Permutation":
+        targets = _read_and_validate_targets(
+            gate, name=name, spec=spec, circuit_gate_index=circuit_gate_index
+        )
+        controls = _read_and_validate_controls(
+            gate, name=name, spec=spec, circuit_gate_index=circuit_gate_index
+        )
+        return _append_permutation(
+            builder, gate, targets, controls, circuit_gate_index, qubit_count
+        )
     if spec.builder_method == "identity":
         targets = _read_and_validate_targets(
             gate, name=name, spec=spec, circuit_gate_index=circuit_gate_index
@@ -256,17 +427,18 @@ def _convert_direct_gate(
             raise CircuitConversionError(
                 f"invalid QURI gate payload for {name}: missing pauli_ids"
             ) from exc
-        pauli_map: Mapping[int, str] = {1: "X", 2: "Y", 3: "Z"}
         labels_list: list[str] = []
         for value in pauli_ids:
             try:
-                valid_id = not isinstance(value, bool) and isinstance(value, Integral)
-                label = pauli_map.get(cast(int, value), "") if valid_id else ""
+                valid_id = type(value) is int or (
+                    not isinstance(value, bool) and isinstance(value, Integral)
+                )
+                label = _PAULI_LABELS.get(cast(int, value), "") if valid_id else ""
             except Exception:  # noqa: BLE001 - foreign IDs must normalize to adapter errors
                 label = ""
             labels_list.append(label)
         labels = tuple(labels_list)
-        if not targets or len(labels) != len(targets) or any(not label for label in labels):
+        if not targets or len(labels) != len(targets) or not all(labels):
             raise _QuriPayloadError("Pauli targets and pauli_ids must have equal non-empty length")
         if name == "Pauli":
             return builder.pauli(targets, labels)
@@ -301,10 +473,12 @@ def _convert_direct_gate(
         parameters = _read_and_validate_parameters(
             gate, name=name, spec=spec, circuit_gate_index=circuit_gate_index
         )
-        # This is the single approved private bridge: the public builder has
-        # no multi-controlled matrix primitive yet.
-        return builder._multi_controlled(
-            controls, targets[0], _matrix_for_multi_controlled(name, parameters)
+        return _controlled_matrix(
+            builder,
+            controls,
+            targets[0],
+            _matrix_for_multi_controlled(name, parameters),
+            (name, parameters),
         )
     return _convert_simple_gate(
         builder,
@@ -437,6 +611,9 @@ def _normalize_quri_qubit_indices(
 
     normalized: list[int] = []
     for element_index, value in enumerate(raw_indices):
+        if type(value) is int and 0 <= value <= _USIZE_MAX:
+            normalized.append(value)
+            continue
         try:
             is_supported_integer = not isinstance(value, bool) and isinstance(value, Integral)
         except Exception:  # noqa: BLE001 - type checks on foreign values must normalize
@@ -634,6 +811,52 @@ def _validate_parametric_parameter_count(parameter_count: object) -> int:
     return int(parameter_count)
 
 
+def _gate_name(gate: GateLike) -> str:
+    try:
+        name = gate.name
+    except Exception as exc:
+        raise CircuitConversionError("invalid QURI gate payload: missing name") from exc
+    if not isinstance(name, str):
+        raise CircuitConversionError("invalid QURI gate payload: name must be a string")
+    return name
+
+
+def _append_concrete_gate(
+    builder: CircuitBuilder, gate: GateLike, name: str, circuit_gate_index: int
+) -> CircuitBuilder:
+    spec = QURI_GATE_SPECS.get(name)
+    if spec is None or spec.classification is not CompatibilityClass.DIRECT_CONCRETE:
+        raise UnsupportedGateError(f"unsupported QURI gate: {name}")
+    try:
+        return _convert_direct_gate(
+            builder,
+            gate,
+            name=spec.quri_name,
+            spec=spec,
+            circuit_gate_index=circuit_gate_index,
+            qubit_count=builder.n_qubits,
+        )
+    except CircuitConversionError:
+        raise
+    except (_QuriPayloadError, InvalidCircuitError) as exc:
+        raise CircuitConversionError(
+            f"invalid QURI gate payload for {spec.quri_name}: {exc}"
+        ) from exc
+
+
+def convert_gate(quri_gate: QuantumGate | GateLike, builder: CircuitBuilder) -> CircuitBuilder:
+    """Append a concrete QURI gate and return the same builder.
+
+    Indices refer to the builder's qubits. Unsupported gates, including
+    measurements and unbound gates, raise `UnsupportedGateError`. Malformed
+    gates raise `CircuitConversionError` before changing the builder.
+    """
+    if not isinstance(builder, CircuitBuilder):
+        raise TypeError("builder must be a CircuitBuilder")
+    gate = cast(GateLike, quri_gate)
+    return _append_concrete_gate(builder, gate, _gate_name(gate), 0)
+
+
 def _convert_circuit(quri_circuit: CircuitLike, *, allow_measurement: bool) -> Circuit:
     """Convert a QURI circuit, optionally using the private shot route."""
     try:
@@ -664,8 +887,7 @@ def _convert_circuit(quri_circuit: CircuitLike, *, allow_measurement: bool) -> C
             raise CircuitConversionError(f"invalid QURI circuit payload: {exc}") from exc
     else:
         try:
-            builder = CircuitBuilder(qubit_count)
-            normalized_qubit_count = operator_index(cast(SupportsIndex, qubit_count))
+            builder = CircuitBuilder(qubit_count, getattr(quri_circuit, "cbit_count", 0))
         except Exception as exc:
             raise CircuitConversionError(f"invalid QURI circuit payload: {exc}") from exc
         try:
@@ -675,40 +897,75 @@ def _convert_circuit(quri_circuit: CircuitLike, *, allow_measurement: bool) -> C
                 "invalid QURI circuit payload: unable to read gates"
             ) from exc
     for circuit_gate_index, gate in enumerate(gates):
-        try:
+        name = _gate_name(gate)
+        if allow_measurement and name == "Measurement":
+            targets, cbits = validated_measurements[circuit_gate_index]
             try:
-                catalog_name = gate.name
-            except Exception as exc:
-                raise CircuitConversionError("invalid QURI gate payload: missing name") from exc
-            if not isinstance(catalog_name, str):
-                raise CircuitConversionError("invalid QURI gate payload: name must be a string")
-            name = catalog_name
-            if allow_measurement and catalog_name == "Measurement":
-                targets, cbits = validated_measurements[circuit_gate_index]
                 builder.measure(targets, cbits)
-                continue
-            spec = QURI_GATE_SPECS.get(catalog_name)
-            if spec is None:
-                raise UnsupportedGateError(f"unsupported QURI gate: {catalog_name}")
-            name = spec.quri_name
-            if spec.classification is CompatibilityClass.EXPLICITLY_UNSUPPORTED:
-                raise UnsupportedGateError(f"unsupported QURI gate: {catalog_name}")
-            if spec.classification is CompatibilityClass.DIRECT_CONCRETE:
-                builder = _convert_direct_gate(
-                    builder,
-                    gate,
-                    name=name,
-                    spec=spec,
-                    circuit_gate_index=circuit_gate_index,
-                    qubit_count=normalized_qubit_count,
-                )
-                continue
-            raise UnsupportedGateError(f"unsupported QURI gate: {catalog_name}")
-        except CircuitConversionError:
-            raise
-        except (_QuriPayloadError, InvalidCircuitError) as exc:
-            raise CircuitConversionError(f"invalid QURI gate payload for {name}: {exc}") from exc
+            except InvalidCircuitError as exc:
+                raise CircuitConversionError(
+                    f"invalid QURI gate payload for {name}: {exc}"
+                ) from exc
+        else:
+            _append_concrete_gate(builder, gate, name, circuit_gate_index)
     return builder.build()
+
+
+class _CompiledCircuit(QuantumCircuit):
+    """Preserve the native snapshot through QURI state construction."""
+
+    _snapshot: Circuit
+    _source: ImmutableQuantumCircuit
+
+    def __new__(cls, circuit: ImmutableQuantumCircuit, snapshot: Circuit) -> _CompiledCircuit:
+        instance = cast(
+            _CompiledCircuit,
+            super().__new__(cls, circuit.qubit_count, circuit.cbit_count, circuit.gates),
+        )
+        instance._source = circuit
+        instance._snapshot = snapshot
+        return instance
+
+    def freeze(self) -> _CompiledCircuit:
+        # Unbound QuantumCircuit methods bypass the Python mutation guards.
+        if self != self._source:
+            raise CircuitConversionError("compiled circuit was modified")
+        return self
+
+    def __reduce__(
+        self,
+    ) -> tuple[
+        Callable[[ImmutableQuantumCircuit], ImmutableQuantumCircuit], tuple[ImmutableQuantumCircuit]
+    ]:
+        self.freeze()
+        return compile_circuit, (self._source,)
+
+    def __getattribute__(self, name: str) -> object:
+        # QURI only supports subclass construction through its mutable circuit.
+        if name.startswith("add_") or name in {"extend", "measure"}:
+            raise AttributeError("compiled circuits are immutable")
+        return super().__getattribute__(name)
+
+    def __iadd__(self, gates: object) -> _CompiledCircuit:
+        raise TypeError("compiled circuits are immutable")
+
+    @property
+    def qulomb_circuit(self) -> Circuit:
+        self.freeze()
+        return self._snapshot
+
+
+def compile_circuit(circuit: ImmutableQuantumCircuit) -> ImmutableQuantumCircuit:
+    """Freeze and convert once for repeated vector sampling and estimation.
+
+    The returned QURI circuit owns an immutable Qulomb circuit. Use
+    `convert_circuit` to access it, or `get_mutable_copy` to edit a copy.
+    No simulator, device, or execution state is retained.
+    """
+    if isinstance(circuit, _CompiledCircuit):
+        return circuit.freeze()
+    frozen = circuit.freeze()
+    return _CompiledCircuit(frozen, convert_circuit(cast(CircuitLike, frozen)))
 
 
 def convert_circuit(quri_circuit: CircuitLike) -> Circuit:
@@ -720,6 +977,8 @@ def convert_circuit(quri_circuit: CircuitLike) -> Circuit:
     [conversion contract](https://github.com/uedakoki/qulomb/blob/main/docs/user_guide.md#quri-parts)
     and its generated gate catalog.
     """
+    if isinstance(quri_circuit, _CompiledCircuit):
+        return quri_circuit.qulomb_circuit
     return _convert_circuit(quri_circuit, allow_measurement=False)
 
 
@@ -740,6 +999,11 @@ def convert_parametric_circuit(
     during conversion. See the
     [binding contract](https://github.com/uedakoki/qulomb/blob/main/docs/user_guide.md#quri-parts).
     """
+    from .parametric import _CompiledParametricCircuit
+
+    if isinstance(quri_circuit, _CompiledParametricCircuit):
+        return quri_circuit.bind(parameter_values)
+
     try:
         gates = tuple(quri_circuit.gates)
     except Exception:  # noqa: BLE001 - malformed foreign circuits normalize at the adapter boundary

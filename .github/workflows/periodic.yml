@@ -29,6 +29,8 @@ jobs:
           use-flakehub: false
       - name: Run ordinary build, tests, docs, lock, wheel, and generated checks
         run: nix develop --command just check
+      - name: Verify the published Lean specifications
+        run: nix develop --command just verify-specs
       - name: Run the lower/current/latest QURI dependency matrix
         run: |
           set -euo pipefail

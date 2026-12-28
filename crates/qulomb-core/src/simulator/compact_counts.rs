@@ -55,6 +55,16 @@ pub fn encode_dense_sample_counts(
     shots: usize,
     counts: &[u32],
 ) -> Result<Vec<u8>, CoreError> {
+    encode_dense_sample_counts_with_entry_count(n_qubits, precision, shots, counts)
+        .map(|(payload, _)| payload)
+}
+
+pub(super) fn encode_dense_sample_counts_with_entry_count(
+    n_qubits: usize,
+    precision: Precision,
+    shots: usize,
+    counts: &[u32],
+) -> Result<(Vec<u8>, usize), CoreError> {
     let expected_len = state_len(n_qubits)?;
     if counts.len() != expected_len {
         return Err(CoreError::BackendExecutionFailed(format!(
@@ -84,7 +94,8 @@ pub fn encode_dense_sample_counts(
             });
         }
     }
-    encode_compact_sample_entries(n_qubits, precision, shots, entries)
+    let payload = encode_compact_sample_entries(n_qubits, precision, shots, entries)?;
+    Ok((payload, entry_count))
 }
 
 /// Encode already-compacted terminal sampler rows with the frozen C1 layout.
@@ -152,6 +163,43 @@ fn write_dense_entry(counts: &mut [u32], entry: CompactNativeCount) -> Result<()
     })?;
     *destination = count;
     Ok(())
+}
+
+#[cfg(all(kani, target_pointer_width = "64"))]
+#[kani::proof]
+#[kani::unwind(128)]
+fn dense_entry_checks_narrowing_and_updates_only_selected_index() {
+    let original: [u32; 4] = kani::any();
+    let [key, count]: [u64; 2] = kani::any();
+    let len: usize = kani::any();
+    kani::assume(len <= original.len());
+    let mut destination = original;
+    let result = write_dense_entry(
+        &mut destination[..len],
+        CompactNativeCount {
+            state_index: key,
+            count,
+        },
+    );
+    if count >= 1u64 << 32 || key >= len as u64 {
+        assert!(matches!(result, Err(CoreError::BackendExecutionFailed(_))));
+        assert!(destination == original);
+        kani::cover!(count == 1u64 << 32 && key == 3 && len == 4);
+        kani::cover!(count == 1 && key == 4 && len == 4);
+    } else {
+        assert!(result.is_ok());
+        for i in 0..original.len() {
+            assert!(
+                destination[i] as u64
+                    == if i as u64 == key {
+                        count
+                    } else {
+                        original[i] as u64
+                    }
+            );
+        }
+        kani::cover!(count == (1u64 << 32) - 1 && key == 3 && len == 4);
+    }
 }
 
 #[cfg(test)]

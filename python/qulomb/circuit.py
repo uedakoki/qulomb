@@ -6,13 +6,16 @@ import sys
 from collections.abc import Callable, Sequence
 from math import isfinite
 from operator import index
-from typing import Literal, SupportsFloat, SupportsIndex, cast
+from typing import TYPE_CHECKING, Literal, SupportsFloat, SupportsIndex, cast
 
 import numpy as np
 
 from ._error_translation import raise_public_native_error as _raise_public_native_error
-from ._native import NativeCircuit, NativeCircuitBuilder
+from ._native import NativeCircuit, NativeCircuitBuilder, NativeParametricCircuitBuilder
 from .errors import InvalidCircuitError
+
+if TYPE_CHECKING:
+    from ._native import _GateRecord
 
 _MAX_QUBIT_COUNT = sys.maxsize.bit_length()
 _CIRCUIT_SNAPSHOT_TOKEN = object()
@@ -90,6 +93,9 @@ def _matrix_precision(dtype: np.dtype) -> Literal["f32", "f64"]:
     return "f32" if dtype in (np.dtype(np.complex64), np.dtype(np.float32)) else "f64"
 
 
+_ControlledSource = tuple[str, tuple[float, ...]] | None
+
+
 class CircuitBuilder:
     """Mutable fluent builder; gate methods append and return this builder.
 
@@ -99,7 +105,7 @@ class CircuitBuilder:
     [builder contract](https://github.com/uedakoki/qulomb/blob/main/docs/api_reference.md).
     """
 
-    __slots__ = ("_builder", "_n_clbits", "_n_qubits")
+    __slots__ = ("_builder", "_controlled_sources", "_n_clbits", "_n_qubits")
 
     def __init__(self, n_qubits: int, n_clbits: int = 0) -> None:
         """Create registers with positive `n_qubits` and nonnegative `n_clbits`.
@@ -119,6 +125,7 @@ class CircuitBuilder:
             minimum=0,
             maximum=sys.maxsize,
         )
+        self._controlled_sources: list[_ControlledSource] = []
         try:
             self._builder = (
                 NativeCircuitBuilder(normalized_width)
@@ -129,6 +136,11 @@ class CircuitBuilder:
             raise _translate_invalid_circuit_error(exc) from exc
         self._n_qubits = normalized_width
         self._n_clbits = normalized_clbits
+
+    @property
+    def n_qubits(self) -> int:
+        """Return the quantum register width."""
+        return self._n_qubits
 
     @property
     def n_clbits(self) -> int:
@@ -221,7 +233,9 @@ class CircuitBuilder:
             _raise_public_native_error(exc)
         except ValueError as exc:
             raise _translate_invalid_circuit_error(exc) from exc
-        return _circuit_snapshot(native, self._n_qubits, self._n_clbits)
+        return _circuit_snapshot(
+            native, self._n_qubits, self._n_clbits, tuple(self._controlled_sources)
+        )
 
     def x(self, target: int) -> CircuitBuilder:
         """Append an ``X`` gate and return this circuit."""
@@ -324,7 +338,7 @@ class CircuitBuilder:
         )
 
     def _multi_controlled(
-        self, controls: Sequence[int], target: int, matrix: object
+        self, controls: Sequence[int], target: int, matrix: object, source: _ControlledSource = None
     ) -> CircuitBuilder:
         """Append an all-ones multi-controlled one-qubit matrix gate."""
         try:
@@ -340,13 +354,16 @@ class CircuitBuilder:
             raise
         except Exception as exc:
             raise InvalidCircuitError("multi_controlled matrix must be numeric") from exc
-        return self._append(
+        self._append(
             self._builder.multi_controlled,
             normalized_controls,
             normalized_target,
             flattened.real.tolist(),
             flattened.imag.tolist(),
         )
+        # Matrix coefficients alone cannot recover the original rotation angle.
+        self._controlled_sources.append(source)
+        return self
 
     def u1(self, target: int, lambda_: float) -> CircuitBuilder:
         """Append a ``U1`` gate and return this circuit."""
@@ -461,7 +478,8 @@ class CircuitBuilder:
 class Circuit:
     """Immutable validated quantum-circuit snapshot created by `CircuitBuilder.build`."""
 
-    __slots__ = ("_n_clbits", "_n_qubits", "_native", "_snapshot_token")
+    __slots__ = ("_controlled_sources", "_n_clbits", "_n_qubits", "_native", "_snapshot_token")
+    _controlled_sources: tuple[_ControlledSource, ...]
     _native: NativeCircuit
     _n_qubits: int
     _n_clbits: int
@@ -494,6 +512,50 @@ class Circuit:
         """Return the classical register width."""
         return self._n_clbits
 
+    def _gate_records(self) -> tuple[list[_GateRecord], tuple[_ControlledSource, ...]]:
+        """Copy gate data in application order for the QURI adapter."""
+        return self._native.gate_records(), self._controlled_sources
+
+    @staticmethod
+    def _compile_rotations(
+        n_qubits: int,
+        operations: Sequence[Circuit | tuple[str, list[int], list[str]]],
+    ) -> Callable[[Sequence[float]], Circuit]:
+        """Interleave static circuit runs with one positional slot per rotation."""
+        count = sum(not isinstance(op, Circuit) for op in operations)
+        try:
+            builder = NativeParametricCircuitBuilder(n_qubits, count)
+            rotations = {"RX": builder.rx, "RY": builder.ry, "RZ": builder.rz}
+            slot = 0
+            for op in operations:
+                if isinstance(op, Circuit):
+                    builder.append_circuit(op._native)
+                    continue
+                axis, targets, paulis = op
+                if axis == "PauliRotation":
+                    builder.pauli_rotation(targets, paulis, slot)
+                else:
+                    rotations[axis](targets[0], slot)
+                slot += 1
+            plan = builder.snapshot()
+        except ValueError as exc:
+            raise _translate_invalid_circuit_error(exc) from exc
+
+        sources = tuple(
+            source
+            for op in operations
+            if isinstance(op, Circuit)
+            for source in op._controlled_sources
+        )
+
+        def bind(values: Sequence[float]) -> Circuit:
+            try:
+                return _circuit_snapshot(plan.bind(list(values)), n_qubits, 0, sources)
+            except ValueError as exc:
+                raise _translate_invalid_circuit_error(exc) from exc
+
+        return bind
+
     def _normalize_qubit(self, qubit: object) -> int:
         """Normalize one qubit index for internal simulator validation."""
         return _normalize_integer(
@@ -504,9 +566,15 @@ class Circuit:
         )
 
 
-def _circuit_snapshot(native: NativeCircuit, n_qubits: int, n_clbits: int) -> Circuit:
+def _circuit_snapshot(
+    native: NativeCircuit,
+    n_qubits: int,
+    n_clbits: int,
+    controlled_sources: tuple[_ControlledSource, ...] = (),
+) -> Circuit:
     """Create the immutable snapshot owned by ``CircuitBuilder.build``."""
     circuit = object.__new__(Circuit)
+    object.__setattr__(circuit, "_controlled_sources", controlled_sources)
     object.__setattr__(circuit, "_native", native)
     object.__setattr__(circuit, "_n_qubits", n_qubits)
     object.__setattr__(circuit, "_n_clbits", n_clbits)

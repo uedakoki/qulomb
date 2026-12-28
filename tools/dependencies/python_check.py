@@ -11,8 +11,11 @@ import subprocess
 import tempfile
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
+
+from scripts.ci import release
 
 from .rust_check import (
     EXIT_EXECUTION_ERROR,
@@ -58,10 +61,9 @@ class LicenseEntry:
 PROFILES: tuple[str, ...] = ("base", "quri", "reference", "test")
 
 
-def _run(command: Sequence[str], *, cwd: Path = ROOT) -> tuple[int, str]:
-    """Run a command and return combined output without hiding failures."""
+def _process(command: Sequence[str], *, cwd: Path) -> subprocess.CompletedProcess[str]:
     try:
-        result = subprocess.run(
+        return subprocess.run(
             list(command),
             cwd=cwd,
             capture_output=True,
@@ -69,7 +71,12 @@ def _run(command: Sequence[str], *, cwd: Path = ROOT) -> tuple[int, str]:
             check=False,
         )
     except OSError as exc:
-        return 127, f"{type(exc).__name__}: {exc}"
+        return subprocess.CompletedProcess(command, 127, "", f"{type(exc).__name__}: {exc}")
+
+
+def _run(command: Sequence[str], *, cwd: Path = ROOT) -> tuple[int, str]:
+    """Run a command and return combined output without hiding failures."""
+    result = _process(command, cwd=cwd)
     return result.returncode, (result.stdout + result.stderr).strip()
 
 
@@ -171,12 +178,75 @@ def _has_vulnerability(output: str) -> bool:
 def _pip_result(name: str, command: Sequence[str], status: int, output: str) -> CheckResult:
     """Classify a pip-audit invocation by finding type, not only exit status."""
     if status == 0:
-        result_status: Status = "ok"
-    elif _has_vulnerability(output):
-        result_status = "vulnerability"
-    else:
-        result_status = "execerror"
+        return CheckResult(name, "ok", tuple(command))
+    result_status: Status = "vulnerability" if _has_vulnerability(output) else "execerror"
     return CheckResult(name, result_status, tuple(command), output)
+
+
+def _release_audit_result(
+    name: str, command: tuple[str, ...], audit: subprocess.CompletedProcess[str]
+) -> CheckResult:
+    output = (audit.stdout + audit.stderr).strip()
+    error = CheckResult(name, "execerror", command, output)
+    if audit.returncode not in (0, 1):
+        return error
+    try:
+        report = json.loads(audit.stdout)
+    except json.JSONDecodeError:
+        return error
+    if (
+        not isinstance(report, dict)
+        or set(report) != {"dependencies", "fixes"}
+        or report["fixes"] != []
+    ):
+        return error
+    packages = report.get("dependencies")
+    if not isinstance(packages, list) or not packages:
+        return error
+    findings = []
+    for package in packages:
+        if (
+            not isinstance(package, dict)
+            or set(package) != {"name", "version", "vulns"}
+            or not isinstance(package.get("name"), str)
+            or not package["name"]
+            or not isinstance(package.get("version"), str)
+            or not package["version"]
+            or not isinstance(package.get("vulns"), list)
+        ):
+            return error
+        for vuln in package["vulns"]:
+            if (
+                not isinstance(vuln, dict)
+                or set(vuln) != {"id", "aliases", "fix_versions", "description"}
+                or not isinstance(vuln["id"], str)
+                or not isinstance(vuln["description"], str)
+                or any(
+                    not isinstance(values, list)
+                    or not all(isinstance(value, str) for value in values)
+                    for values in (vuln["aliases"], vuln["fix_versions"])
+                )
+            ):
+                return error
+            findings.append((package["name"], package["version"], vuln["id"]))
+    if audit.returncode == 0:
+        if findings or audit.stderr.strip() != "No known vulnerabilities found":
+            return error
+        return CheckResult(name, "ok", command)
+    if not findings:
+        return error
+    if findings != [("pillow", release.PILLOW_VERSION, release.PILLOW_ADVISORY)]:
+        return CheckResult(name, "vulnerability", command, output)
+    if audit.stderr.strip() != "Found 1 known vulnerability in 1 package":
+        return error
+    if datetime.now(UTC) >= release.PILLOW_DEADLINE:
+        return CheckResult(name, "vulnerability", command, output)
+    deadline = release.PILLOW_DEADLINE.isoformat().replace("+00:00", "Z")
+    warning = (
+        f"::warning::Release {release.VERSION} exception for "
+        f"Pillow {release.PILLOW_VERSION} {release.PILLOW_ADVISORY} expires at {deadline}"
+    )
+    return CheckResult(name, "ok", command, warning)
 
 
 def _venv_python(directory: Path) -> Path:
@@ -305,11 +375,20 @@ def run_python_audit(
             if metadata_error is not None:
                 results.append(metadata_error)
 
+            release_audit = (
+                profile == "quri"
+                and os.environ.get("QULOMB_RELEASE_AUDIT") == release.VERSION
+                and any(
+                    entry.name.lower() == "pillow" and entry.version == release.PILLOW_VERSION
+                    for entry in exported_entries
+                )
+                and datetime.now(UTC) < release.PILLOW_DEADLINE
+            )
             command = (
                 "pip-audit",
                 "--strict",
                 "--format",
-                "columns",
+                "json" if release_audit else "columns",
                 "-r",
                 str(requirements_path),
             )
@@ -319,6 +398,10 @@ def run_python_audit(
                     "execerror",
                     command,
                     "pip-audit was not found; enter the Nix development shell",
+                )
+            elif release_audit:
+                result = _release_audit_result(
+                    f"python-{profile}-pip-audit", command, _process(command, cwd=root)
                 )
             else:
                 audit_status, audit_output = _run(command, cwd=root)
@@ -356,8 +439,8 @@ def render_results(results: Sequence[CheckResult]) -> None:
         if result.status != "ok":
             print(f"{result.name}: error_kind={result.status}")
             print(f"{result.name}: command={' '.join(result.command)}")
-            if result.output:
-                print(result.output)
+        if result.output:
+            print(result.output)
 
 
 def result_exit_code(results: Sequence[CheckResult]) -> int:

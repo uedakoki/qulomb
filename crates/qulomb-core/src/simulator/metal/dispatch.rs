@@ -101,180 +101,7 @@ pub(super) fn build_diagonal_payload(
     }))
 }
 
-struct DiagonalDescriptor {
-    kind: u32,
-    selector0: u64,
-    selector1: u64,
-    condition: u64,
-    phases: [(f32, f32); 4],
-}
-
-fn push_diagonal_descriptor(
-    descriptors: &mut Vec<u32>,
-    phase_re: &mut Vec<f32>,
-    phase_im: &mut Vec<f32>,
-    descriptor: DiagonalDescriptor,
-) {
-    descriptors.extend_from_slice(&[
-        descriptor.kind,
-        descriptor.selector0 as u32,
-        (descriptor.selector0 >> 32) as u32,
-        descriptor.selector1 as u32,
-        (descriptor.selector1 >> 32) as u32,
-        descriptor.condition as u32,
-        (descriptor.condition >> 32) as u32,
-    ]);
-    for (re, im) in descriptor.phases {
-        phase_re.push(re);
-        phase_im.push(im);
-    }
-}
-
-pub(super) fn encode_diagonal_gate(
-    gate: &Gate,
-    descriptors: &mut Vec<u32>,
-    phase_re: &mut Vec<f32>,
-    phase_im: &mut Vec<f32>,
-) -> Result<(), CoreError> {
-    if let Some((target, matrix)) = gate.single_qubit_matrix() {
-        push_diagonal_descriptor(
-            descriptors,
-            phase_re,
-            phase_im,
-            DiagonalDescriptor {
-                kind: 0,
-                selector0: logical_qubit_mask(target)?,
-                selector1: 0,
-                condition: 0,
-                phases: [
-                    (matrix.re[0], matrix.im[0]),
-                    (matrix.re[3], matrix.im[3]),
-                    (1.0, 0.0),
-                    (1.0, 0.0),
-                ],
-            },
-        );
-        return Ok(());
-    }
-    if let Some((targets, matrix)) = gate.two_qubit_matrix() {
-        push_diagonal_descriptor(
-            descriptors,
-            phase_re,
-            phase_im,
-            DiagonalDescriptor {
-                kind: 0,
-                selector0: logical_qubit_mask(targets[0])?,
-                selector1: logical_qubit_mask(targets[1])?,
-                condition: 0,
-                phases: [
-                    (matrix.re[0], matrix.im[0]),
-                    (matrix.re[5], matrix.im[5]),
-                    (matrix.re[10], matrix.im[10]),
-                    (matrix.re[15], matrix.im[15]),
-                ],
-            },
-        );
-        return Ok(());
-    }
-    match gate {
-        Gate::GlobalPhase { phi } => {
-            let (im, re) = sin_cos_to_f32(*phi);
-            push_diagonal_descriptor(
-                descriptors,
-                phase_re,
-                phase_im,
-                DiagonalDescriptor {
-                    kind: 0,
-                    selector0: 0,
-                    selector1: 0,
-                    condition: 0,
-                    phases: [(re, im); 4],
-                },
-            );
-        }
-        Gate::Cz { control, target } => {
-            push_diagonal_descriptor(
-                descriptors,
-                phase_re,
-                phase_im,
-                DiagonalDescriptor {
-                    kind: 0,
-                    selector0: logical_qubit_mask(*control)?,
-                    selector1: logical_qubit_mask(*target)?,
-                    condition: 0,
-                    phases: [(1.0, 0.0), (1.0, 0.0), (1.0, 0.0), (-1.0, 0.0)],
-                },
-            );
-        }
-        Gate::Pauli { targets, .. } => {
-            let mask = targets.iter().try_fold(0u64, |mask, target| {
-                logical_qubit_mask(*target).map(|bit| mask | bit)
-            })?;
-            push_diagonal_descriptor(
-                descriptors,
-                phase_re,
-                phase_im,
-                DiagonalDescriptor {
-                    kind: 1,
-                    selector0: mask,
-                    selector1: 0,
-                    condition: 0,
-                    phases: [(1.0, 0.0), (-1.0, 0.0), (1.0, 0.0), (1.0, 0.0)],
-                },
-            );
-        }
-        Gate::PauliRotation { targets, angle, .. } => {
-            let mask = targets.iter().try_fold(0u64, |mask, target| {
-                logical_qubit_mask(*target).map(|bit| mask | bit)
-            })?;
-            let (sine, cosine) = sin_cos_to_f32(*angle / 2.0);
-            push_diagonal_descriptor(
-                descriptors,
-                phase_re,
-                phase_im,
-                DiagonalDescriptor {
-                    kind: 1,
-                    selector0: mask,
-                    selector1: 0,
-                    condition: 0,
-                    phases: [(cosine, -sine), (cosine, sine), (1.0, 0.0), (1.0, 0.0)],
-                },
-            );
-        }
-        Gate::MultiControlled {
-            controls,
-            target,
-            matrix,
-        } => {
-            let condition = controls.iter().try_fold(0u64, |mask, control| {
-                logical_qubit_mask(*control).map(|bit| mask | bit)
-            })?;
-            push_diagonal_descriptor(
-                descriptors,
-                phase_re,
-                phase_im,
-                DiagonalDescriptor {
-                    kind: 0,
-                    selector0: logical_qubit_mask(*target)?,
-                    selector1: 0,
-                    condition,
-                    phases: [
-                        (matrix.re[0] as f32, matrix.im[0] as f32),
-                        (matrix.re[3] as f32, matrix.im[3] as f32),
-                        (1.0, 0.0),
-                        (1.0, 0.0),
-                    ],
-                },
-            );
-        }
-        _ => {
-            return Err(CoreError::BackendExecutionFailed(
-                "metal diagonal lowering received an ineligible gate".to_owned(),
-            ));
-        }
-    }
-    Ok(())
-}
+pub(super) use crate::kernels::diagonal::encode_diagonal_gate;
 
 pub(super) fn launch_diagonal_run(
     client: &Client,
@@ -358,7 +185,7 @@ pub(super) fn launch_diagonal_run(
     // and phase indices was checked above, and the address type covers those
     // logical values and every array length and is supported by the client.
     launch_kernel("metal diagonal run kernel launch failed", || unsafe {
-        apply_diagonal_run_kernel::launch_unchecked(
+        apply_diagonal_run_kernel::launch_unchecked::<f32>(
             client,
             cube_count,
             cube_dim,
@@ -697,7 +524,7 @@ pub(super) fn launch_single_qubit(
     // SAFETY: Handles are allocated for `len` f32 values above, and `pair_count`
     // covers exactly one disjoint pair per logical work item.
     launch_kernel("metal single-qubit kernel launch failed", || unsafe {
-        apply_single_qubit_kernel::launch_unchecked(
+        apply_single_qubit_kernel::launch_unchecked::<f32>(
             client,
             cube_count,
             cube_dim,
@@ -737,7 +564,7 @@ fn launch_cnot(
     // SAFETY: Handles are allocated for `len` f32 values above, and the launch
     // dimensions cover exactly the `len` amplitudes consumed by the kernel.
     launch_kernel("metal CNOT kernel launch failed", || unsafe {
-        apply_cnot_kernel::launch_unchecked(
+        apply_cnot_kernel::launch_unchecked::<f32>(
             client,
             cube_count,
             cube_dim,
@@ -771,7 +598,7 @@ fn launch_cz(
     // SAFETY: Handles are allocated for `len` f32 values above, and the launch
     // dimensions cover exactly the `len` amplitudes consumed by the kernel.
     launch_kernel("metal CZ kernel launch failed", || unsafe {
-        apply_cz_kernel::launch_unchecked(
+        apply_cz_kernel::launch_unchecked::<f32>(
             client,
             cube_count,
             cube_dim,
@@ -805,7 +632,7 @@ fn launch_swap(
     // SAFETY: Handles are allocated for `len` f32 values above, and the launch
     // dimensions cover exactly the `len` amplitudes consumed by the kernel.
     launch_kernel("metal SWAP kernel launch failed", || unsafe {
-        apply_swap_kernel::launch_unchecked(
+        apply_swap_kernel::launch_unchecked::<f32>(
             client,
             cube_count,
             cube_dim,
@@ -841,7 +668,7 @@ fn launch_toffoli(
     // SAFETY: Handles are allocated for `len` f32 values above, and the launch
     // dimensions cover exactly the `len` amplitudes consumed by the kernel.
     launch_kernel("metal TOFFOLI kernel launch failed", || unsafe {
-        apply_toffoli_kernel::launch_unchecked(
+        apply_toffoli_kernel::launch_unchecked::<f32>(
             client,
             cube_count,
             cube_dim,
@@ -880,7 +707,7 @@ fn launch_multi_controlled(
     // and imaginary handles are distinct, so the kernel's mutable accesses do
     // not alias.
     launch_kernel("metal multi-controlled kernel launch failed", || unsafe {
-        apply_multi_controlled_kernel::launch_unchecked(
+        apply_multi_controlled_kernel::launch_unchecked::<f32>(
             client,
             cube_count,
             cube_dim,
@@ -948,7 +775,7 @@ fn launch_pauli_rotation(
     // SAFETY: All handles are validated buffers sized for the state and the
     // scalar masks are checked against the device address capability above.
     launch_kernel("metal PauliRotation kernel launch failed", || unsafe {
-        apply_pauli_rotation_kernel::launch_unchecked(
+        apply_pauli_rotation_kernel::launch_unchecked::<f32>(
             client,
             cube_count,
             cube_dim,
@@ -1040,7 +867,7 @@ fn launch_unitary_with_offset(
         // SAFETY: Input/output scratch and uploaded matrix/mask handles are
         // distinct, validated allocations covering every state element.
         || unsafe {
-            apply_unitary_kernel::launch_unchecked(
+            apply_unitary_kernel::launch_unchecked::<f32>(
                 client,
                 cube_count,
                 cube_dim,
@@ -1082,7 +909,7 @@ fn launch_two_qubit(
     // SAFETY: Handles are allocated for `len` f32 values above, and only one
     // work item per local basis block mutates each quartet.
     launch_kernel("metal two-qubit kernel launch failed", || unsafe {
-        apply_two_qubit_kernel::launch_unchecked(
+        apply_two_qubit_kernel::launch_unchecked::<f32>(
             client,
             cube_count,
             cube_dim,

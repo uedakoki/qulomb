@@ -34,7 +34,7 @@ def test_qulomb_exports_are_explicit_and_documented() -> None:
     _assert_exported_symbols_are_documented(qulomb, qulomb.__all__)
     assert qulomb.Device is CanonicalDevice
     assert qulomb.Precision is CanonicalPrecision
-    assert {device.value for device in CanonicalDevice} == {"cpu", "metal", "cuda"}
+    assert {device.value for device in CanonicalDevice} == {"cpu", "metal", "cuda", "vulkan"}
     assert {precision.value for precision in CanonicalPrecision} == {"f32", "f64"}
 
 
@@ -52,14 +52,23 @@ def test_qulomb_quri_exports_are_explicit_and_documented() -> None:
         "ExactEstimate",
         "OperatorConversionError",
         "PauliOperator",
+        "QulombSamplingBackend",
         "SamplerInputError",
         "ShotResult",
         "UnsupportedGateError",
         "UnsupportedOperatorError",
         "UnsupportedStateError",
+        "circuit_from_qulomb",
+        "compile_circuit",
+        "compile_parametric_circuit",
         "convert_circuit",
+        "convert_gate",
         "convert_operator",
         "convert_parametric_circuit",
+        "create_concurrent_density_matrix_sampler",
+        "create_concurrent_parametric_vector_estimator",
+        "create_concurrent_stochastic_vector_sampler",
+        "create_concurrent_vector_estimator",
         "create_concurrent_vector_sampler",
         "create_concurrent_vector_state_sampler",
         "create_density_matrix_estimator",
@@ -67,6 +76,13 @@ def test_qulomb_quri_exports_are_explicit_and_documented() -> None:
         "create_density_matrix_ideal_state_sampler",
         "create_density_matrix_sampler",
         "create_density_matrix_state_sampler",
+        "create_general_density_matrix_estimator",
+        "create_general_density_matrix_ideal_sampler",
+        "create_general_density_matrix_sampler",
+        "create_general_stochastic_vector_sampler",
+        "create_general_vector_estimator",
+        "create_general_vector_ideal_sampler",
+        "create_general_vector_sampler",
         "create_shot_runner",
         "create_stochastic_vector_sampler",
         "create_stochastic_vector_state_sampler",
@@ -78,6 +94,8 @@ def test_qulomb_quri_exports_are_explicit_and_documented() -> None:
         "create_vector_sampler",
         "create_vector_state_sampler",
         "evaluate_state_to_vector",
+        "get_marginal_probability",
+        "run_circuit",
     ]
     _assert_exported_symbols_are_documented(qulomb_quri, qulomb_quri.__all__)
 

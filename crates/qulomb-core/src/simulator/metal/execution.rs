@@ -13,7 +13,7 @@ use super::{
         validate_address_type,
     },
     runtime::{
-        enter_lifecycle_allocation, map_lifecycle_work_result, MetalExecutionPhase,
+        enter_lifecycle_allocation, launch_kernel, map_lifecycle_work_result, MetalExecutionPhase,
         MetalExecutionPhaseRecord,
     },
 };
@@ -21,6 +21,7 @@ use crate::{
     circuit::Circuit,
     error::CoreError,
     simulator::{
+        runtime::rotation::{self, rotation_run, RotationRun},
         DeviceAllocationMember, ExecutionPlan, InitialState, PlanBackend, PlanBackendKind,
         PlanReadback, RunOptions,
     },
@@ -221,6 +222,19 @@ fn execute_plan_to_device_with_lifecycle(
     Ok(execution)
 }
 
+fn launch_rotation_run(
+    client: &Client,
+    re_handle: &cubecl::server::Handle,
+    im_handle: &cubecl::server::Handle,
+    len: usize,
+    run: &RotationRun,
+) -> Result<(), CoreError> {
+    launch_kernel("metal Pauli rotation run launch failed", || {
+        rotation::launch_rotation_run(client, re_handle, im_handle, len, run)
+    })?
+    .map_err(CoreError::BackendExecutionFailed)
+}
+
 pub(super) fn execute_plan_to_device_with_lifecycle_and_allocation<T, F>(
     plan: &ExecutionPlan<'_>,
     lifecycle: Option<&mut MetalExecutionPhaseRecord>,
@@ -310,7 +324,15 @@ where
             record.enter(MetalExecutionPhase::Dispatch);
         }
         if let PlanBackend::MetalFused(operations) = plan.backend() {
-            for operation in operations {
+            let mut remaining = operations.as_slice();
+            while let Some((operation, tail)) = remaining.split_first() {
+                if let Some(run) = rotation_run(remaining, len) {
+                    launch_rotation_run(&client, &re_handle, &im_handle, len, &run)?;
+                    kernel_dispatch_count += 1;
+                    remaining = &remaining[run.count..];
+                    continue;
+                }
+                remaining = tail;
                 match operation {
                     LoweredOperation::FusedSingleQubitRun(run) => {
                         let dispatches = launch_cost_bounded_single_qubit_run(

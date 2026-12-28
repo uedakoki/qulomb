@@ -3249,18 +3249,20 @@ dependencies = [
 
 [[package]]
 name = "qulomb-core"
-version = "0.1.0-alpha.3"
+version = "0.1.0-alpha.4"
 dependencies = [
  "cubecl",
  "cubecl-common",
  "cubecl-wgpu",
+ "cudarc",
+ "libc",
  "thiserror 2.0.21",
  "wgpu",
 ]
 
 [[package]]
 name = "qulomb-python"
-version = "0.1.0-alpha.3"
+version = "0.1.0-alpha.4"
 dependencies = [
  "num-complex",
  "numpy",

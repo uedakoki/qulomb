@@ -4,7 +4,10 @@ use crate::{
     error::CoreError,
     simulator::{
         cpu::{initialize_rng, next_random},
-        trajectory::{select_branch, validate_request, StochasticRequest, StochasticResult},
+        trajectory::{
+            gpu_initial_state_parts, increment_gpu_count, select_branch, validate_request,
+            PreparedChannel, PreparedOperator, StochasticRequest, StochasticResult,
+        },
         InitialState, PlanBackendKind,
     },
     statevector::try_reserve_vec,
@@ -24,18 +27,6 @@ struct ChannelLayout {
     operator_count: usize,
     target_bytes: usize,
     matrix_bytes: usize,
-}
-
-struct PreparedOperator {
-    real: Handle,
-    imaginary: Handle,
-}
-
-struct PreparedChannel {
-    targets: Handle,
-    dimension: usize,
-    target_count: usize,
-    operators: Vec<PreparedOperator>,
 }
 
 struct TrajectorySizing {
@@ -382,24 +373,7 @@ fn initial_state_parts(
     initial: InitialState<'_>,
     len: usize,
 ) -> Result<(Vec<f32>, Vec<f32>), CoreError> {
-    let mut real = try_reserve_vec::<f32>(len)?;
-    let mut imaginary = try_reserve_vec::<f32>(len)?;
-    real.resize(len, 0.0);
-    imaginary.resize(len, 0.0);
-    match initial {
-        InitialState::Zero => real[0] = 1.0,
-        InitialState::Basis(index) => real[index] = 1.0,
-        InitialState::F32StateVector { re, im } => {
-            real.copy_from_slice(re);
-            imaginary.copy_from_slice(im);
-        }
-        InitialState::F64StateVector { .. } => {
-            return Err(CoreError::BackendExecutionFailed(
-                "validated CUDA trajectory has f64 initial state".to_owned(),
-            ));
-        }
-    }
-    Ok((real, imaginary))
+    gpu_initial_state_parts(initial, len, "CUDA")
 }
 
 fn preflight_device_allocations(
@@ -598,17 +572,9 @@ fn read_u64_scalar(
 }
 
 fn increment_count(counts: &mut Vec<(u64, u64)>, outcome: u64) -> Result<(), CoreError> {
-    match counts.binary_search_by_key(&outcome, |(index, _)| *index) {
-        Ok(position) => {
-            counts[position].1 = counts[position].1.checked_add(1).ok_or_else(|| {
-                CoreError::BackendExecutionFailed("CUDA trajectory count overflowed u64".to_owned())
-            })?;
-        }
-        Err(position) => {
-            counts.insert(position, (outcome, 1));
-        }
-    }
-    Ok(())
+    increment_gpu_count(counts, outcome, || {
+        CoreError::BackendExecutionFailed("CUDA trajectory count overflowed u64".to_owned())
+    })
 }
 
 fn checked_bytes<T>(count: usize, operation: &'static str) -> Result<usize, CoreError> {

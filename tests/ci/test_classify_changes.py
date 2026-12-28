@@ -204,6 +204,7 @@ def test_periodic_workflow_runs_forward_matrix_latest_rust_and_audits() -> None:
     assert "ref: ${{ github.sha }}" in workflow
     for command in (
         "just check",
+        "nix develop --command just verify-specs",
         "uv python install --no-bin 3.14",
         "uv python find --no-project --managed-python 3.14",
         'just dependency-matrix --forward-python "$forward_python"',
@@ -214,6 +215,15 @@ def test_periodic_workflow_runs_forward_matrix_latest_rust_and_audits() -> None:
         "just test-msrv latest",
     ):
         assert command in workflow
+
+
+def test_quality_runs_lean_on_every_rust_route() -> None:
+    workflow = QUALITY_WORKFLOW.read_text()
+    rust = workflow.split("\n  rust:\n", maxsplit=1)[1].split("\n  workflow_lint:\n", maxsplit=1)[0]
+    assert "if: ${{ needs.classify.outputs.markdown_only != 'true' }}" in rust
+    assert "run: nix develop --command just verify-specs" in rust
+    assert "if:" not in rust.split("    steps:", maxsplit=1)[1]
+    assert "continue-on-error" not in rust
 
 
 def test_quality_workflow_validates_integration_revision_and_required_jobs() -> None:
@@ -483,6 +493,21 @@ def test_code_change_requires_full_gate(git_repo: GitRepo) -> None:
     assert classified["metal_required"] is True
     assert classified["paths"] == ["python/example.py"]
     assert classified["reason"] == "path is not Markdown: python/example.py"
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "verification/pair-index/PairIndex.lean",
+        "verification/pair-index/lean-toolchain",
+        "verification/pair-index/extract_overlap.py",
+        "verification/check_lean.sh",
+    ],
+)
+def test_lean_inputs_require_the_rust_job(git_repo: GitRepo, path: str) -> None:
+    base = git_repo.commit({"README.md": "# Before\n"})
+    head = git_repo.commit({path: "changed\n"})
+    assert output(git_repo.classify(base, head))["markdown_only"] is False
 
 
 @pytest.mark.parametrize(

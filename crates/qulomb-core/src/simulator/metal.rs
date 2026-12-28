@@ -4,6 +4,11 @@ mod dispatch;
 mod execution;
 mod metrics;
 mod prepared;
+#[expect(
+    clippy::manual_is_multiple_of,
+    clippy::chunks_exact_to_as_chunks,
+    reason = "Source verification matches the exact readback arithmetic and chunk operations"
+)]
 mod readback;
 mod reduction;
 mod resource;

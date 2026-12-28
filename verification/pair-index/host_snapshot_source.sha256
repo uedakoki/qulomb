@@ -1,0 +1,12 @@
+# Named audited source seams; execution readback and shared typed errors are reused.
+ca6b5db02028e046ea7c377e956d855e0eb582b29e3936677334e9f4516c120b rust crates/qulomb-core/src/circuit.rs build|try_snapshot|try_snapshot_parts|host_plan|try_snapshot_vec|checked_snapshot_payload_bytes|checked_snapshot_payload_pair|gate_snapshot_required_bytes|snapshot_storage_bytes|gate_snapshot_storage_bytes
+d919bc9d0be7e0df2370fcf455427a025cae46eb2297bb5a9d3f808f180dc52b rust crates/qulomb-core/src/simulator/plan.rs build|host_plan_key|host_plan_key_with_fusion|new_with_readback_and_output_phase_and_fusion|new_with_readback|new_with_readback_and_fusion|cpu_gate_scratch
+75a3c5c20026ac568e8e64f84e07cead00cabd3779fb797843534a5ad38301a3 key crates/qulomb-core/src/simulator/plan.rs HostPlanKey
+f86a1425549a278d6e363887eb4e25dfeb6bd9b5c883506761f31823b6826f0e binding crates/qulomb-core/src/gate.rs pub struct ValidatedUnitary {~    payload: Arc<ValidatedUnitaryPayload>,~}
+65f7c90f9bca4fde039adb32df2d34c87b5d59b6a4a715c9ccf40d1b45ca7979 rust crates/qulomb-python/src/circuit.rs build
+73c88e02c66bbb3710e7100c82425128753fdce70034357c63a2262542befad9 binding crates/qulomb-python/src/circuit.rs #[pyclass(frozen)]~pub(crate) struct NativeCircuit {~    pub(crate) inner: CoreCircuit,~}
+8d583c7bddc1df477bbab22bed232d28bade790173623059c9e52e42c768dfdf python python/qulomb/circuit.py build|_circuit_snapshot
+db705a701221a2c9c788baaa87e167118e172ac2b9651dbc93995eaf960077aa python python/qulomb/simulator.py _native_circuit|_run_with_gate_fusion|run
+7d41a5837e99f79a2ea2b9b049a3a11bbfc561fe8ea937f7781cd191dbb9152b top crates/qulomb-core/src/circuit.rs snapshot_required_bytes
+c0adb5b9a0311dc5ec9d1901d42ac9372812a9934436a7b92e417f0bcf8dc321 rust crates/qulomb-core/src/simulator/resource.rs buffer|readback_host_lifetime
+3ad3ad8b9119958d4f01ce611723a609cd25646726ad3c08c071751a75f868b0 rust crates/qulomb-core/src/parametric.rs bind|validate_values

@@ -15,12 +15,11 @@ CPU 向けのソース開発には Git、[rustup](https://rustup.rs/)、
 CPU ビルドには CUDA、Vulkan、GPU SDK は不要です。
 
 `rust-toolchain.toml` は日常の検証用に Rust 1.99.1、rustfmt、Clippy を選択します。
-CPU の最小対応 Rust バージョン（MSRV）は **1.85** のままで、`just test-msrv` で別途検証します。
+CPU の最小対応 Rust バージョン（MSRV）は **1.95** で、`just test-msrv` で別途検証します。
 開発用のバージョン固定によって MSRV が上がることはありません。
 `.python-version` は通常の CPython 3.13 を選択します。uv は PATH に `python3.13` がなくても
 ダウンロードできます。別の互換インタープリターを使う場合は、`UV_PYTHON` にバージョンまたは
-実行ファイルのパスを指定してください。Python 3.14 での QURI 評価には
-[上流由来の制約](docs/distribution.md)があります。
+実行ファイルのパスを指定してください。[配布対象](docs/distribution.md)は通常の CPython 3.12・3.13 です。
 
 ## セットアップとビルド
 
@@ -36,7 +35,7 @@ uv run --locked --extra quri python examples/bell_state.py
 ```
 
 これにより `.venv` を作成し、ネイティブ拡張をビルドして、固定されたテスト・API 文書・開発ツールを
-インストールします。`dev` グループは Ruff 0.17.6、ty 0.0.111、maturin 1.16.0 を提供し、
+インストールします。`dev` グループは Ruff 0.17.6、ty 0.0.115、maturin 1.16.0 を提供し、
 スキーマ生成器や wheel スモークチェックなどの子プロセスからも利用できるようにします。
 分離された PEP 517 バックエンドにも `pyproject.toml` で maturin 1.16.0 の制約を独立に指定しています。
 `tool.maturin.locked` は追跡対象の `Cargo.lock` を要求し、`uv --locked` は別途
@@ -124,6 +123,13 @@ uv tool run pre-commit run --all-files
 `just lint-workflows`）は、cargo-deny、pip-audit、actionlint、shellcheck など、それぞれのツールを使います。
 これらは CPU ソースビルドの前提条件ではなく、毎回の `just check` にも含まれません。
 
+0.1.0a4 の公開用 CI では、2027 年 1 月 2 日 0 時（日本時間）まで、QURI 構成で
+Pillow 13.0.0 の [CVE-2026-137940](https://github.com/python-pillow/Pillow/security/advisories/GHSA-rr9w-vmjp-9cg9)
+だけが検出された場合に限り、`quality` と `release-candidate` が警告を出して続行します。
+Qulomb の実装と利用例では、対象となる `ImageMath` 演算を直接使っていません。
+この版の Pillow をロックした配布候補も同時刻に失効します。
+通常の `just audit-dependencies` と定期監査では、この指摘も失敗として扱います。
+
 ## 任意の Metal 検証
 
 GitHub Actions の `quality` は CPU テストを実行し、Metal に関係する変更と手動実行では
@@ -147,6 +153,29 @@ Metal ビルド後は `uv run --no-sync` を使い、通常の CPU 同期で置�
 `just test` は意図的に Metal を利用不可にするため、GPU の動作成功を示しません。
 [Apple Silicon の例](docs/apple_silicon_workflows.md)を参照してください。
 
+## Linux で CUDA・Vulkan を検証する
+
+Linux x86_64 で [GPU の実行条件](docs/user_guide.ja.md#バックエンドを選ぶ)を確認し、
+リポジトリのルートで両方の機能を有効にします。CPU ビルドに戻すときは `just rebuild` を実行します。
+
+```bash
+uv sync --locked --all-groups --extra quri --reinstall-package qulomb \
+  --config-setting=build-args=--features=cuda,vulkan
+```
+
+それぞれの GPU でテストを実行します。Vulkan は `vulkaninfo --summary` で確認した物理 GPU の
+`deviceName` と完全に一致する名前を指定してください。GPU 対応の拡張を維持するため、`--no-sync` を使います。
+
+```bash
+QULOMB_TEST_PRECISION_DEVICES=cuda uv run --no-sync pytest tests/quri/test_simulation_precision.py
+export QULOMB_VULKAN_ADAPTER='NVIDIA GeForce RTX 4070 SUPER'
+QULOMB_TEST_PRECISION_DEVICES=vulkan uv run --no-sync pytest tests/quri/test_simulation_precision.py
+```
+
+`test_vm` は `quri-vm` を使います。追加の依存を用意できない場合は、各コマンドの末尾に
+`-k 'not test_vm'` を追加し、VM の検証を省いたことを記録してください。
+CPU、CUDA、Vulkan の結果は個別に記録し、未実施の実機検証も明記してください。
+
 ## プルリクエストと生成ファイル
 
 問題、対象範囲、関連するテストと結果、実施できなかったプラットフォーム検証を説明してください。
@@ -154,12 +183,12 @@ Metal ビルド後は `uv run --no-sync` を使い、通常の CPU 同期で置�
 会話、開発者向け文書、Issue / PR / review の内容、CI の要約は日本語で記述します。
 利用者向け文書とこの参加ガイドは日本語版を原文とし、日本語版を先に編集して同じ変更内で英語に翻訳します。
 コード識別子、コメント、コード内の API 文書は英語を維持します。技術名と、引用するコード・ログは原文を保ちます。
-詳細は上記の言語方針を参照してください。
 
-[互換性マトリクス](docs/compatibility.md)から公開動作の仕様へ進めます。
-観測可能な動作を変更するときは、対応する仕様と回帰テストを更新してください。
+[形式定義と定理の索引](verification/README.md)から対象の定義と定理を確認します。
+観測可能な動作を変更するときは、対応する形式仕様、公開文書、回帰テストを更新してください。
+[形式検証の手順](verification/PUBLIC.ja.md)に検証の範囲と前提条件を示します。
 [ユーザーガイド](docs/user_guide.ja.md)と [API リファレンス](docs/api_reference.md)は、
-使い方と文書への入口です。内部のエージェント向け文書は開発参加の前提条件ではありません。
+使い方と文書への入口です。
 
 ゲートカタログの変更では `schemas/quri_gate_compatibility.json` を編集してから、次を実行します。
 
@@ -168,8 +197,9 @@ just generate-gate-compatibility
 just check-gate-compatibility
 ```
 
-`python/qulomb_quri/_generated_gate_compatibility.py` と `docs/quri_gate_compatibility.md` は
-直接編集しないでください。生成器は固定された Ruff フォーマッターを必要とし、見つからなければ明示的に失敗します。
+生成対象は `python/qulomb_quri/_generated_gate_compatibility.py` と
+`docs/site/{ja,en}/compatibility.md` の表です。生成部分は直接編集しないでください。
+生成器には固定された Ruff フォーマッターが必要です。
 追跡対象のベンチマーク出力には、入力、コマンド、ソースのリビジョン、ベースラインを更新する理由を含めてください。
 
 通常の不具合とセキュリティ問題は [GitHub Issues](https://github.com/uedakoki/qulomb/issues) に報告してください。

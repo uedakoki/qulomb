@@ -1,0 +1,136 @@
+#![allow(dead_code)]
+
+#[derive(Debug, PartialEq)]
+enum CoreError { BackendExecutionFailed(String) }
+
+struct Operator {
+    real: [f64; 4],
+    imaginary: [f64; 4],
+}
+impl Operator {
+    fn real(&self) -> &[f64] { &self.real }
+    fn imaginary(&self) -> &[f64] { &self.imaginary }
+}
+struct KrausChannel([Operator; 2]);
+impl KrausChannel {
+    fn targets(&self) -> &[usize] { &[1] }
+    fn dimension(&self) -> usize { 2 }
+    fn operators(&self) -> &[Operator] { &self.0 }
+}
+const N: usize = 4;
+const EPS: f32 = 1.0 / 1_048_576.0;
+const X: [f32; N] = [0.5, 0.5, 0.0, 0.0];
+const Y: [f32; N] = [EPS, 0.0, 0.5, 0.5];
+const PROJECTORS: [[f32; 4]; 2] = [[1.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 1.0]];
+const HALF_SEED: u64 = 0x8000_0000_0000_0000;
+const FIRST_MASS: f64 = 0.5 + 1.0 / 1_099_511_627_776.0;
+
+@SOURCE@
+
+fn metal_pick(input: &[f64], rng: &mut u64) -> Result<usize, CoreError> {
+    let mut probabilities = Vec::new();
+    let mut total = 0.0_f64;
+    for &probability in input {
+@METAL_SELECT@
+    Ok(selected)
+}
+
+fn launch_pairwise_sum(contributions: &mut [f32], stride: usize, len: usize) {
+    for position in 0..=len {
+        pairwise_sum_kernel(position, contributions, stride, len);
+    }
+}
+
+fn gpu_branch(operator: usize, metal: bool) -> ([f32; N], [f32; N], f64) {
+    let (mut re, mut im) = ([99.0; N], [99.0; N]);
+    for position in 0..=N {
+        apply_kraus_statevector_kernel(position, &X, &Y, &mut re, &mut im,
+            &PROJECTORS[operator], &[0.0; 4], &[1], N, 2, 1);
+    }
+    let mut contributions = [99.0; N];
+    for position in 0..=N {
+        probabilities_kernel(position, &re, &im, &mut contributions, N);
+    }
+    let len = N;
+    if metal {
+        @METAL_PASSES@
+    } else {
+        @CUDA_PASSES@
+    }
+    let mut scalar = [99.0];
+    copy_expectation_scalar_kernel(0, &contributions, &mut scalar, 0);
+    (re, im, f64::from(scalar[0]))
+}
+
+fn gpu_finish(selected: usize, weights: &[f64], metal: bool) -> ([f32; N], [f32; N]) {
+    let (mut re, mut im, fresh) = gpu_branch(selected, metal);
+    let inverse_norm = if metal {
+        let measured_probability = fresh;
+        @METAL_SCALE@
+        inverse_norm
+    } else {
+        let measured_probability = weights[selected];
+        @CUDA_SCALE@
+        inverse_norm
+    };
+    for position in 0..=N {
+        normalize_trajectory_state_kernel(position, &mut re, &mut im, N, inverse_norm);
+    }
+    (re, im)
+}
+
+#[test]
+fn actual_cpu_kraus_mass_and_normalization() {
+    let channel = KrausChannel(PROJECTORS.map(|plane| Operator {
+        real: plane.map(f64::from), imaginary: [0.0; 4],
+    }));
+    let (re64, im64) = (X.map(f64::from), Y.map(f64::from));
+    let mut weights32 = [0.0; 2];
+    let mut weights64 = [0.0; 2];
+    let (mut re, mut im, mut r, mut i) = ([0.0; N], [0.0; N], [0.0; N], [0.0; N]);
+    for branch in 0..2 {
+        weights32[branch] = apply_kraus_f32(&X, &Y, &mut re, &mut im, &channel, branch).unwrap();
+        weights64[branch] = apply_kraus_f64(&re64, &im64, &mut r, &mut i, &channel, branch).unwrap();
+    }
+    let selected32 = select_branch(&weights32, &mut { HALF_SEED });
+    assert_eq!((weights32, selected32), ([FIRST_MASS, 0.5], Ok(0)),
+        "independent CPU f32 branch masses and half draw");
+    let selected64 = select_branch(&weights64, &mut { HALF_SEED });
+    assert_eq!((weights64, selected64), ([FIRST_MASS, 0.5], Ok(0)),
+        "independent CPU f64 branch masses and half draw");
+    assert_eq!(next_random(&mut { HALF_SEED }), 0.5);
+    for weights in [weights32, weights64] {
+        assert_eq!(select_branch(&weights, &mut { HALF_SEED }), Ok(0));
+        assert_eq!(select_branch(&weights, &mut @QUARTER_SEED@u64), Ok(0));
+    }
+    let mass = apply_kraus_f32(&X, &Y, &mut re, &mut im, &channel, 0).unwrap();
+    normalize_f32(&mut re, &mut im, mass).unwrap();
+    let mass = apply_kraus_f64(&re64, &im64, &mut r, &mut i, &channel, 0).unwrap();
+    normalize_f64(&mut r, &mut i, mass).unwrap();
+    assert_eq!((re[0], re[1], re[2], im[2]), (std::f32::consts::FRAC_1_SQRT_2, std::f32::consts::FRAC_1_SQRT_2, 0.0, 0.0));
+    assert!((r[0] - std::f64::consts::FRAC_1_SQRT_2).abs() < 1e-12);
+    assert_eq!((r[1], r[2], i[0]), (r[0], 0.0, r[0] / 524_288.0));
+    assert_eq!(im[0], re[0] / 524_288.0);
+    assert_eq!((normalize_f32(&mut re, &mut im, 0.0), normalize_f64(&mut r, &mut i, f64::NAN)),
+        (Err(invalid_branch_probability()), Err(invalid_branch_probability())));
+    println!("CPU f32/f64: exact unequal branch masses, half and quarter select first");
+}
+
+#[test]
+fn actual_device_source_roundoff_and_distinct_selectors() {
+    for metal in [true, false] {
+        let select = if metal { metal_pick } else { select_branch };
+        let weights = [0, 1].map(|op| gpu_branch(op, metal).2);
+        assert_eq!(weights, [0.5, 0.5], "independent GPU branch masses");
+        let selected = select(&weights, &mut { HALF_SEED }).unwrap();
+        assert_eq!(selected, 1, "half lies on actual binary32 boundary");
+        assert_eq!(select(&weights, &mut @QUARTER_SEED@u64), Ok(0), "separated quarter draw");
+        assert_eq!(gpu_finish(selected, &weights, metal),
+            ([0.0; N], [0.0, 0.0, std::f32::consts::FRAC_1_SQRT_2, std::f32::consts::FRAC_1_SQRT_2]));
+        let mut rng = HALF_SEED;
+        assert!(matches!(select(&[0.0, f64::NAN], &mut rng), Err(CoreError::BackendExecutionFailed(_))));
+        assert_eq!(rng, HALF_SEED, "invalid masses fail before the draw");
+        println!("{} Rust source replay: half selects second; quarter first; imaginary phase stays",
+            if metal {"Metal"} else {"CUDA"});
+    }
+}

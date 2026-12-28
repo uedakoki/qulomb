@@ -18,6 +18,7 @@ crate-type = ["cdylib"]
 [features]
 default = []
 cuda = ["qulomb-core/cuda"]
+vulkan = ["qulomb-core/vulkan"]
 metal = ["qulomb-core/metal"]
 
 [dependencies]

@@ -106,6 +106,28 @@ print(json.dumps({
 """
 )
 
+_DRIVERLESS_PROBE = r"""
+import ctypes
+from qulomb import DeviceUnavailableError, UnsupportedCapabilityError, _native
+
+if not (_native.cuda_feature_enabled() and _native.vulkan_feature_enabled()):
+    raise AssertionError("Linux release wheels require both GPU backends")
+for name in ("libcuda.so.1", "libvulkan.so.1", "libnvrtc.so.13"):
+    try:
+        ctypes.CDLL(name)
+    except OSError:
+        continue
+    raise AssertionError("driverless consumer loaded a GPU library")
+for backend in ("cuda", "vulkan"):
+    for precision, error in (("f32", DeviceUnavailableError), ("f64", DeviceUnavailableError),
+                             ("f16", UnsupportedCapabilityError)):
+        try:
+            Simulator(device=backend, precision=precision).run(CircuitBuilder(1).h(0).build())
+        except error:
+            continue
+        raise AssertionError("unavailable GPU request unexpectedly ran")
+"""
+
 _QURI_PROBE = (
     _PROBE_PREFIX
     + r"""
@@ -394,6 +416,7 @@ def _probe(
             raise RuntimeError("--deny-nix requires macOS sandbox-exec")
         profile = (
             '(version 1)(allow default)(deny file-read* (subpath "/nix") '
+            '(subpath "/opt/homebrew") (subpath "/usr/local") '
             f"(subpath {json.dumps(str(project_root))}))"
         )
         command = ["/usr/bin/sandbox-exec", "-p", profile, *command]
@@ -424,6 +447,8 @@ for blocked in ("/nix/store", sys.argv[1]):
             f"probe failed ({exc.returncode}): stdout={exc.stdout!r} stderr={exc.stderr!r}"
         ) from exc
     try:
+        if public_step and "panicked at" in (result.stderr or ""):
+            raise RuntimeError("native panic in consumer")
         lines = [line for line in result.stdout.splitlines() if line.strip()]
         if not lines:
             raise RuntimeError(f"probe produced no JSON output: {result.stderr}")
@@ -583,7 +608,7 @@ def run_smoke(
         base_results = [
             _probe(
                 base_python,
-                _BASE_PROBE,
+                _BASE_PROBE + (_DRIVERLESS_PROBE if source_free else ""),
                 project_root=project_root,
                 cwd=root,
                 device=device,
@@ -702,7 +727,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--deny-nix",
         action="store_true",
-        help="deny /nix and checkout reads in macOS runtime probes",
+        help="deny Nix, Homebrew and checkout reads in macOS runtime probes",
     )
     return parser
 

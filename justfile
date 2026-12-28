@@ -127,3 +127,8 @@ check-python: fmt-check-python lint-python typecheck check-gate-compatibility de
 check-rust: fmt-check-rust lint-rust check-rust-features test-rust
 
 check: check-python check-rust check-docs
+
+import 'verification/formal.just'
+
+verify-specs:
+    bash verification/check_lean.sh

@@ -1,0 +1,56 @@
+struct Hardware {
+    plane_size_max: u32,
+    block: CubeDim,
+    max_units_per_cube: u32,
+    max_cube_dim: (u32, u32, u32),
+    max_cube_count: (u32, u32, u32),
+}
+struct Memory {
+    max_page_size: u64,
+    alignment: u64,
+}
+struct Properties {
+    hardware: Hardware,
+    memory: Memory,
+    wide_addresses: bool,
+}
+impl Properties {
+    fn supports_address(&self, width: AddressType) -> bool {
+        width == AddressType::U32 || self.wide_addresses
+    }
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum AddressType {
+    U32,
+    U64,
+}
+pub struct Client(Properties);
+impl Client {
+    fn properties(&self) -> &Properties {
+        &self.0
+    }
+}
+#[derive(Clone, Copy)]
+pub struct CubeDim {
+    x: u32,
+    y: u32,
+    z: u32,
+}
+#[derive(Debug, PartialEq, Eq)]
+pub enum CubeCount {
+    Static(u32, u32, u32),
+}
+impl CubeDim {
+    // The fixture supplies a shape without choosing one based on work.
+    fn new(client: &Client, _work: usize) -> Self {
+        client.properties().hardware.block
+    }
+    fn num_elems(&self) -> u32 {
+        self.x * self.y * self.z
+    }
+}
+impl CubeCount {
+    fn new_3d(x: u32, y: u32, z: u32) -> Self {
+        Self::Static(x, y, z)
+    }
+}

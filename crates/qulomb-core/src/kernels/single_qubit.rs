@@ -9,22 +9,25 @@ fn restore_logical_index(low: u32, high: u32) -> usize {
     ((low as u64) | ((high as u64) << 32)) as usize
 }
 
+// Round each product before summation. Contracting just one side of a
+// cancellation can leave spurious probability on an impossible outcome.
+// A negative zero addend also preserves the sign of an exact zero product.
 #[cube(launch_unchecked, address_type = "dynamic")]
 /// Apply one dense `2x2` complex matrix in place.
-pub fn apply_single_qubit_kernel(
-    re: &mut [f32],
-    im: &mut [f32],
+pub fn apply_single_qubit_kernel<F: Float + LaunchArg>(
+    re: &mut [F],
+    im: &mut [F],
     stride_low: u32,
     stride_high: u32,
     pair_count: usize,
-    m00_re: f32,
-    m00_im: f32,
-    m01_re: f32,
-    m01_im: f32,
-    m10_re: f32,
-    m10_im: f32,
-    m11_re: f32,
-    m11_im: f32,
+    m00_re: F,
+    m00_im: F,
+    m01_re: F,
+    m01_im: F,
+    m10_re: F,
+    m10_im: F,
+    m11_re: F,
+    m11_im: F,
 ) {
     if ABSOLUTE_POS >= pair_count {
         terminate!();
@@ -41,10 +44,20 @@ pub fn apply_single_qubit_kernel(
     let a1_re = re[i1];
     let a1_im = im[i1];
 
-    re[i0] = m00_re * a0_re - m00_im * a0_im + m01_re * a1_re - m01_im * a1_im;
-    im[i0] = m00_re * a0_im + m00_im * a0_re + m01_re * a1_im + m01_im * a1_re;
-    re[i1] = m10_re * a0_re - m10_im * a0_im + m11_re * a1_re - m11_im * a1_im;
-    im[i1] = m10_re * a0_im + m10_im * a0_re + m11_re * a1_im + m11_im * a1_re;
+    re[i0] = fma(m00_re, a0_re, F::new(-0.0f32)) - fma(m00_im, a0_im, F::new(-0.0f32))
+        + fma(m01_re, a1_re, F::new(-0.0f32))
+        - fma(m01_im, a1_im, F::new(-0.0f32));
+    im[i0] = fma(m00_re, a0_im, F::new(-0.0f32))
+        + fma(m00_im, a0_re, F::new(-0.0f32))
+        + fma(m01_re, a1_im, F::new(-0.0f32))
+        + fma(m01_im, a1_re, F::new(-0.0f32));
+    re[i1] = fma(m10_re, a0_re, F::new(-0.0f32)) - fma(m10_im, a0_im, F::new(-0.0f32))
+        + fma(m11_re, a1_re, F::new(-0.0f32))
+        - fma(m11_im, a1_im, F::new(-0.0f32));
+    im[i1] = fma(m10_re, a0_im, F::new(-0.0f32))
+        + fma(m10_im, a0_re, F::new(-0.0f32))
+        + fma(m11_re, a1_im, F::new(-0.0f32))
+        + fma(m11_im, a1_re, F::new(-0.0f32));
 }
 
 #[cube(launch_unchecked, address_type = "dynamic")]

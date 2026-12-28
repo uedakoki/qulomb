@@ -1,4 +1,4 @@
-//! CPU execution for exact mixed-state requests.
+//! CPU and GPU execution for exact mixed-state requests.
 //!
 //! This module accepts QURI-neutral Kraus operators and a gate-boundary
 //! schedule. It keeps the density matrix private and returns only requested
@@ -8,13 +8,11 @@ use crate::{
     circuit::Circuit,
     error::CoreError,
     gate::{Gate, Pauli},
-    simulator::{
-        cpu::{complex_mul_f32, complex_mul_f64},
-        reduction::CompensatedSum,
-        InitialState, RunOptions,
-    },
+    simulator::{cpu::complex_mul_f64, reduction::CompensatedSum, InitialState, RunOptions},
     statevector::{state_len, try_reserve_vec, LogicalIndexLanes, Precision},
 };
+
+mod cube;
 
 // One ordered stream per density evaluation or trajectory shot. The caller
 // validates nondecreasing boundaries in 0..=gates.len() before allocation.
@@ -260,11 +258,11 @@ impl DensityResult {
     }
 }
 
-/// QURI-independent input for exact CPU density-matrix execution.
+/// QURI-independent input for exact density-matrix execution.
 pub struct DensityRequest<'a> {
     /// Immutable circuit to execute.
     pub circuit: &'a Circuit,
-    /// CPU precision and run-scoped pure initial state.
+    /// Requested precision and run-scoped pure initial state.
     pub options: RunOptions<'a>,
     /// Ordered Kraus channel applications at circuit gate boundaries.
     pub channel_applications: &'a [DensityChannelApplication<'a>],
@@ -280,14 +278,6 @@ struct DensityResourceEstimate {
     peak_bytes: usize,
     channel_scratch_elements: usize,
 }
-
-struct Matrix<T> {
-    re: Vec<T>,
-    im: Vec<T>,
-}
-
-type F32Matrix = Matrix<f32>;
-type F64Matrix = Matrix<f64>;
 
 /// Execute a density request exactly on the CPU using the requested precision.
 ///
@@ -315,33 +305,93 @@ pub fn run_cpu(request: DensityRequest<'_>) -> Result<DensityResult, CoreError> 
         }
     }
 
-    match request.options.precision {
-        Precision::F32 => run_f32(&request, len, estimate),
-        Precision::F64 => run_f64(&request, len, estimate),
-    }
+    cube::execute(&request, len, estimate)
 }
 
-/// Execute an exact density request on the explicit CUDA f32 backend.
-///
-/// CUDA keeps the full density matrix on the device and reads back only the
-/// trace and reductions requested by the caller. It does not fall back to a
-/// different backend.
+/// Execute a validated density schedule on CUDA without backend fallback.
 ///
 /// # Errors
 ///
-/// Returns a core error for malformed input, unsupported precision or gates,
-/// checked-size overflow, a caller or device resource limit, unavailable CUDA,
-/// allocation failure, or runtime execution failure.
+/// Rejects invalid inputs, unavailable capabilities, resource exhaustion and device failures.
 #[cfg(feature = "cuda")]
 #[doc(hidden)]
 pub fn run_cuda(request: DensityRequest<'_>) -> Result<DensityResult, CoreError> {
     validate_density_request(&request)?;
-    if request.options.precision != Precision::F32 {
-        return Err(CoreError::UnsupportedCapability(
-            "unsupported precision for device: cuda does not support f64",
-        ));
+    match request.options.precision {
+        Precision::F32 => super::runtime::run_cuda_density(request),
+        Precision::F64 => run_gpu(super::gpu::Gpu::Cuda, &request),
     }
-    crate::simulator::runtime::run_cuda_density(request)
+}
+
+/// Execute a density schedule on the selected physical Vulkan device.
+///
+/// # Errors
+///
+/// Rejects invalid inputs, unavailable capabilities, resource exhaustion and device failures.
+#[cfg(feature = "vulkan")]
+#[doc(hidden)]
+pub fn run_vulkan(request: DensityRequest<'_>) -> Result<DensityResult, CoreError> {
+    validate_density_request(&request)?;
+    #[cfg(target_os = "linux")]
+    {
+        run_gpu(super::gpu::Gpu::Vulkan, &request)
+    }
+    #[cfg(not(target_os = "linux"))]
+    Err(CoreError::UnsupportedCapability(
+        "vulkan is supported only on linux",
+    ))
+}
+
+#[cfg(any(feature = "cuda", all(feature = "vulkan", target_os = "linux")))]
+fn run_gpu(gpu: super::gpu::Gpu, request: &DensityRequest<'_>) -> Result<DensityResult, CoreError> {
+    use super::{
+        gpu::check_grid,
+        runtime::{catch_stage, LifecycleStage},
+    };
+
+    validate_cpu_density_support(request)?;
+    let len = state_len(request.circuit.n_qubits())?;
+    let precision = request.options.precision;
+    let estimate = estimate_resources(request, len)?;
+    let peak = gpu_peak(estimate.peak_bytes, len, precision)?;
+    if let Some(limit_bytes) = request.max_memory_bytes {
+        if peak > limit_bytes {
+            return Err(CoreError::ResourceLimitExceeded {
+                requested_bytes: peak,
+                limit_bytes,
+            });
+        }
+    }
+    // Every local coefficient plane, mask and row fits in a full matrix plane.
+    let cells = estimate.matrix_elements;
+    let plane = cells * precision.scalar_bytes();
+    if cells > 1 << 30 {
+        return Err(CoreError::ResourceLimitExceeded {
+            requested_bytes: plane,
+            limit_bytes: (1usize << 30).saturating_mul(precision.scalar_bytes()),
+        });
+    }
+    let (client, limit) = gpu.client(precision)?;
+    if plane > limit {
+        return Err(CoreError::ResourceLimitExceeded {
+            requested_bytes: plane,
+            limit_bytes: limit,
+        });
+    }
+    let memory = &client.properties().memory;
+    if let Some(limit_bytes) = memory.max_memory().and_then(|n| usize::try_from(n).ok()) {
+        if peak > limit_bytes {
+            return Err(CoreError::ResourceLimitExceeded {
+                requested_bytes: peak,
+                limit_bytes,
+            });
+        }
+    }
+    check_grid(&client, cells, precision.scalar_bytes())?;
+    check_grid(&client, len, precision.scalar_bytes())?;
+    catch_stage(gpu.name(), LifecycleStage::Launch, || {
+        Ok(cube::execute_gpu(&client, request, len, estimate))
+    })?
 }
 
 /// Validate density request inputs without allocating execution or output buffers.
@@ -655,9 +705,10 @@ fn estimate_resources(
 /// Estimate the CPU density execution's peak live bytes from request metadata.
 ///
 /// A `max_channel_arity` of zero means there are no channel applications.
-/// Output counts are the lengths of the requested `f64` buffers. This does
-/// not inspect or allocate initial-state or Kraus payloads, so a bridge can
-/// combine the returned peak with its own copy overhead before copying them.
+/// The estimate includes `CubeCL` buffers, conversion and reduction storage, and
+/// the requested `f64` outputs. It excludes runtime-internal transfer staging
+/// and allocator overhead. The bridge can add its own input copies without
+/// allocating or inspecting any initial-state or Kraus payloads here.
 ///
 /// # Errors
 ///
@@ -680,6 +731,40 @@ pub fn estimate_cpu_peak_bytes(
         len,
     )?
     .peak_bytes)
+}
+
+/// Estimate live bytes for the shared Vulkan and CUDA f64 density kernels.
+///
+/// # Errors
+///
+/// Returns a resource error if any matrix, upload or readback size overflows.
+pub fn estimate_gpu_density_peak_bytes(
+    circuit: &Circuit,
+    precision: Precision,
+    max_channel_arity: usize,
+    probability_count: usize,
+    expectation_count: usize,
+) -> Result<usize, CoreError> {
+    let len = state_len(circuit.n_qubits())?;
+    let estimate = estimate_density_resources(
+        circuit,
+        precision,
+        max_channel_arity,
+        probability_count,
+        expectation_count,
+        len,
+    )?;
+    gpu_peak(estimate.peak_bytes, len, precision)
+}
+
+fn gpu_peak(peak: usize, len: usize, precision: Precision) -> Result<usize, CoreError> {
+    // Device readback can allocate a separate row while the host destination
+    // and device row are still live. A scalar reduction needs one extra slot.
+    let staging = checked_density_product(&[len, precision.scalar_bytes()], "GPU density staging")?;
+    checked_sum(
+        &[peak, staging, precision.scalar_bytes()],
+        "GPU density peak",
+    )
 }
 
 /// Estimate peak owned bytes for the native Metal density path.
@@ -1023,6 +1108,35 @@ pub fn estimate_cuda_density_peak_bytes(
     Ok(initialization_peak.max(execution_peak).max(output_peak))
 }
 
+#[cfg(kani)]
+#[kani::proof]
+#[kani::unwind(7)]
+fn cuda_density_peak_reuses_upload_space() {
+    let circuit = crate::circuit::CircuitBuilder::new(2)
+        .unwrap()
+        .build()
+        .unwrap();
+    let channels: bool = kani::any();
+    let expectations: usize = kani::any();
+    kani::assume(expectations <= 32);
+    let peak = if channels {
+        estimate_cuda_density_peak_bytes(&circuit, &[(1, 1), (1, 2)], true, 4, expectations)
+    } else {
+        estimate_cuda_density_peak_bytes(&circuit, &[], true, 4, expectations)
+    }
+    .unwrap();
+
+    // Two 128-byte planes; sequential uploads need 52 and 100 bytes, not 152.
+    let initialization = 320 + 8 * expectations;
+    let execution = 256 + 8 * expectations + if channels { 100 } else { 0 };
+    let output = 204 + 12 * expectations + 4 * (expectations + 1).max(4);
+    assert_eq!(peak, initialization.max(execution).max(output));
+
+    kani::cover!(!channels && expectations == 0 && peak == 320);
+    kani::cover!(channels && expectations == 0 && peak == 356);
+    kani::cover!(channels && expectations == 32 && peak == 720);
+}
+
 fn estimate_density_resources(
     circuit: &Circuit,
     precision: Precision,
@@ -1049,43 +1163,55 @@ fn estimate_density_resources(
                 operation: "density matrix element count * complex element bytes",
             })?;
 
-    let mut gate_vector_bytes = 0usize;
-    let mut unitary_scratch_bytes = 0usize;
-    if !circuit.gates().is_empty() {
-        gate_vector_bytes =
-            len.checked_mul(complex_bytes)
-                .ok_or(CoreError::ResourceSizeOverflow {
-                    operation: "density gate vector length * complex element bytes",
-                })?;
-        for gate in circuit.gates() {
-            if let Gate::UnitaryMatrix(unitary) = gate {
-                let local_len = state_len(unitary.targets().len())?;
-                let local_bytes = local_len.checked_mul(complex_bytes).ok_or(
-                    CoreError::ResourceSizeOverflow {
-                        operation: "density unitary workspace length * complex element bytes",
-                    },
+    // Only wide unitaries need an out-of-place gate launch. Their upload
+    // retains two coefficient planes, one conversion plane and the low/high
+    // target masks on both host and device.
+    let mut gate_bytes = 0;
+    for gate in circuit.gates() {
+        if let Gate::UnitaryMatrix(unitary) = gate {
+            let arity = unitary.targets().len();
+            if arity > 2 {
+                let dim = state_len(arity)?;
+                let coefficients = checked_density_product(
+                    &[dim, dim, scalar_bytes, 3],
+                    "density unitary coefficient upload bytes",
                 )?;
-                unitary_scratch_bytes = unitary_scratch_bytes.max(local_bytes);
+                let masks = checked_density_product(
+                    &[arity, size_of::<u32>(), 4],
+                    "density unitary address masks",
+                )?;
+                gate_bytes = gate_bytes.max(checked_sum(
+                    &[matrix_bytes, coefficients, masks],
+                    "density unitary dispatch bytes",
+                )?);
             }
         }
     }
-
+    // Stream one operator at a time. Its two uploaded planes coexist with
+    // one conversion plane and the device target list. The host target list
+    // is released before conversion starts.
     let channel_scratch_elements = if max_channel_arity == 0 {
         0
     } else {
         let dimension = state_len(max_channel_arity)?;
-        dimension
-            .checked_mul(dimension)
-            .ok_or(CoreError::ResourceSizeOverflow {
-                operation: "density channel local matrix element count",
-            })?
+        checked_density_product(
+            &[dimension, dimension],
+            "density channel local matrix element count",
+        )?
     };
-    let channel_scratch_bytes = channel_scratch_elements.checked_mul(complex_bytes).ok_or(
-        CoreError::ResourceSizeOverflow {
-            operation: "density channel local matrix elements * complex element bytes",
-        },
+    let channel_upload = checked_sum(
+        &[
+            checked_density_product(
+                &[channel_scratch_elements, scalar_bytes, 3],
+                "density channel coefficient upload bytes",
+            )?,
+            checked_density_product(
+                &[max_channel_arity, size_of::<u32>()],
+                "density channel target bytes",
+            )?,
+        ],
+        "density channel upload bytes",
     )?;
-
     let channel_destination_bytes = if max_channel_arity == 0 {
         0
     } else {
@@ -1095,26 +1221,62 @@ fn estimate_density_resources(
         &[
             matrix_bytes,
             channel_destination_bytes,
-            channel_scratch_bytes,
-            gate_vector_bytes,
-            unitary_scratch_bytes,
+            gate_bytes.max(channel_upload),
         ],
         "density execution peak allocation sum",
     )?;
 
+    // CPU readback borrows the CubeCL row. The row and the host reduction
+    // vector also bound the two initial-state planes, and the channel
+    // destination is no longer live.
+    let row_bytes = checked_density_product(
+        &[len, scalar_bytes, 2],
+        "density diagonal and Pauli readback bytes",
+    )?;
     let output_bytes = requested_output_bytes(probability_count, expectation_count)?;
-    let output_peak =
-        matrix_bytes
-            .checked_add(output_bytes)
-            .ok_or(CoreError::ResourceSizeOverflow {
-                operation: "density persistent matrix bytes + output bytes",
-            })?;
+    let output_peak = checked_sum(
+        &[matrix_bytes, row_bytes, output_bytes],
+        "density output peak allocation sum",
+    )?;
 
     Ok(DensityResourceEstimate {
         matrix_elements,
         peak_bytes: execution_peak.max(output_peak),
         channel_scratch_elements,
     })
+}
+
+#[cfg(kani)]
+#[kani::proof]
+#[kani::unwind(6)]
+fn cpu_density_peak_keeps_phases_separate() {
+    let circuit = crate::circuit::CircuitBuilder::new(2)
+        .unwrap()
+        .build()
+        .unwrap();
+    let (precision, bytes) = if kani::any() {
+        (Precision::F32, 8)
+    } else {
+        (Precision::F64, 16)
+    };
+    let [arity, expectations]: [usize; 2] = kani::any();
+    kani::assume(arity <= 2 && expectations <= 127);
+    let probabilities = if kani::any() { 4 } else { 0 };
+    let peak =
+        estimate_cpu_peak_bytes(&circuit, precision, arity, probabilities, expectations).unwrap();
+
+    // A channel adds the destination, three scalar coefficient planes and
+    // an uploaded u32 per target. Row readback reuses that phase's storage.
+    let execution = [16, 32 + 6, 32 + 24][arity] * bytes + 4 * arity;
+    let output = (16 + 4) * bytes + 8 * (probabilities + expectations);
+    if execution > output {
+        assert_eq!(peak, execution);
+    } else {
+        assert_eq!(peak, output);
+    }
+    kani::cover!(arity == 0);
+    kani::cover!(arity == 2 && execution > output);
+    kani::cover!(arity == 1 && output > execution);
 }
 
 fn requested_output_bytes(
@@ -1138,450 +1300,6 @@ fn requested_output_bytes(
         })
 }
 
-fn run_f32(
-    request: &DensityRequest<'_>,
-    len: usize,
-    estimate: DensityResourceEstimate,
-) -> Result<DensityResult, CoreError> {
-    let mut state = F32Matrix {
-        re: zeroed_vec(estimate.matrix_elements)?,
-        im: zeroed_vec(estimate.matrix_elements)?,
-    };
-    initialize_f32(&mut state, request.options.initial_state, len);
-
-    let has_channels = !request.channel_applications.is_empty();
-    let mut spare = if has_channels {
-        Some(F32Matrix {
-            re: zeroed_vec(estimate.matrix_elements)?,
-            im: zeroed_vec(estimate.matrix_elements)?,
-        })
-    } else {
-        None
-    };
-    let mut channel_work = if has_channels {
-        Some((
-            zeroed_vec(estimate.channel_scratch_elements)?,
-            zeroed_vec(estimate.channel_scratch_elements)?,
-        ))
-    } else {
-        None
-    };
-    let mut gate_work = if request.circuit.gates().is_empty() {
-        None
-    } else {
-        Some((zeroed_vec(len)?, zeroed_vec(len)?))
-    };
-
-    try_schedule(
-        request.circuit.gates(),
-        request.channel_applications,
-        |a| a.after_gate,
-        &mut |step| match step {
-            Scheduled::Channel(application) => {
-                let (channel_re, channel_im) = channel_work.as_mut().ok_or_else(|| {
-                    CoreError::BackendExecutionFailed(
-                        "density channel workspace is missing".to_owned(),
-                    )
-                })?;
-                let destination = spare.as_mut().ok_or_else(|| {
-                    CoreError::BackendExecutionFailed(
-                        "density channel destination is missing".to_owned(),
-                    )
-                })?;
-                apply_channel_f32(
-                    &state,
-                    destination,
-                    channel_re,
-                    channel_im,
-                    len,
-                    application.channel,
-                );
-                std::mem::swap(&mut state, destination);
-                Ok(())
-            }
-            Scheduled::Gate(gate) => {
-                let (work_re, work_im) = gate_work.as_mut().ok_or_else(|| {
-                    CoreError::BackendExecutionFailed(
-                        "density gate workspace is missing".to_owned(),
-                    )
-                })?;
-                apply_gate_density_f32(&mut state, work_re, work_im, len, gate)
-            }
-        },
-    )?;
-
-    drop(spare);
-    drop(channel_work);
-    drop(gate_work);
-    result_f32(state, request.output, len)
-}
-
-fn run_f64(
-    request: &DensityRequest<'_>,
-    len: usize,
-    estimate: DensityResourceEstimate,
-) -> Result<DensityResult, CoreError> {
-    let mut state = F64Matrix {
-        re: zeroed_vec(estimate.matrix_elements)?,
-        im: zeroed_vec(estimate.matrix_elements)?,
-    };
-    initialize_f64(&mut state, request.options.initial_state, len);
-
-    let has_channels = !request.channel_applications.is_empty();
-    let mut spare = if has_channels {
-        Some(F64Matrix {
-            re: zeroed_vec(estimate.matrix_elements)?,
-            im: zeroed_vec(estimate.matrix_elements)?,
-        })
-    } else {
-        None
-    };
-    let mut channel_work = if has_channels {
-        Some((
-            zeroed_vec(estimate.channel_scratch_elements)?,
-            zeroed_vec(estimate.channel_scratch_elements)?,
-        ))
-    } else {
-        None
-    };
-    let mut gate_work = if request.circuit.gates().is_empty() {
-        None
-    } else {
-        Some((zeroed_vec(len)?, zeroed_vec(len)?))
-    };
-
-    try_schedule(
-        request.circuit.gates(),
-        request.channel_applications,
-        |a| a.after_gate,
-        &mut |step| match step {
-            Scheduled::Channel(application) => {
-                let (channel_re, channel_im) = channel_work.as_mut().ok_or_else(|| {
-                    CoreError::BackendExecutionFailed(
-                        "density channel workspace is missing".to_owned(),
-                    )
-                })?;
-                let destination = spare.as_mut().ok_or_else(|| {
-                    CoreError::BackendExecutionFailed(
-                        "density channel destination is missing".to_owned(),
-                    )
-                })?;
-                apply_channel_f64(
-                    &state,
-                    destination,
-                    channel_re,
-                    channel_im,
-                    len,
-                    application.channel,
-                );
-                std::mem::swap(&mut state, destination);
-                Ok(())
-            }
-            Scheduled::Gate(gate) => {
-                let (work_re, work_im) = gate_work.as_mut().ok_or_else(|| {
-                    CoreError::BackendExecutionFailed(
-                        "density gate workspace is missing".to_owned(),
-                    )
-                })?;
-                apply_gate_density_f64(&mut state, work_re, work_im, len, gate)
-            }
-        },
-    )?;
-
-    drop(spare);
-    drop(channel_work);
-    drop(gate_work);
-    result_f64(state, request.output, len)
-}
-
-fn initialize_f32(matrix: &mut F32Matrix, initial: InitialState<'_>, len: usize) {
-    match initial {
-        InitialState::Zero => matrix.re[0] = 1.0,
-        InitialState::Basis(index) => matrix.re[index * len + index] = 1.0,
-        InitialState::F32StateVector { re, im } => {
-            for row in 0..len {
-                for column in 0..len {
-                    let offset = row * len + column;
-                    matrix.re[offset] = re[row] * re[column] + im[row] * im[column];
-                    matrix.im[offset] = im[row] * re[column] - re[row] * im[column];
-                }
-            }
-        }
-        InitialState::F64StateVector { re, im } => {
-            for row in 0..len {
-                for column in 0..len {
-                    let offset = row * len + column;
-                    let row_re = re[row] as f32;
-                    let row_im = im[row] as f32;
-                    let col_re = re[column] as f32;
-                    let col_im = im[column] as f32;
-                    matrix.re[offset] = row_re * col_re + row_im * col_im;
-                    matrix.im[offset] = row_im * col_re - row_re * col_im;
-                }
-            }
-        }
-    }
-}
-
-fn initialize_f64(matrix: &mut F64Matrix, initial: InitialState<'_>, len: usize) {
-    match initial {
-        InitialState::Zero => matrix.re[0] = 1.0,
-        InitialState::Basis(index) => matrix.re[index * len + index] = 1.0,
-        InitialState::F32StateVector { re, im } => {
-            for row in 0..len {
-                for column in 0..len {
-                    let offset = row * len + column;
-                    let row_re = f64::from(re[row]);
-                    let row_im = f64::from(im[row]);
-                    let col_re = f64::from(re[column]);
-                    let col_im = f64::from(im[column]);
-                    matrix.re[offset] = row_re * col_re + row_im * col_im;
-                    matrix.im[offset] = row_im * col_re - row_re * col_im;
-                }
-            }
-        }
-        InitialState::F64StateVector { re, im } => {
-            for row in 0..len {
-                for column in 0..len {
-                    let offset = row * len + column;
-                    matrix.re[offset] = re[row] * re[column] + im[row] * im[column];
-                    matrix.im[offset] = im[row] * re[column] - re[row] * im[column];
-                }
-            }
-        }
-    }
-}
-
-fn apply_gate_density_f32(
-    matrix: &mut F32Matrix,
-    work_re: &mut [f32],
-    work_im: &mut [f32],
-    len: usize,
-    gate: &Gate,
-) -> Result<(), CoreError> {
-    for column in 0..len {
-        for row in 0..len {
-            let offset = row * len + column;
-            work_re[row] = matrix.re[offset];
-            work_im[row] = matrix.im[offset];
-        }
-        super::cpu::apply_gate_f32(work_re, work_im, gate)?;
-        for row in 0..len {
-            let offset = row * len + column;
-            matrix.re[offset] = work_re[row];
-            matrix.im[offset] = work_im[row];
-        }
-    }
-
-    for row in 0..len {
-        for column in 0..len {
-            let offset = row * len + column;
-            work_re[column] = matrix.re[offset];
-            work_im[column] = -matrix.im[offset];
-        }
-        super::cpu::apply_gate_f32(work_re, work_im, gate)?;
-        for column in 0..len {
-            let offset = row * len + column;
-            matrix.re[offset] = work_re[column];
-            matrix.im[offset] = -work_im[column];
-        }
-    }
-    Ok(())
-}
-
-fn apply_gate_density_f64(
-    matrix: &mut F64Matrix,
-    work_re: &mut [f64],
-    work_im: &mut [f64],
-    len: usize,
-    gate: &Gate,
-) -> Result<(), CoreError> {
-    for column in 0..len {
-        for row in 0..len {
-            let offset = row * len + column;
-            work_re[row] = matrix.re[offset];
-            work_im[row] = matrix.im[offset];
-        }
-        super::cpu::apply_gate_f64(work_re, work_im, gate)?;
-        for row in 0..len {
-            let offset = row * len + column;
-            matrix.re[offset] = work_re[row];
-            matrix.im[offset] = work_im[row];
-        }
-    }
-
-    for row in 0..len {
-        for column in 0..len {
-            let offset = row * len + column;
-            work_re[column] = matrix.re[offset];
-            work_im[column] = -matrix.im[offset];
-        }
-        super::cpu::apply_gate_f64(work_re, work_im, gate)?;
-        for column in 0..len {
-            let offset = row * len + column;
-            matrix.re[offset] = work_re[column];
-            matrix.im[offset] = -work_im[column];
-        }
-    }
-    Ok(())
-}
-
-fn apply_channel_f32(
-    source: &F32Matrix,
-    destination: &mut F32Matrix,
-    work_re: &mut [f32],
-    work_im: &mut [f32],
-    len: usize,
-    channel: &KrausChannel,
-) {
-    apply_channel(
-        source,
-        destination,
-        (work_re, work_im),
-        len,
-        channel,
-        |value| value as f32,
-        complex_mul_f32,
-    );
-}
-
-fn apply_channel_f64(
-    source: &F64Matrix,
-    destination: &mut F64Matrix,
-    work_re: &mut [f64],
-    work_im: &mut [f64],
-    len: usize,
-    channel: &KrausChannel,
-) {
-    apply_channel(
-        source,
-        destination,
-        (work_re, work_im),
-        len,
-        channel,
-        |value| value,
-        complex_mul_f64,
-    );
-}
-
-// Every allowed non-target block is independent. For each operator, the
-// complete left product becomes scratch before the right product is added.
-fn kraus_blocks<G>(
-    len: usize,
-    target_mask: usize,
-    operators: &[G],
-    visit: &mut impl FnMut(usize, usize, &G),
-) {
-    let mut row = 0;
-    while row < len {
-        if row & target_mask == 0 {
-            let mut column = 0;
-            while column < len {
-                if column & target_mask == 0 {
-                    let mut operator = 0;
-                    while operator < operators.len() {
-                        visit(row, column, &operators[operator]);
-                        operator += 1;
-                    }
-                }
-                column += 1;
-            }
-        }
-        row += 1;
-    }
-}
-
-#[derive(Clone, Copy)]
-enum Side {
-    Left,
-    Right,
-}
-
-fn two_sided_cells(dimension: usize, visit: &mut impl FnMut(Side, usize, usize)) {
-    square_cells(dimension, Side::Left, visit);
-    square_cells(dimension, Side::Right, visit);
-}
-
-fn square_cells(dimension: usize, side: Side, visit: &mut impl FnMut(Side, usize, usize)) {
-    let mut row = 0;
-    while row < dimension {
-        let mut column = 0;
-        while column < dimension {
-            visit(side, row, column);
-            column += 1;
-        }
-        row += 1;
-    }
-}
-
-fn apply_channel<T>(
-    source: &Matrix<T>,
-    destination: &mut Matrix<T>,
-    (work_re, work_im): (&mut [T], &mut [T]),
-    len: usize,
-    channel: &KrausChannel,
-    convert: impl Fn(f64) -> T,
-    mul: impl Fn((T, T), (T, T)) -> (T, T),
-) where
-    T: Copy + Default + std::ops::AddAssign + std::ops::Neg<Output = T>,
-{
-    let zero = T::default();
-    destination.re.fill(zero);
-    destination.im.fill(zero);
-    let targets = &channel.targets;
-    let dimension = channel.dimension;
-    let target_mask = targets
-        .iter()
-        .fold(0, |mask, target| mask | (1usize << target));
-    kraus_blocks(
-        len,
-        target_mask,
-        &channel.operators,
-        &mut |row_base, column_base, operator| {
-            two_sided_cells(dimension, &mut |side, local_row, local_column| {
-                let row_offset = local_row * dimension;
-                let column = embed_local(column_base, local_column, targets);
-                let mut real = zero;
-                let mut imaginary = zero;
-                match side {
-                    Side::Left => {
-                        for inner in 0..dimension {
-                            let row = embed_local(row_base, inner, targets);
-                            let source_index = row * len + column;
-                            let k = row_offset + inner;
-                            let (re, im) = mul(
-                                (convert(operator.re[k]), convert(operator.im[k])),
-                                (source.re[source_index], source.im[source_index]),
-                            );
-                            real += re;
-                            imaginary += im;
-                        }
-                        work_re[row_offset + local_column] = real;
-                        work_im[row_offset + local_column] = imaginary;
-                    }
-                    Side::Right => {
-                        let column_offset = local_column * dimension;
-                        for inner in 0..dimension {
-                            let k = column_offset + inner;
-                            let work = row_offset + inner;
-                            let (re, im) = mul(
-                                (work_re[work], work_im[work]),
-                                (convert(operator.re[k]), -convert(operator.im[k])),
-                            );
-                            real += re;
-                            imaginary += im;
-                        }
-                        let row = embed_local(row_base, local_row, targets);
-                        let index = row * len + column;
-                        destination.re[index] += real;
-                        destination.im[index] += imaginary;
-                    }
-                }
-            });
-        },
-    );
-}
-
 pub(super) fn embed_local(base: usize, local: usize, targets: &[usize]) -> usize {
     let mut index = base;
     let mut bit = 0;
@@ -1594,144 +1312,46 @@ pub(super) fn embed_local(base: usize, local: usize, targets: &[usize]) -> usize
     index
 }
 
-fn result_f32(
-    matrix: F32Matrix,
-    output: DensityOutputRequest<'_>,
-    len: usize,
-) -> Result<DensityResult, CoreError> {
-    let trace = trace_f32(&matrix, len)?;
-    let (want_probabilities, terms) = output_parts(output);
-    let probabilities = if want_probabilities {
-        Some(probabilities_f32(&matrix, len)?)
-    } else {
-        None
-    };
-    let mut expectations = try_reserve_vec::<f64>(terms.map_or(0, <[Vec<(Pauli, usize)>]>::len))?;
-    if let Some(terms) = terms {
-        expectations.extend(terms.iter().map(|term| expectation_f32(&matrix, len, term)));
-    }
-    validate_expectations(&expectations)?;
-    Ok(DensityResult {
-        trace,
-        probabilities,
-        pauli_expectations: expectations,
-    })
-}
+#[cfg(kani)]
+#[kani::proof]
+#[kani::unwind(4)]
+fn embed_local_preserves_target_order() {
+    let [a, b, c, base, local]: [usize; 5] = kani::any();
+    kani::assume(a < 6 && b < 6 && c < 6 && a != b && a != c && b != c);
+    let mask = (1 << a) | (1 << b) | (1 << c);
+    kani::assume(base < 64 && base & mask == 0 && local < 8);
 
-fn result_f64(
-    matrix: F64Matrix,
-    output: DensityOutputRequest<'_>,
-    len: usize,
-) -> Result<DensityResult, CoreError> {
-    let trace = trace_f64(&matrix, len)?;
-    let (want_probabilities, terms) = output_parts(output);
-    let probabilities = if want_probabilities {
-        Some(probabilities_f64(&matrix, len)?)
-    } else {
-        None
-    };
-    let mut expectations = try_reserve_vec::<f64>(terms.map_or(0, <[Vec<(Pauli, usize)>]>::len))?;
-    if let Some(terms) = terms {
-        expectations.extend(terms.iter().map(|term| expectation_f64(&matrix, len, term)));
-    }
-    validate_expectations(&expectations)?;
-    Ok(DensityResult {
-        trace,
-        probabilities,
-        pauli_expectations: expectations,
-    })
+    let index = embed_local(base, local, &[a, b, c]);
+    assert!(index < 64);
+    assert!((index >> a) & 1 == local & 1);
+    assert!((index >> b) & 1 == (local >> 1) & 1);
+    assert!((index >> c) & 1 == (local >> 2) & 1);
+    assert!(index & !mask == base);
+    kani::cover!(a == 4 && b == 0 && c == 2 && base == 2 && local == 1 && index == 18);
 }
 
 type PauliTerms<'a> = &'a [Vec<(Pauli, usize)>];
 
-fn output_parts<'a>(output: DensityOutputRequest<'a>) -> (bool, Option<PauliTerms<'a>>) {
+#[cfg(any(feature = "metal", feature = "cuda"))]
+pub(super) fn channel_shapes(
+    request: &DensityRequest<'_>,
+) -> Result<Vec<(usize, usize)>, CoreError> {
+    let mut shapes = try_reserve_vec(request.channel_applications.len())?;
+    shapes.extend(request.channel_applications.iter().map(|application| {
+        (
+            application.channel().targets().len(),
+            application.channel().operators().len(),
+        )
+    }));
+    Ok(shapes)
+}
+
+pub(super) fn output_parts<'a>(output: DensityOutputRequest<'a>) -> (bool, Option<PauliTerms<'a>>) {
     match output {
         DensityOutputRequest::DiagonalProbabilities => (true, None),
         DensityOutputRequest::PauliExpectations(terms) => (false, Some(terms)),
         DensityOutputRequest::ProbabilitiesAndPauliExpectations(terms) => (true, Some(terms)),
     }
-}
-
-fn visit_diagonal<T, E>(
-    matrix: &[T],
-    len: usize,
-    visit: &mut impl FnMut(&T) -> Result<(), E>,
-) -> Result<(), E> {
-    let mut basis = 0;
-    while basis < len {
-        visit(&matrix[basis * len + basis])?;
-        basis += 1;
-    }
-    Ok(())
-}
-
-fn trace_f32(matrix: &F32Matrix, len: usize) -> Result<f64, CoreError> {
-    trace(&matrix.re, len, |value| f64::from(*value))
-}
-
-fn trace_f64(matrix: &F64Matrix, len: usize) -> Result<f64, CoreError> {
-    trace(&matrix.re, len, |value| *value)
-}
-
-fn trace<T>(matrix: &[T], len: usize, convert: impl Fn(&T) -> f64) -> Result<f64, CoreError> {
-    let mut sum = CompensatedSum::default();
-    visit_diagonal(matrix, len, &mut |value| {
-        sum.add(convert(value));
-        Ok::<(), CoreError>(())
-    })?;
-    finite_runtime_value(sum.finish(), "density trace")
-}
-
-fn probabilities_f32(matrix: &F32Matrix, len: usize) -> Result<Vec<f64>, CoreError> {
-    probabilities(&matrix.re, len, 32.0 * f64::from(f32::EPSILON), |value| {
-        f64::from(*value)
-    })
-}
-
-fn probabilities_f64(matrix: &F64Matrix, len: usize) -> Result<Vec<f64>, CoreError> {
-    probabilities(&matrix.re, len, 64.0 * f64::EPSILON, |value| *value)
-}
-
-fn probabilities<T>(
-    matrix: &[T],
-    len: usize,
-    tolerance: f64,
-    convert: impl Fn(&T) -> f64,
-) -> Result<Vec<f64>, CoreError> {
-    let mut output = try_reserve_vec::<f64>(len)?;
-    visit_diagonal(matrix, len, &mut |value| {
-        let value = convert(value);
-        if !value.is_finite() || value < -tolerance {
-            return Err(CoreError::BackendExecutionFailed(
-                "density matrix produced an invalid diagonal probability".to_owned(),
-            ));
-        }
-        output.push(value.max(0.0));
-        Ok(())
-    })?;
-    Ok(output)
-}
-
-fn expectation_f32(matrix: &F32Matrix, len: usize, term: &[(Pauli, usize)]) -> f64 {
-    let mut expectation = CompensatedSum::default();
-    for basis in 0..len {
-        let (target, phase_re, phase_im) = pauli_target_phase(basis, term);
-        let offset = basis * len + target;
-        let value_re = f64::from(matrix.re[offset]);
-        let value_im = f64::from(matrix.im[offset]);
-        expectation.add(phase_re * value_re - phase_im * value_im);
-    }
-    expectation.finish()
-}
-
-fn expectation_f64(matrix: &F64Matrix, len: usize, term: &[(Pauli, usize)]) -> f64 {
-    let mut expectation = CompensatedSum::default();
-    for basis in 0..len {
-        let (target, phase_re, phase_im) = pauli_target_phase(basis, term);
-        let offset = basis * len + target;
-        expectation.add(phase_re * matrix.re[offset] - phase_im * matrix.im[offset]);
-    }
-    expectation.finish()
 }
 
 fn validate_expectations(expectations: &[f64]) -> Result<(), CoreError> {
@@ -1741,33 +1361,6 @@ fn validate_expectations(expectations: &[f64]) -> Result<(), CoreError> {
         ));
     }
     Ok(())
-}
-
-fn pauli_target_phase(basis: usize, term: &[(Pauli, usize)]) -> (usize, f64, f64) {
-    let mut target = basis;
-    let mut phase_re = 1.0;
-    let mut phase_im = 0.0;
-    for &(pauli, qubit) in term {
-        let bit = (basis >> qubit) & 1;
-        match pauli {
-            Pauli::X => target ^= 1usize << qubit,
-            Pauli::Y => {
-                target ^= 1usize << qubit;
-                let sign = if bit == 0 { 1.0 } else { -1.0 };
-                let next_re = -phase_im * sign;
-                let next_im = phase_re * sign;
-                phase_re = next_re;
-                phase_im = next_im;
-            }
-            Pauli::Z => {
-                if bit == 1 {
-                    phase_re = -phase_re;
-                    phase_im = -phase_im;
-                }
-            }
-        }
-    }
-    (target, phase_re, phase_im)
 }
 
 fn square_dimension(elements: usize) -> Option<usize> {
@@ -1804,4 +1397,42 @@ fn finite_runtime_value(value: f64, name: &'static str) -> Result<f64, CoreError
             "{name} is not finite"
         )))
     }
+}
+
+#[cfg(all(test, feature = "vulkan", target_os = "linux"))]
+#[test]
+fn vulkan_density_checks_precision_budget_before_device_lookup() -> Result<(), CoreError> {
+    let circuit = crate::circuit::CircuitBuilder::new(1)?.build()?;
+    let channel = KrausChannel::new(
+        vec![0],
+        vec![KrausOperator::new(vec![1., 0., 0., 1.], vec![0.; 4])?],
+    )?;
+    let applications = [DensityChannelApplication::new(0, &channel)];
+    for precision in [Precision::F32, Precision::F64] {
+        // Four matrix planes, three streamed coefficient planes, one target,
+        // one readback row and a scalar slot.
+        let required = (4 * 4 + 3 * 4 + 2 + 1) * precision.scalar_bytes() + size_of::<u32>();
+        assert_eq!(
+            estimate_gpu_density_peak_bytes(&circuit, precision, 1, 2, 0)?,
+            required
+        );
+        let request = DensityRequest {
+            circuit: &circuit,
+            options: RunOptions {
+                precision,
+                initial_state: InitialState::Zero,
+            },
+            channel_applications: &applications,
+            output: DensityOutputRequest::DiagonalProbabilities,
+            max_memory_bytes: Some(required - 1),
+        };
+        assert_eq!(
+            run_vulkan(request),
+            Err(CoreError::ResourceLimitExceeded {
+                requested_bytes: required,
+                limit_bytes: required - 1,
+            })
+        );
+    }
+    Ok(())
 }

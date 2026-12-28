@@ -41,9 +41,9 @@ def test_cpu_density_budget_rejects_then_retries_at_exact_total(
     source = state.vector if state is not None else None
     writeable = source.flags.writeable if source is not None else None
 
-    # Matrix storage + four f64 probabilities, plus the bridge's
-    # split-complex copy and (only in f32) the QURI adapter's cast.
-    required = 16 * complex_bytes + 4 * 8
+    # Matrix, two scalar rows and four f64 probabilities, plus the
+    # bridge's split-complex copy and (only in f32) the QURI adapter's cast.
+    required = (16 + 4) * complex_bytes + 4 * 8
     if with_state:
         required += 4 * complex_bytes
         if precision == "f32":
@@ -127,8 +127,8 @@ def test_noisy_density_public_factories_share_exact_budget_handoff(
     # Same registration, but the installed resolver returns two simultaneous
     # Python owners. Adapter matrices: 2 owners x 2 Kraus x 4 complex128.
     # Bridge matrices: 2 applications x 2 Kraus x 4 complex128.
-    # Native: 4 density + 2 gate-vector + 4 destination + 4 local items.
-    native = (4 + 2 + 4 + 4) * item_bytes
+    # Native: two 2x2 matrices, three scalar Kraus planes and one u32 target.
+    native = (4 + 4 + 6) * item_bytes + 4
     kraus = 2 * 2 * 4 * 16
     state_copies = 2 * item_bytes + (2 * 8 if precision == "f32" else 0)
     phases = []
@@ -213,8 +213,8 @@ def test_density_explicit_kraus_payload_counts_each_matrix_before_execution() ->
     k = np.sqrt(3.0) / 2.0
     channel = KrausNoise([[[k, 0], [0, k]], [[0, 0.5], [0.5, 0]]], target_gates=["X"])
     noise = NoiseModel([channel])
-    # f32 native peak: 14 x 8 B. Both adapter and bridge need 2 x 4 x 16 B.
-    required = 14 * 8 + 2 * 2 * 4 * 16
+    # The native upload includes one u32 target. Each copy holds two Kraus matrices.
+    required = 14 * 8 + 4 + 2 * 2 * 4 * 16
     reject = create_density_matrix_ideal_sampler(noise, device="cpu", max_memory_bytes=required - 1)
     with pytest.raises(ExecutionError) as caught:
         reject(circuit, 4)
@@ -225,32 +225,58 @@ def test_density_explicit_kraus_payload_counts_each_matrix_before_execution() ->
     assert admit(circuit, 4) == pytest.approx({0: 1.0, 1: 3.0})
 
 
-def test_density_one_resolver_owner_is_materialized_once_but_used_twice(monkeypatch) -> None:
+@pytest.mark.parametrize("placements", [1, 2])
+def test_density_one_owner_is_materialized_once_after_admission(monkeypatch, placements) -> None:
     circuit = QuantumCircuit(1)
-    circuit.add_X_gate(0)
-    circuit.add_X_gate(0)
     channel = BitFlipNoise(0.25)
-    monkeypatch.setattr(
-        noise_module,
-        "_scheduled_noise",
-        lambda *_args, **_kwargs: [(1, (0,), channel), (2, (0,), channel)],
-    )
-    # This isolates the supported alias case after the resolver, not a claim
-    # that QURI preserves the user's registration object's identity.
-    adapter = 2 * 4 * 16
-    bridge = 2 * adapter
-    required = 14 * 8 + adapter + bridge
-    for limit in (required - 1, required):
-        run = create_density_matrix_ideal_sampler(
-            NoiseModel(), device="cpu", max_memory_bytes=limit
+    scheduled = []
+    for boundary in range(1, placements + 1):
+        circuit.add_X_gate(0)
+        scheduled.append((boundary, (0,), channel))
+    # Supply a resolver response with one live owner, even for two placements.
+    monkeypatch.setattr(noise_module, "_scheduled_noise", lambda *_args, **_kwargs: scheduled)
+    adapter = 2 * 2 * 2 * 16
+    bridge = placements * adapter
+    required = 14 * 8 + 4 + bridge + adapter
+    calls = []
+    real_materialize = density_module._materialize_noise_plan
+    real_convert = noise_module._kraus_operators
+
+    def convert(*args):
+        calls.append("convert")
+        return real_convert(*args)
+
+    def materialize(plan):
+        calls.append("materialize")
+        assert plan.shapes == {id(channel): (2, 2, True)}
+        assert plan.adapter_owned_bytes == adapter
+        applications, owned = real_materialize(plan)
+        matrices = applications[0][2]
+        assert matrices.shape == (2, 2, 2)
+        assert matrices.dtype == np.complex128
+        assert matrices.nbytes == owned == plan.adapter_owned_bytes
+        assert len(applications) == placements
+        assert all(payload is matrices for _, _, payload in applications)
+        return applications, owned
+
+    monkeypatch.setattr(density_module, "_materialize_noise_plan", materialize)
+    monkeypatch.setattr(noise_module, "_kraus_operators", convert)
+
+    def run(limit):
+        sample = create_density_matrix_ideal_sampler(
+            NoiseModel(), device="cpu", precision="f32", max_memory_bytes=limit
         )
-        if limit == required:
-            assert run(circuit, 4) == pytest.approx({0: 2.5, 1: 1.5})
-        else:
-            with pytest.raises(ExecutionError) as caught:
-                run(circuit, 4)
-            assert (caught.value.requested_bytes, caught.value.limit_bytes) == (required, limit)
-            assert caught.value.error_code == "resource_limit_exceeded"
+        return sample(circuit, 4)
+
+    with pytest.raises(ExecutionError) as caught:
+        run(required - 1)
+    assert calls == []
+    assert (caught.value.requested_bytes, caught.value.limit_bytes) == (required, required - 1)
+    assert caught.value.error_code == "resource_limit_exceeded"
+
+    expected = {0: 1.0, 1: 3.0} if placements == 1 else {0: 2.5, 1: 1.5}
+    assert run(required) == pytest.approx(expected)
+    assert calls == ["materialize", "convert"]
 
 
 @pytest.mark.parametrize("state_sampler", [False, True])

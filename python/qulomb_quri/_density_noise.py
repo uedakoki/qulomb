@@ -15,7 +15,7 @@ from qulomb import ExecutionError, Precision, UnsupportedCapabilityError
 from quri_parts.circuit import ImmutableQuantumCircuit
 from quri_parts.circuit.noise import GateNoiseInstruction, NoiseModel
 
-from .errors import CircuitConversionError
+from .errors import CircuitConversionError, UnsupportedGateError
 
 type _ChannelApplication = tuple[int, tuple[int, ...], np.ndarray]
 type _ScheduledNoise = tuple[int, tuple[int, ...], GateNoiseInstruction]
@@ -370,6 +370,8 @@ def _scheduled_noise(
     native_boundary = 0
     for gate in gates:
         try:
+            if gate.name == "Permutation":
+                raise UnsupportedGateError("Permutation has no single native noise boundary")
             gate_qubits = tuple(gate.control_indices) + tuple(gate.target_indices)
             _append_noise_pairs(
                 applications,

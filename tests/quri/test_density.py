@@ -662,8 +662,7 @@ def test_single_pauli_selector_is_not_a_joint_target(device: str, precision: Pre
     state = GeneralCircuitQuantumState(3, circuit)
     flip = PauliNoise([[1]], [1.0], qubit_indices=[0, 1], target_gates=["Identity"])
     model = NoiseModel([flip])
-    assert model.noises_for_gate(circuit.gates[0]) == [((1,), flip)]
-    assert not model.noises_for_gate(circuit.gates[1])
+    assert density_noise_module._scheduled_noise(model, circuit, qubit_count=3) == [(0, (1,), flip)]
 
     # X1 before CNOT copies the bit into q0. Misplacing it after CNOT gives key 2.
     for factory, source in (
@@ -726,9 +725,10 @@ def test_same_gate_noise_order(
     requested = [damp, flip] if damping_first else [flip, damp]
     model = NoiseModel(requested)
 
-    # Check the resolver order before comparing the two sampler paths.
     resolved = model.noises_for_gate(circuit.gates[0])
-    assert [(q, n.name) for q, n in resolved] == [((0,), n.name) for n in requested]
+    assert density_noise_module._scheduled_noise(model, circuit, qubit_count=1) == [
+        (1, tuple(targets), noise) for targets, noise in resolved
+    ]
     if stochastic:
         sampler = create_stochastic_vector_sampler(
             model, device="cpu", precision=precision, seed=812
@@ -1153,26 +1153,17 @@ def test_density_cuda_capability_and_resource_precedence(
         assert unsupported.value.error_code == "unsupported_capability"
         return
 
-    unsupported_precision = create_density_matrix_ideal_sampler(
-        noise,
-        device="cuda",
-        precision="f64",
-        max_memory_bytes=1,
-    )
-    with pytest.raises(UnsupportedCapabilityError) as unsupported:
-        unsupported_precision(circuit, shots=1)
-    assert unsupported.value.error_code == "unsupported_capability"
-
-    too_small = create_density_matrix_ideal_sampler(
-        noise,
-        device="cuda",
-        precision="f32",
-        max_memory_bytes=1,
-    )
-    with pytest.raises(ExecutionError) as resource:
-        too_small(circuit, shots=1)
-    assert resource.value.error_code == "resource_limit_exceeded"
-    assert resource.value.category == "resource"
+    for precision in ("f32", "f64"):
+        too_small = create_density_matrix_ideal_sampler(
+            noise,
+            device="cuda",
+            precision=precision,
+            max_memory_bytes=1,
+        )
+        with pytest.raises(ExecutionError) as resource:
+            too_small(circuit, shots=1)
+        assert resource.value.error_code == "resource_limit_exceeded"
+        assert resource.value.category == "resource"
 
     monkeypatch.setenv("QULOMB_FORCE_CUDA_UNAVAILABLE", "1")
     unavailable = create_density_matrix_ideal_sampler(

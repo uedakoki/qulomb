@@ -3,7 +3,7 @@
 use std::{fs, path::Path};
 
 use qulomb_core::{
-    circuit::CircuitBuilder,
+    circuit::{Circuit, CircuitBuilder},
     error::CoreError,
     gate::{Gate, Pauli},
     simulator::{
@@ -13,11 +13,11 @@ use qulomb_core::{
             run_cuda as run_cuda_density, DensityChannelApplication, DensityOutputRequest,
             DensityRequest, DensityResult, KrausChannel, KrausOperator,
         },
-        prepare_cuda_f32, run_cuda_f32, run_cuda_shots,
+        prepare_cuda_f32, run_cuda, run_cuda_f32, run_cuda_shots,
         trajectory::{run_cuda as run_cuda_trajectory, StochasticApplication, StochasticRequest},
         InitialState, RunOptions,
     },
-    statevector::{Precision, StateVectorParts},
+    statevector::{Precision, StateVector, StateVectorParts},
 };
 
 fn rust_sources(root: &Path, sources: &mut Vec<std::path::PathBuf>) {
@@ -57,27 +57,33 @@ fn concrete_cubecl_cuda_types_are_isolated_to_the_private_adapter() {
 }
 
 #[test]
-fn public_cuda_path_rejects_f64_before_runtime_initialization() {
+fn cuda_f64_validates_input_without_probing_the_runtime() {
     let circuit = CircuitBuilder::new(1)
         .expect("test circuit builder must be valid")
         .build()
         .expect("test circuit must be valid");
-    let error = run_cuda_f32(
-        &circuit,
-        RunOptions {
-            precision: Precision::F64,
-            initial_state: InitialState::Zero,
-        },
-        true,
-    )
-    .expect_err("CUDA f64 must be rejected before probing the runtime");
-
+    let options = RunOptions {
+        precision: Precision::F64,
+        initial_state: InitialState::Basis(2),
+    };
     assert_eq!(
-        error,
-        CoreError::UnsupportedCapability(
-            "unsupported precision for device: cuda does not support f64"
-        )
+        run_cuda(&circuit, options, true),
+        Err(CoreError::BasisIndexOutOfRange {
+            index: 2,
+            state_len: 2,
+        })
     );
+    assert!(matches!(
+        run_cuda_f32(
+            &circuit,
+            RunOptions {
+                initial_state: InitialState::Zero,
+                ..options
+            },
+            true
+        ),
+        Err(CoreError::UnsupportedCapability(_))
+    ));
 }
 
 #[test]
@@ -128,7 +134,7 @@ fn public_cuda_trajectory_returns_empty_before_precision_validation_for_zero_sho
 }
 
 #[test]
-fn public_cuda_trajectory_rejects_f64_before_runtime_initialization() {
+fn public_cuda_trajectory_validates_f64_initial_state_before_runtime() {
     let circuit = CircuitBuilder::new(1)
         .expect("test circuit builder must be valid")
         .build()
@@ -137,20 +143,15 @@ fn public_cuda_trajectory_rejects_f64_before_runtime_initialization() {
         circuit: &circuit,
         options: RunOptions {
             precision: Precision::F64,
-            initial_state: InitialState::Zero,
+            initial_state: InitialState::Basis(2),
         },
         applications: &[],
         shots: 1,
         seed: Some(3),
     })
-    .expect_err("CUDA trajectories must reject f64 before device initialization");
+    .expect_err("CUDA f64 must reject an invalid basis before device initialization");
 
-    assert_eq!(
-        error,
-        CoreError::UnsupportedCapability(
-            "unsupported precision for device: cuda does not support f64"
-        )
-    );
+    assert!(matches!(error, CoreError::BasisIndexOutOfRange { .. }));
 }
 
 #[test]
@@ -467,6 +468,56 @@ fn public_cuda_shots_pair_measurement_targets_with_classical_indices_in_order() 
     );
 }
 
+#[path = "support/gpu_pauli.rs"]
+mod gpu_pauli;
+
+fn run_pauli(
+    circuit: &Circuit,
+    options: RunOptions<'_>,
+    fused: bool,
+    _dispatches: usize,
+) -> Result<StateVector, CoreError> {
+    run_cuda_f32(circuit, options, fused)
+}
+
+#[test]
+#[ignore = "requires CUDA ordinal 0"]
+fn cuda_prepared_pauli_batches_preserve_results_and_input_slots() -> Result<(), CoreError> {
+    gpu_pauli::check_prepared_batches(
+        prepare_cuda_f32,
+        |circuit, terms| {
+            cpu::general_pauli_expectations_with_options(
+                circuit,
+                terms,
+                RunOptions {
+                    precision: Precision::F64,
+                    initial_state: InitialState::Zero,
+                },
+            )
+        },
+        1e-5,
+    )
+}
+
+#[test]
+#[ignore = "requires CUDA ordinal 0"]
+fn cuda_pauli_rotation_runs_preserve_complex_phases_and_boundaries() -> Result<(), CoreError> {
+    gpu_pauli::check_complex_rotations(run_pauli)
+}
+
+#[test]
+#[ignore = "requires CUDA ordinal 0"]
+fn cuda_pauli_rotation_runs_preserve_noncommuting_order_and_relative_signs() -> Result<(), CoreError>
+{
+    gpu_pauli::check_noncommuting_rotations(run_pauli)
+}
+
+#[test]
+#[ignore = "requires CUDA ordinal 0"]
+fn cuda_small_pauli_rotations_limit_drift_across_chunks() -> Result<(), CoreError> {
+    gpu_pauli::check_small_rotations(run_pauli)
+}
+
 #[test]
 #[ignore = "requires CUDA ordinal 0; shared Pauli dispatch and density cancellation"]
 fn cuda_pauli_phases_survive_shared_execution_paths() -> Result<(), CoreError> {
@@ -693,7 +744,7 @@ fn public_cuda_density_rejects_invalid_and_unsupported_requests_before_device_us
         })
     );
 
-    let unsupported_f64 = DensityRequest {
+    let limited_f64 = DensityRequest {
         circuit: &circuit,
         options: RunOptions {
             precision: Precision::F64,
@@ -704,10 +755,11 @@ fn public_cuda_density_rejects_invalid_and_unsupported_requests_before_device_us
         max_memory_bytes: Some(0),
     };
     assert_eq!(
-        run_cuda_density(unsupported_f64),
-        Err(CoreError::UnsupportedCapability(
-            "unsupported precision for device: cuda does not support f64"
-        ))
+        run_cuda_density(limited_f64),
+        Err(CoreError::ResourceLimitExceeded {
+            requested_bytes: 136,
+            limit_bytes: 0,
+        })
     );
 
     let mut measurement_builder = CircuitBuilder::new_with_clbits(1, 1)
@@ -991,4 +1043,13 @@ fn cuda_density_matches_cpu_for_no_noise_and_ordered_kraus_channels() {
     assert_density_results_close(&phase_cuda, &phase_cpu);
     assert!((phase_cuda.pauli_expectations()[0]).abs() <= 2.0e-4);
     assert!((phase_cuda.pauli_expectations()[1] - 1.0).abs() <= 2.0e-4);
+}
+
+#[path = "support/gpu_shots.rs"]
+mod gpu_shots;
+
+#[test]
+#[ignore = "requires CUDA ordinal 0"]
+fn cuda_partial_batch_preserves_rng_and_dense_output() -> Result<(), CoreError> {
+    gpu_shots::check_partial_batch(run_cuda_shots)
 }

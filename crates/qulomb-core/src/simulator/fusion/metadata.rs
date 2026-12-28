@@ -4,11 +4,11 @@
 //! fused payload bytes and source payload bytes are intentionally separate so
 //! a block cannot be counted once as a fused matrix and again as source input.
 
-use crate::error::CoreError;
+use crate::{error::CoreError, gate::Gate};
 
 use super::{
-    assembly::{AssembledSingleQubitRun, LoweredOperation},
-    planner::{FusedSingleQubitRun, GenericBarrierReason, PlannedOperation},
+    assembly::{AssembledSingleQubitRun, FusedTargetMatrix, LoweredOperation},
+    planner::{DiagonalRun, FusedSingleQubitRun, GenericBarrierReason, PlannedOperation},
 };
 
 #[derive(Debug, Clone, Copy, Default, Eq, PartialEq)]
@@ -45,8 +45,11 @@ pub(crate) fn storage_bytes<T>(
     values: &Vec<T>,
     operation: &'static str,
 ) -> Result<usize, CoreError> {
-    values
-        .capacity()
+    capacity_bytes::<T>(values.capacity(), operation)
+}
+
+fn capacity_bytes<T>(capacity: usize, operation: &'static str) -> Result<usize, CoreError> {
+    capacity
         .checked_mul(std::mem::size_of::<T>())
         .ok_or(CoreError::ResourceSizeOverflow { operation })
 }
@@ -71,25 +74,15 @@ impl StorageAllocationSummary {
 pub(crate) fn planned_storage_summary(
     values: &Vec<PlannedOperation>,
 ) -> Result<StorageAllocationSummary, CoreError> {
+    const SUM: &str = "planned storage allocation sum";
     let mut summary = StorageAllocationSummary::default();
-    summary.add(
-        storage_bytes(values, "planned operation storage")?,
-        "planned storage allocation sum",
-    )?;
+    summary.add(storage_bytes(values, "planned operation storage")?, SUM)?;
     for operation in values {
         match operation {
-            PlannedOperation::DiagonalRun(run) => {
-                summary.add(run.gate_storage_bytes()?, "planned storage allocation sum")?
-            }
+            PlannedOperation::DiagonalRun(run) => summary.add(run.gate_storage_bytes()?, SUM)?,
             PlannedOperation::FusedSingleQubitRun(run) => {
-                summary.add(
-                    run.target_order_storage_bytes()?,
-                    "planned storage allocation sum",
-                )?;
-                summary.add(
-                    run.source_gate_storage_bytes()?,
-                    "planned storage allocation sum",
-                )?;
+                summary.add(run.target_order_storage_bytes()?, SUM)?;
+                summary.add(run.source_gate_storage_bytes()?, SUM)?;
             }
             PlannedOperation::GenericBarrier(_) => {}
         }
@@ -100,25 +93,15 @@ pub(crate) fn planned_storage_summary(
 pub(crate) fn lowered_storage_summary(
     values: &Vec<LoweredOperation>,
 ) -> Result<StorageAllocationSummary, CoreError> {
+    const SUM: &str = "lowered storage allocation sum";
     let mut summary = StorageAllocationSummary::default();
-    summary.add(
-        storage_bytes(values, "lowered operation storage")?,
-        "lowered storage allocation sum",
-    )?;
+    summary.add(storage_bytes(values, "lowered operation storage")?, SUM)?;
     for operation in values {
         match operation {
-            LoweredOperation::DiagonalRun(run) => {
-                summary.add(run.gate_storage_bytes()?, "lowered storage allocation sum")?
-            }
+            LoweredOperation::DiagonalRun(run) => summary.add(run.gate_storage_bytes()?, SUM)?,
             LoweredOperation::FusedSingleQubitRun(run) => {
-                summary.add(
-                    run.target_matrix_storage_bytes()?,
-                    "lowered storage allocation sum",
-                )?;
-                summary.add(
-                    run.source_gate_storage_bytes()?,
-                    "lowered storage allocation sum",
-                )?;
+                summary.add(run.target_matrix_storage_bytes()?, SUM)?;
+                summary.add(run.source_gate_storage_bytes()?, SUM)?;
             }
             LoweredOperation::SingleQubitMatrix(_)
             | LoweredOperation::SingleQubitGate(_)
@@ -128,50 +111,40 @@ pub(crate) fn lowered_storage_summary(
     Ok(summary)
 }
 
-impl crate::simulator::fusion::planner::DiagonalRun {
+impl DiagonalRun {
     fn gate_storage_bytes(&self) -> Result<usize, CoreError> {
-        self.gate_capacity()
-            .checked_mul(std::mem::size_of::<crate::gate::Gate>())
-            .ok_or(CoreError::ResourceSizeOverflow {
-                operation: "planned diagonal gate storage",
-            })
+        capacity_bytes::<Gate>(self.gate_capacity(), "planned diagonal gate storage")
     }
 }
 
 impl FusedSingleQubitRun {
     fn target_order_storage_bytes(&self) -> Result<usize, CoreError> {
-        self.target_order_capacity()
-            .checked_mul(std::mem::size_of::<usize>())
-            .ok_or(CoreError::ResourceSizeOverflow {
-                operation: "planned fused target order storage",
-            })
+        capacity_bytes::<usize>(
+            self.target_order_capacity(),
+            "planned fused target order storage",
+        )
     }
 
     fn source_gate_storage_bytes(&self) -> Result<usize, CoreError> {
-        self.source_gate_capacity()
-            .checked_mul(std::mem::size_of::<crate::gate::Gate>())
-            .ok_or(CoreError::ResourceSizeOverflow {
-                operation: "planned fused source gate storage",
-            })
+        capacity_bytes::<Gate>(
+            self.source_gate_capacity(),
+            "planned fused source gate storage",
+        )
     }
 }
 
 impl AssembledSingleQubitRun {
     fn target_matrix_storage_bytes(&self) -> Result<usize, CoreError> {
-        self.target_matrix_capacity()
-            .checked_mul(std::mem::size_of::<
-                crate::simulator::fusion::assembly::FusedTargetMatrix,
-            >())
-            .ok_or(CoreError::ResourceSizeOverflow {
-                operation: "lowered fused target matrix storage",
-            })
+        capacity_bytes::<FusedTargetMatrix>(
+            self.target_matrix_capacity(),
+            "lowered fused target matrix storage",
+        )
     }
 
     fn source_gate_storage_bytes(&self) -> Result<usize, CoreError> {
-        self.source_gate_capacity()
-            .checked_mul(std::mem::size_of::<crate::gate::Gate>())
-            .ok_or(CoreError::ResourceSizeOverflow {
-                operation: "planned fused source gate storage",
-            })
+        capacity_bytes::<Gate>(
+            self.source_gate_capacity(),
+            "planned fused source gate storage",
+        )
     }
 }

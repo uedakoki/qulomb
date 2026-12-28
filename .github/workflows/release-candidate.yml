@@ -11,21 +11,21 @@ on:
         description: Release version
         required: true
         type: choice
-        options: [0.1.0a3]
+        options: [0.1.0a4]
       candidate_id:
         description: Unique lowercase candidate identity
         required: true
         type: string
       phase:
-        description: Build candidate inputs or freeze after physical Mac tests
+        description: Build candidate inputs or freeze after physical Mac and Linux GPU tests
         required: true
         type: choice
         options: [prepare, finalize]
-      quality_run:
-        description: Exact main push run with only the known hosted Metal 3 limitation (optional)
-        type: string
       receipt:
         description: Maintainer's JSON receipt emitted by the physical Mac (finalize only)
+        type: string
+      linux_receipt:
+        description: Maintainer's JSON receipt from the Linux GPU host (finalize only)
         type: string
       matrix:
         description: Complete initial matrix (no partial release)
@@ -46,13 +46,12 @@ env:
   CANDIDATE_ID: ${{ inputs.candidate_id }}
   CANDIDATE_MATRIX: ${{ inputs.matrix }}
   RELEASE_REPOSITORY: ${{ vars.PUBLIC_RELEASE_REPOSITORY }}
-  QUALITY_RUN: ${{ inputs.quality_run }}
 
 jobs:
   preflight:
     if: ${{ !github.event.repository.private && github.ref == 'refs/heads/main' && github.repository == vars.PUBLIC_RELEASE_REPOSITORY && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 25
     permissions:
       contents: read
       actions: read
@@ -67,17 +66,21 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 -m scripts.ci.release preflight
       - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
-      - name: Check locks and documentation links
+      - name: Check locks
         run: |
           nix develop --command uv lock --check
           nix develop --command cargo metadata --locked --no-deps --format-version 1 > /dev/null
-          python3 scripts/ci/check_docs.py
+      - name: Check dependency advisories
+        env:
+          QULOMB_RELEASE_AUDIT: '0.1.0a4'
+        run: nix develop --command just audit-dependencies
+      - run: python3 scripts/ci/check_docs.py
 
   build:
     if: inputs.phase == 'prepare'
     needs: preflight
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
+    timeout-minutes: ${{ matrix.target == 'macos' && 60 || 180 }}
     strategy:
       fail-fast: false
       matrix:
@@ -100,8 +103,8 @@ jobs:
         run: |
           for minor in 3.12 3.13; do
             output="built/cp${minor//./}"
-            nix develop --command uv python install "$minor"
-            interpreter="$(nix develop --command uv python find --no-project "$minor")"
+            nix develop --command uv python install --no-bin "$minor"
+            interpreter="$(nix develop --command uv python find --no-project --managed-python "$minor")"
             nix develop --command uv run --no-project --python "$interpreter" --with maturin==1.16.0 "$interpreter" scripts/ci/release.py qualify-mac
             nix develop --command just build-metal-wheel "$interpreter" "$output"
             mv toolchain.json "$output/toolchain.json"
@@ -124,7 +127,7 @@ jobs:
             built/cp313/toolchain.json
           if-no-files-found: error
           retention-days: 14
-      - name: Use the existing digest-pinned manylinux CPU recipe
+      - name: Use the existing digest-pinned manylinux CPU, CUDA and Vulkan recipe
         if: startsWith(matrix.target, 'linux')
         run: bash tools/dependencies/build_linux_wheel.sh "$PYTHON_MINOR" built
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -187,6 +190,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           MAC_RECEIPT: ${{ inputs.receipt }}
+          LINUX_RECEIPT: ${{ inputs.linux_receipt }}
         run: python3 -m scripts.ci.candidate_custody finalize >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: candidate

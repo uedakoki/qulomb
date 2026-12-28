@@ -11,14 +11,17 @@ keywords = ["quantum", "simulation", "gpu"]
 categories = ["science"]
 publish = false
 
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }
+
 [features]
 default = []
-cuda = ["dep:cubecl", "dep:cubecl-common", "cubecl/cuda"]
-metal = ["dep:cubecl", "dep:cubecl-common", "cubecl/metal-native"]
-vulkan = ["dep:cubecl", "dep:cubecl-common", "cubecl/wgpu", "dep:cubecl-wgpu", "dep:wgpu"]
+cuda = ["dep:cubecl-common", "cubecl/cuda", "dep:cudarc"]
+metal = ["dep:cubecl-common", "cubecl/metal-native", "dep:libc"]
+vulkan = ["dep:cubecl-common", "cubecl/wgpu", "dep:cubecl-wgpu", "dep:wgpu"]
 
 [dependencies]
-cubecl = { version = "=0.11.4", optional = true }
+cubecl = { version = "=0.11.4", features = ["cpu"] }
 cubecl-common = { version = "=0.11.4", optional = true }
 thiserror = "2"
 
@@ -43,5 +46,9 @@ path = "tests/metal_trajectory.rs"
 required-features = ["metal"]
 
 [target.'cfg(target_os = "linux")'.dependencies]
+cudarc = { version = "0.19.7", optional = true, default-features = false, features = ["driver", "std", "fallback-dynamic-loading", "cuda-version-from-build-system", "fallback-latest"] }
 cubecl-wgpu = { version = "=0.11.4", optional = true, default-features = false, features = ["std", "spirv"] }
 wgpu = { version = "=30.0.2", optional = true, default-features = false, features = ["std", "vulkan"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = { version = "0.2", optional = true }

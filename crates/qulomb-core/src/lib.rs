@@ -12,12 +12,7 @@ pub mod device;
 pub mod error;
 /// Supported gate definitions.
 pub mod gate;
-/// GPU kernel implementations.
-#[cfg(any(
-    feature = "metal",
-    feature = "cuda",
-    all(feature = "vulkan", target_os = "linux")
-))]
+/// Shared `CubeCL` kernels for state evolution, measurement and reduction.
 pub mod kernels;
 /// Internal parameterized circuit snapshots and reusable plans.
 #[doc(hidden)]

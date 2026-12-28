@@ -1270,6 +1270,13 @@ def test_invalid_device_is_rejected() -> None:
     assert raised.value.category == "unsupported"
 
 
+@pytest.mark.parametrize("device", ["cuda", "vulkan"])
+def test_disabled_device_precedes_invalid_precision(device, monkeypatch) -> None:
+    monkeypatch.setattr(f"qulomb.simulator.{device}_feature_enabled", lambda: False)
+    with pytest.raises(UnsupportedDeviceError, match=f"unsupported device: {device}"):
+        Simulator(device=device, precision="unknown")
+
+
 def test_cuda_is_rejected_as_unsupported_device_when_native_feature_is_off() -> None:
     from qulomb._native import cuda_feature_enabled
 
@@ -1281,20 +1288,40 @@ def test_cuda_is_rejected_as_unsupported_device_when_native_feature_is_off() -> 
     assert raised.value.category == "unsupported"
 
 
+def test_cuda_without_driver_reports_unavailability_without_panicking(capfd, monkeypatch) -> None:
+    import ctypes
+
+    from qulomb._native import cuda_feature_enabled
+
+    if sys.platform != "linux" or not cuda_feature_enabled():
+        pytest.skip("requires a CUDA-enabled Linux extension")
+    for library in ("libcuda.so.1", "libcuda.so"):
+        try:
+            ctypes.CDLL(library)
+        except OSError:
+            continue
+        pytest.skip("requires a host without the CUDA driver library")
+
+    monkeypatch.delenv("QULOMB_FORCE_CUDA_UNAVAILABLE", raising=False)
+    circuit = CircuitBuilder(1).h(0).build()
+    for precision in ("f32", "f64"):
+        simulator = Simulator(device="cuda", precision=precision)
+        with pytest.raises(DeviceUnavailableError) as raised:
+            simulator.run(circuit)
+        assert raised.value.error_code == "device_unavailable"
+        assert "panicked at" not in capfd.readouterr().err
+
+
 def test_feature_enabled_cuda_shots_keep_precision_and_availability_boundaries(monkeypatch) -> None:
     from qulomb._native import cuda_feature_enabled
 
     if not cuda_feature_enabled():
         pytest.skip("requires the CUDA-enabled native extension")
 
-    with pytest.raises(UnsupportedCapabilityError) as f64:
-        Simulator(device="cuda", precision="f64")
-    assert f64.value.error_code == "unsupported_capability"
-    assert f64.value.category == "unsupported"
-
-    cuda = Simulator(device="cuda", precision="f32")
     circuit = CircuitBuilder(1, n_clbits=1).x(0).measure(0, 0).build()
-    assert cuda.run_shots(circuit, shots=1) == {1: 1}
+    for precision in ("f32", "f64"):
+        cuda = Simulator(device="cuda", precision=precision)
+        assert cuda.run_shots(circuit, shots=1) == {1: 1}
 
     monkeypatch.setenv("QULOMB_FORCE_CUDA_UNAVAILABLE", "1")
     with pytest.raises(DeviceUnavailableError) as unavailable:
@@ -1591,3 +1618,24 @@ def test_python_api_rejects_invalid_v2_payloads(builder, message: str) -> None:
 def test_python_api_accepts_three_qubit_identity_unitary_at_construction() -> None:
     circuit = CircuitBuilder(3).unitary_matrix((0, 1, 2), np.eye(8, dtype=np.complex64)).build()
     assert isinstance(circuit, Circuit)
+
+
+@pytest.mark.parametrize("precision", ["f32", "f64"])
+def test_vulkan_requires_enabled_feature_and_exact_adapter(monkeypatch, precision) -> None:
+    from qulomb._native import vulkan_feature_enabled
+
+    if not vulkan_feature_enabled():
+        with pytest.raises(UnsupportedDeviceError, match="unsupported device: vulkan"):
+            Simulator(device="vulkan", precision=precision)
+        return
+
+    monkeypatch.delenv("QULOMB_VULKAN_ADAPTER", raising=False)
+    simulator = Simulator(device="vulkan", precision=precision)
+    circuit = CircuitBuilder(1).h(0).build()
+    with pytest.raises(InvalidCircuitError):
+        simulator.run(circuit, initial_state=2)
+    with pytest.raises(DeviceUnavailableError):
+        simulator.run(circuit)
+    monkeypatch.setenv("QULOMB_VULKAN_ADAPTER", "nonexistent Vulkan adapter for test")
+    with pytest.raises(DeviceUnavailableError):
+        simulator.run(circuit)

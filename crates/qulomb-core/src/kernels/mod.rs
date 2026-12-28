@@ -16,6 +16,7 @@ pub mod pauli_expectation;
 pub mod pauli_rotation;
 /// Probability readback kernels.
 pub mod probability;
+pub(crate) mod rotation_run;
 /// Native sampler kernels.
 pub mod sampler;
 /// Single-qubit gate kernels.

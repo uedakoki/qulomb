@@ -182,11 +182,15 @@ def validated_sample_counts(
     )
     if bool(np.any(counts < 0)):
         raise BackendContractError("sample_counts backend returned negative values")
-    total = 0
-    for count in counts:
-        total += int(count)
-        if total > shots:
-            break
+    can_sum_in_uint64 = counts.dtype.itemsize <= 4 and counts.size <= 2**32
+    if type(counts) is np.ndarray and can_sum_in_uint64:
+        total = int(np.sum(counts, dtype=np.uint64))
+    else:
+        total = 0
+        for count in counts:
+            total += int(count)
+            if total > shots:
+                break
     if total != shots:
         raise BackendContractError(
             "sample_counts backend returned counts that do not sum to the requested shots"
@@ -227,7 +231,9 @@ def validated_ideal_counts(
 
 def adapt_sample_result(payload: np.ndarray) -> SamplerResult:
     """Adapt a validated dense integer payload to the public sparse mapping."""
-    return {index: int(count) for index, count in enumerate(payload) if int(count) > 0}
+    if type(payload) is np.ndarray:
+        return {int(i): int(payload[i]) for i in np.flatnonzero(payload)}
+    return {i: int(count) for i, count in enumerate(payload) if int(count) > 0}
 
 
 def adapt_ideal_result(payload: np.ndarray) -> IdealSamplerResult:

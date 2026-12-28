@@ -1,0 +1,682 @@
+import NoiseCpu
+import CpuKrausPreviewRoute
+import CpuTrajectorySchedule
+
+open Aeneas Aeneas.Std SelectedNative CollapseRoute PickedTail CpuKrausPreviewRoute
+open simulator.trajectory CpuSelectedEndpoint
+
+namespace NoiseSelected
+
+-- Stop at the handoff, retaining the final scratch pair and every written slot.
+def sweep {W : Type} (produce : Frame W → Nat → Outcome × Slice W × Slice W) :=
+  previewThen (sameLive produce) (fun _ st => (.Ok (),st))
+
+theorem handoff {W : Type} (produce : Frame W → Nat → Outcome × Slice W × Slice W)
+    (pick : List F64 → Selection) (collapse : Frame W → Nat → Outcome × Frame W)
+    (js : List Nat) (ws : List F64) (x : Frame W) :
+    let z := sweep produce js ws x
+    z.2.2.1 = x.1 ∧ z.2.2.2.1 = x.2.1 ∧ z.2.2.2.2.2.2 = x.2.2.2.2 ∧
+    previewThen (sameLive produce) (finish pick collapse) js ws x =
+      match z.1 with
+      | .Err _ => z
+      | .Ok () =>
+        let y := finish pick collapse z.2.1 z.2.2
+        (y.1,z.2.1,y.2) := by
+  induction js generalizing ws x with
+  | nil => exact ⟨rfl,rfl,rfl,rfl⟩
+  | cons j js ih =>
+    rcases h : produce x j with ⟨tag,r,i⟩
+    cases tag with
+    | Err => simp [sweep,previewThen,sameLive,h]
+    | Ok v =>
+      simpa only [sweep,previewThen,sameLive,h] using
+        ih (ws.set j v) (x.1,x.2.1,r,i,x.2.2.2.2)
+
+-- The last write to a slot survives every subsequent preview, with the
+-- original live pair and channel. Only the scratch pair can have changed.
+theorem slot_read {W : Type} (produce : Frame W → Nat → Outcome × Slice W × Slice W)
+    (j : Nat) (js : List Nat) (ws : List F64) (x : Frame W)
+    (within : j < ws.length) (ok : (sweep produce js ws x).1 = .Ok ()) :
+    let actual := (sweep produce js ws x).2.1[j]?
+    if j ∈ js then ∃ sr si v r i,
+      produce (x.1,x.2.1,sr,si,x.2.2.2.2) j = (.Ok v,r,i) ∧ actual = some v
+    else actual = ws[j]? := by
+  induction js generalizing ws x with
+  | nil => simp [sweep,previewThen]
+  | cons k js ih =>
+    rcases h : produce x k with ⟨tag,r,i⟩
+    cases tag with
+    | Err => simp [sweep,previewThen,sameLive,h] at ok
+    | Ok v =>
+      simp only [sweep,previewThen,sameLive,h] at ok ⊢
+      have next := ih (ws.set k v) (x.1,x.2.1,r,i,x.2.2.2.2) (by simpa using within) ok
+      by_cases mem : j ∈ js
+      · simpa [sweep,mem] using next
+      · simp only [sweep,mem,↓reduceIte] at next
+        rw [next]
+        by_cases eq : j = k
+        · subst k
+          simp only [List.mem_cons,true_or,↓reduceIte]
+          exact ⟨x.2.2.1,x.2.2.2.1,v,r,i,h,by simp [within]⟩
+        · simp [eq,Ne.symm eq,mem]
+
+open CpuKrausStoreJoin CpuKrausSelect TrajectorySpec Accumulation
+open SelectedScale (Positive64 Nearest64)
+local notation "P₂" => SelectedScale.p2
+local notation "u" => P₂ (-53)
+local notation "η" => P₂ (-1075)
+-- Decode the actual borrowed table in row-major order.
+def application (c : Channel) (decode : F64 → ℚ) (boundary : Nat) :
+    QuriTrajectoryBridge.Application ℚ :=
+  ⟨boundary,c.targets.val.map (·.val),c.operators.val.map fun op row col =>
+    let j := row * c.dimension.val + col
+    (decode (op.re.val[j]?.getD 0),decode (op.im.val[j]?.getD 0))⟩
+
+open CpuNoisyPublic
+open DistributionQuri.Dispatch (Payload)
+open QuriTrajectoryBridge (Application)
+variable {W E : Type}
+
+def lanes (read : W → ℚ) (r i : Slice W) :=
+  (r.val.zip i.val).map (Prod.map read read)
+
+def weight (err : error.CoreError → E) (decode : F64 → ℚ) : Outcome → Except E ℚ
+  | .Err e => .error (err e)
+  | .Ok v => .ok (decode v)
+
+-- Each producer is interpreted at its own index and incoming scratch.
+theorem preview_rows {K : Type} (produce : Frame W → Nat → Outcome × Slice W × Slice W)
+    (err : error.CoreError → E) (decode : F64 → ℚ) (run : K → Except E ℚ)
+    (ops : List K) (front rest : List F64) (x : Frame W)
+    (size : rest.length = ops.length)
+    (localRow : ∀ j k, ops[j]? = some k → ∀ r i,
+      run k = weight err decode (produce (x.1,x.2.1,r,i,x.2.2.2.2) (front.length+j)).1) :
+    let z := sweep produce (List.range' front.length ops.length) (front ++ rest) x
+    (ops.mapM run).map (front.map decode ++ ·) =
+      match z.1 with
+      | .Err e => .error (err e)
+      | .Ok () => .ok (z.2.1.map decode) := by
+  induction ops generalizing front rest x with
+  | nil => simp_all [sweep,previewThen,pure,Except.pure,Except.map]
+  | cons k ks ih =>
+    cases rest with
+    | nil => simp at size
+    | cons v vs =>
+      have row := localRow 0 k rfl x.2.2.1 x.2.2.2.1
+      rcases h : produce x front.length with ⟨tag,r,i⟩
+      simp only [Nat.add_zero,h] at row
+      cases tag with
+      | Err e => simp [sweep,List.range',previewThen,sameLive,h,List.mapM_cons,row,weight]; rfl
+      | Ok w =>
+        have tail := ih (front ++ [w]) vs (x.1,x.2.1,r,i,x.2.2.2.2) (by simpa using size)
+          (by
+            intro j op mem a b
+            simpa [Nat.add_assoc,Nat.add_comm 1] using localRow (j+1) op mem a b)
+        simp only [sweep,List.length_cons,List.range',previewThen,sameLive,h,List.mapM_cons,row,weight,
+           show (front ++ v :: vs).set front.length w = front ++ w :: vs by simp]
+        simp only [sweep,List.length_append,List.length_singleton,List.append_assoc,
+          List.singleton_append,List.map_append,List.map_singleton] at tail
+        rw [← tail]
+        cases ks.mapM run <;> simp [Bind.bind,Except.bind,pure,Except.pure,Except.map]
+
+#print axioms preview_rows
+
+def indexResult (err : error.CoreError → E) : Selection → Except E Nat
+  | .Err e => .error (err e)
+  | .Ok j => .ok j.val
+
+def publishedState (err : error.CoreError → E) (lane : W → ℚ)
+    (y : core.result.Result Unit error.CoreError × Frame W) :=
+  (match y.1 with
+   | .Err e => core.result.Result.Err (err e)
+   | .Ok () => core.result.Result.Ok (), lanes lane y.2.1 y.2.2.1)
+
+def localCommit (p : Primitives Payload ℚ ℚ E) (prec : Precision) (v : Lanes ℚ)
+    (app : Application ℚ) (j : Nat) :=
+  NativeCpuTrajectory.collapse (fun i => match app.operators[i]? with
+    | none => .error p.invalidBranch
+    | some op => p.apply prec v app.targets op) (p.normalize prec) (.ok j)
+
+-- CHECKED CPU SELECTOR
+
+-- The forward scan retains the last positive miss until a strict hit.
+theorem scan_eq (p : Primitives Payload ℚ ℚ E) (ws : List ℚ)
+    (t : ℚ) (i : Nat) (last : Option Nat) :
+    scan p ws t i last =
+      ((NativeCpuTrajectory.first p.sub p.positive p.less p.lessEqual t ws).map (i + ·)).or
+        ((((ws.zipIdx i).reverse.find? fun row => p.positive row.1).map Prod.snd).or last) := by
+  induction ws generalizing t i last with
+  | nil => rfl
+  | cons w ws ih =>
+    simp only [scan,NativeCpuTrajectory.first,List.zipIdx_cons,List.reverse_cons,List.find?_append]
+    split
+    · rfl
+    · rw [ih]
+      cases NativeCpuTrajectory.first p.sub p.positive p.less p.lessEqual (p.sub t w) ws with
+      | some j => simp [Option.or,Nat.add_assoc,Nat.add_comm 1]
+      | none =>
+        cases (ws.zipIdx (i+1)).reverse.find? (fun row => p.positive row.1) <;>
+          cases hw : p.positive w <;> simp [Option.or,hw]
+
+theorem scan_bound (p : Primitives Payload ℚ ℚ E) (ws : List ℚ)
+    (t : ℚ) (i : Nat) (last : Option Nat) (prev : ∀ k, last = some k → k < i)
+    (j : Nat) (found : scan p ws t i last = some j) : j < i + ws.length := by
+  induction ws generalizing t i last with
+  | nil => exact prev j found
+  | cons w ws ih =>
+    simp only [scan] at found
+    split at found
+    · cases found; simp
+    · have lt := ih _ (i+1) _ (by
+        intro k h
+        split at h
+        · cases h; omega
+        · exact Nat.lt_succ_of_lt (prev k h)) found
+      simp only [List.length_cons]; omega
+
+theorem selection_word (p : Primitives Payload ℚ ℚ E) (word : U64) (ws : List ℚ)
+    (grid : ∀ t < 2^53, p.grid t (2^53) = (t : ℚ) / 2^53) :
+    scanWord p word ws =
+      match checkMass p p.invalidBranch p.invalidBranch ws with
+      | .error e => (.error e,word.bv)
+      | .ok ms => (pick p p.invalidBranch ms (NativeCpuSeed.sourceTick word.bv),
+          NativeCpuSeed.sourceAdvance word.bv) := by
+  simp only [scanWord,checkMass,CpuNoisyPublic.pick,NativeCpuTrajectory.branchThreshold,
+    grid _ (CpuTrajectorySeeded.tick_below_grid word.bv)]
+  simp only [NativeCpuSeed.sourceTick,CpuTrajectorySeeded.advance_bits]
+  split
+  · rfl
+  · split
+    · rfl
+    · have ident (o : Option Nat) : o.map (fun x => 0 + x) = o := by cases o <;> simp
+      simp only [scan_eq,ident,Option.or_none]
+      have fallback (x y : Option Nat) : x.or y = x.orElse (fun _ => y) := by cases x <;> rfl
+      rw [fallback]
+      generalize Option.orElse _ _ = choice
+      cases choice <;> rfl
+
+def selected (p : Primitives Payload ℚ ℚ E) (decode : F64 → ℚ)
+    (invalid : error.CoreError) (word : U64) (ws : List F64) : Selection × U64 :=
+  let (choice,after) := scanWord p word (ws.map decode)
+  (match choice with
+   | .error _ => .Err invalid
+   | .ok i => .Ok ⟨BitVec.ofNat _ i⟩,⟨after⟩)
+
+theorem selected_route (p : Primitives Payload ℚ ℚ E) (decode : F64 → ℚ)
+    (invalid : error.CoreError) (err : error.CoreError → E) (bad : err invalid = p.invalidBranch)
+    (word : U64) (ws : Slice F64) :
+    let out := selected p decode invalid word ws.val
+    (indexResult err out.1,out.2.bv) = scanWord p word (ws.val.map decode) ∧
+    (∀ j, out.1 = .Ok j → j.val < ws.val.length) := by
+  have size : ws.val.length ≤ Usize.max := by scalar_tac
+  have bounds : match (scanWord p word (ws.val.map decode)).1 with
+      | .error e => e = p.invalidBranch
+      | .ok i => i < ws.val.length := by
+    simp only [scanWord]
+    split_ifs
+    · rfl
+    · rfl
+    generalize h : scan p (ws.val.map decode) _ 0 none = found
+    cases found with
+    | none => rfl
+    | some i => simpa using scan_bound p _ _ _ _ (by simp) i h
+  simp only [selected]
+  rcases h : scanWord p word (ws.val.map decode) with ⟨choice,after⟩
+  rw [h] at bounds
+  cases choice with
+  | error e =>
+    change e = p.invalidBranch at bounds
+    subst e
+    exact ⟨by simp only [indexResult,bad],fun j h => by cases h⟩
+  | ok i =>
+    change i < ws.val.length at bounds
+    have fits : i < 2^UScalarTy.Usize.numBits := by scalar_tac
+    have val : (⟨BitVec.ofNat _ i⟩ : Usize).val = i := Nat.mod_eq_of_lt fits
+    refine ⟨?_,?_⟩
+    · simp only [indexResult,val]
+    · intro j eq; cases eq; rw [val]; exact bounds
+
+#print axioms scan_eq
+#print axioms selected_route
+#print axioms selection_word
+
+theorem same_callback (p : Primitives Payload ℚ ℚ E) (prec : Precision)
+    (lane : W → ℚ) (decode : F64 → ℚ) (err : error.CoreError → E)
+    (word : U64) (x : Frame W) (app : Application ℚ)
+    (produce : Frame W → Nat → Outcome × Slice W × Slice W)
+    (collapse : Frame W → Nat → Outcome × Frame W)
+    (choose : List F64 → Selection) (next : List F64 → U64) (ws : List F64)
+    (grid : ∀ t < 2^53, p.grid t (2^53) = (t : ℚ) / 2^53)
+    (size : ws.length = app.operators.length) :
+    let v := lanes lane x.1 x.2.1
+    let z := sweep produce (List.range ws.length) ws x
+    let masses := z.2.1.map decode
+    let checked := checkMass p p.invalidBranch p.invalidBranch masses
+    (∀ j k, app.operators[j]? = some k → ∀ r i,
+      (p.apply prec v app.targets k).map Prod.snd =
+        weight err decode (produce (x.1,x.2.1,r,i,x.2.2.2.2) j).1) →
+    (z.1 = .Ok () →
+      (indexResult err (choose z.2.1),(next z.2.1).bv) =
+        scanWord p word masses) →
+    (∀ j : Usize, z.1 = .Ok () → choose z.2.1 = .Ok j →
+      let y := collapse z.2.2 j.val
+      store v (localCommit p prec v app j.val) =
+        publishedState err lane ((match y.1 with | .Err e => .Err e | .Ok _ => .Ok ()),y.2) ∧
+      (∀ m, y.1 = .Ok m → y.2.1 = y.2.2.2.1 ∧ y.2.2.1 = y.2.2.2.2.1)) →
+    let out := previewThen (sameLive produce) (finish choose collapse) (List.range ws.length) ws x
+    prepare p prec v app = (match z.1 with | .Err e => .error (err e) | .Ok () => checked) ∧
+    CpuTrajectorySeeded.callback (actions p prec) (v,word.bv) (.Channel app) =
+      ((publishedState err lane (out.1,out.2.2)).1,(publishedState err lane (out.1,out.2.2)).2,
+        match z.1 with | .Err _ => word.bv | .Ok () => (next z.2.1).bv) ∧
+    (out.1 = .Ok () → out.2.2.1 = out.2.2.2.2.1 ∧ out.2.2.2.1 = out.2.2.2.2.2.1) := by
+  intro v z masses checked rows selector rebuild out
+  have raw := preview_rows produce err decode
+    (fun k => (p.apply prec v app.targets k).map Prod.snd) app.operators [] ws x size
+    (by simpa using rows)
+  simp only [List.length_nil,← size,← List.range_eq_range',List.nil_append,List.map_nil] at raw
+  have hzZ : z = sweep produce (List.range ws.length) ws x := rfl
+  have prep : prepare p prec v app =
+      (match z.1 with | .Err e => .error (err e) | .Ok () => checked) := by
+    unfold prepare
+    generalize h : app.operators.mapM (fun k => (p.apply prec v app.targets k).map Prod.snd) = a at raw ⊢
+    cases a <;> cases hz : z.1 <;>
+      simp [Except.map,← hzZ,hz] at raw
+    all_goals subst_vars; rfl
+  refine ⟨prep,?_⟩
+  have live := handoff produce choose collapse (List.range ws.length) ws x
+  dsimp only [out]
+  rw [live.2.2.2,← hzZ]
+  rw [← hzZ] at live
+  simp only [CpuTrajectorySeeded.callback,actions,CpuTrajectorySeeded.onDraw,prep]
+  cases hz : z.1 with
+  | Err e => simp [hz,publishedState,live.1,live.2.1,v]
+  | Ok _ =>
+    have sel := (selector hz).trans (selection_word p word masses grid)
+    rw [← show checked = checkMass p p.invalidBranch p.invalidBranch masses from rfl] at sel
+    cases hc : checked with
+    | error e =>
+      cases hp : choose z.2.1 <;> simp [hc,hp,indexResult] at sel
+      simp [finish,hp,publishedState,live.1,live.2.1,v,sel]
+    | ok ms =>
+      cases hp : choose z.2.1 with
+      | Err e =>
+        simp [hc,hp,indexResult] at sel
+        simp [finish,hp,publishedState,live.1,live.2.1,commit,← sel.1,sel.2,v]; exact ⟨rfl,rfl⟩
+      | Ok j =>
+        have step := rebuild j hz hp
+        simp [hc,hp,indexResult] at sel
+        simp only [finish,hp,commit,← sel.1,sel.2]
+        rcases hy : collapse z.2.2 j.val with ⟨tag,y⟩
+        rw [hy] at step
+        cases tag <;> cases idx : app.operators[j.val]? <;>
+          simp [localCommit,NativeCpuTrajectory.collapse,Bind.bind,Except.bind,idx] at step ⊢ <;>
+          simp [step]
+
+#print axioms same_callback
+
+theorem sweep_length (produce : Frame W → Nat → Outcome × Slice W × Slice W)
+    (js : List Nat) (ws : List F64) (x : Frame W) :
+    (sweep produce js ws x).2.1.length = ws.length := by
+  induction js generalizing ws x with
+  | nil => rfl
+  | cons j js ih =>
+    rcases h : produce x j with ⟨tag,r,i⟩
+    cases tag with
+    | Err => simp [sweep,previewThen,sameLive,h]
+    | Ok v =>
+      simpa only [sweep,previewThen,sameLive,h,List.length_set] using
+        ih (ws.set j v) (x.1,x.2.1,r,i,x.2.2.2.2)
+
+-- BEGIN PRECISION
+theorem checked_rebuild32 (view : core.ops.function.FnOnce U64 (Slice F64) Selection)
+    (weights : Slice F64) (word : U64) (slot : Usize)
+    (re im sr si : alloc.vec.Vec F32) (channel : Channel) (p : F64)
+    (freshRe freshIm outRe outIm : Slice F32)
+    (choose : view.call_once word weights = .ok (.Ok slot))
+    (make : apply_kraus_f32 re.deref im.deref sr.deref si.deref channel slot =
+      .ok (.Ok p,freshRe,freshIm))
+    (norm : normalize_f32 freshRe freshIm p = .ok (.Ok (),outRe,outIm))
+    (lenR : re.deref.len = outRe.len) (lenI : im.deref.len = outIm.len) :
+    reconstructWith32 weights word re im sr si channel view =
+      .ok (.Ok (),weights,⟨.F32 ⟨outRe⟩ ⟨outIm⟩⟩,⟨.F32 ⟨outRe⟩ ⟨outIm⟩⟩) := by
+  have step : controlView32.call_mut (re.deref,im.deref,sr.deref,si.deref,channel)
+      (.Collapse slot) = .ok (.Ok p,(outRe,outIm,outRe,outIm,channel)) := by
+    simp only [controlView32,workerView]
+    erw [collapse32_commits _ _ _ _ _ _ _ _ _ _ _ make norm lenR lenI]
+    simp only [Std.bind_ok]
+    rfl
+  have tail := tail_uses_picker view controlView32 word weights
+    (re.deref,im.deref,sr.deref,si.deref,channel)
+  rw [choose] at tail
+  simp [step] at tail
+  simp [reconstructWith32,SelectedOwners.lens32,tail]
+
+theorem rebuild32 (p : Primitives Payload ℚ ℚ E) (lane : F32 → ℚ) (decode : F64 → ℚ)
+    (err : error.CoreError → E) (x : Frame F32) (app : Application ℚ) (j : Usize)
+    (y : Outcome × Frame F32)
+    (atCollapse : controlView32.call_mut x (.Collapse j) = .ok y)
+    (op : Nat → Nat → ℚ × ℚ) (idx : app.operators[j.val]? = some op)
+    (tag : Outcome) (r i : Slice F32)
+    (make : apply_kraus_f32 x.1 x.2.1 x.2.2.1 x.2.2.2.1 x.2.2.2.2 j = .ok (tag,r,i))
+    (row : p.apply .f32 (lanes lane x.1 x.2.1) app.targets op =
+      (weight err decode tag).map (lanes lane r i, ·))
+    (norm : ∀ m, tag = .Ok m → ∃ status a b, normalize_f32 r i m = .ok (status,a,b) ∧
+      p.normalize .f32 (lanes lane r i) (decode m) =
+        (match status with | .Err e => .error (err e) | .Ok () => .ok (lanes lane a b)) ∧
+      (status = .Ok () → x.1.len = a.len ∧ x.2.1.len = b.len)) :
+    store (lanes lane x.1 x.2.1) (localCommit p .f32 (lanes lane x.1 x.2.1) app j.val) =
+      publishedState err lane ((match y.1 with | .Err e => .Err e | .Ok _ => .Ok ()),y.2) ∧
+    (∀ m, y.1 = .Ok m → y.2.1 = y.2.2.2.1 ∧ y.2.2.1 = y.2.2.2.2.1) := by
+  rcases x with ⟨re,im,sr,si,c⟩
+  simp only [controlView32,workerView] at atCollapse
+  cases tag with
+  | Err e =>
+    erw [collapse32_producer_error _ _ _ _ _ _ _ _ _ make] at atCollapse
+    simp only [Std.bind_ok] at atCollapse
+    rw [← Result.ok_injective atCollapse]
+    simp [localCommit,NativeCpuTrajectory.collapse,Bind.bind,Except.bind,idx,row,weight,
+      Except.map,store,publishedState]
+  | Ok m =>
+    obtain ⟨status,a,b,normalized,value,len⟩ := norm m rfl
+    cases status with
+    | Err e =>
+      erw [collapse32_norm_error _ _ _ _ _ _ _ _ _ _ _ _ make normalized] at atCollapse
+      simp only [Std.bind_ok] at atCollapse
+      rw [← Result.ok_injective atCollapse]
+      simp [localCommit,NativeCpuTrajectory.collapse,Bind.bind,Except.bind,idx,row,weight,
+        Except.map,value,store,publishedState]
+    | Ok _ =>
+      erw [collapse32_commits _ _ _ _ _ _ _ _ _ _ _ make normalized (len rfl).1 (len rfl).2] at atCollapse
+      simp only [Std.bind_ok] at atCollapse
+      rw [← Result.ok_injective atCollapse]
+      simp [localCommit,NativeCpuTrajectory.collapse,Bind.bind,Except.bind,idx,row,weight,
+        Except.map,value,store,publishedState]
+
+#print axioms rebuild32
+
+set_option linter.defProp false in
+def linked32 := fun (p : Primitives Payload ℚ ℚ E) (n : Nat) (decode : F32 → ℚ) (decodeMass : F64 → ℚ)
+    (boundary : Nat) (arith : DistributionRows.NoiseCall.Cpu.Arithmetic) (word : U64) (re im sr si : alloc.vec.Vec F32) (c : Channel)
+    (produce : Frame F32 → Nat → Outcome × Slice F32 × Slice F32)
+    (collapse : Frame F32 → Nat → Outcome × Frame F32)
+    (atWeight : ∀ (r i sr si : Slice F32) channel (j : Usize),
+      apply_kraus_f32 r i sr si channel j = .ok (produce (r,i,sr,si,channel) j.val))
+    (atCollapse : ∀ st (j : Usize), controlView32.call_mut st (.Collapse j) = .ok (collapse st j.val))
+    (invalid : error.CoreError) (weights : Slice F64) =>
+  -- FnOnce exposes only the index. Retain the word from the very same draw.
+  let choose := selected p decodeMass invalid
+  let pick := fun ws => (choose word ws).1
+  let nextWord := fun ws => (choose word ws).2
+  let view : core.ops.function.FnOnce U64 (Slice F64) Selection :=
+    ⟨fun seed ws => .ok (choose seed ws.val).1⟩
+  have picked : ∀ ws : Slice F64, view.call_once word ws = .ok (pick ws.val) := fun _ => rfl
+  let x : Frame F32 := (re.deref,im.deref,sr.deref,si.deref,c)
+  let js := List.range weights.val.length
+  let z := sweep produce js weights.val x
+  let route := source_preview32 produce collapse atWeight atCollapse word pick view picked weights x
+  let reached := handoff produce pick collapse js weights.val x
+  let app := application c decodeMass boundary
+  let v := lanes decode x.1 x.2.1
+  let connected := fun (err : error.CoreError → E)
+      (grid : ∀ t < 2^53, p.grid t (2^53) = (t : ℚ) / 2^53)
+      (size : weights.val.length = app.operators.length)
+      (rows : ∀ j k, app.operators[j]? = some k → ∀ sr si,
+        let y := produce (x.1,x.2.1,sr,si,c) j
+        p.apply .f32 v app.targets k =
+          (weight err decodeMass y.1).map (lanes decode y.2.1 y.2.2, ·))
+      (norm : ∀ j sr si r i m, j < app.operators.length →
+        produce (x.1,x.2.1,sr,si,c) j = (.Ok m,r,i) →
+        ∃ status a b, normalize_f32 r i m = .ok (status,a,b) ∧
+        p.normalize .f32 (lanes decode r i) (decodeMass m) =
+          (match status with | .Err e => .error (err e) | .Ok () => .ok (lanes decode a b)) ∧
+        (status = .Ok () → x.1.len = a.len ∧ x.2.1.len = b.len))
+      (bad : err invalid = p.invalidBranch) =>
+    have rows' : ∀ j k, app.operators[j]? = some k → ∀ r i,
+        (p.apply .f32 v app.targets k).map Prod.snd =
+          weight err decodeMass (produce (x.1,x.2.1,r,i,c) j).1 := by
+      intro j k idx r i
+      rw [rows j k idx r i]
+      cases weight err decodeMass (produce (x.1,x.2.1,r,i,c) j).1 <;> rfl
+    have length : z.2.1.length = weights.val.length := sweep_length produce js weights.val x
+    have actual : select_and_collapse view controlView32 weights word x ⦃ out =>
+        prepare p .f32 v app = (match z.1 with
+          | .Err e => .error (err e)
+          | .Ok () => checkMass p p.invalidBranch p.invalidBranch (out.2.1.val.map decodeMass)) ∧
+        CpuTrajectorySeeded.callback (actions p .f32) (v,word.bv) (.Channel app) =
+          ((publishedState err decode (out.1,out.2.2)).1,(publishedState err decode (out.1,out.2.2)).2,
+            match z.1 with | .Err _ => word.bv | .Ok () => (nextWord z.2.1).bv) ∧
+        (out.1 = .Ok () → out.2.2.1 = out.2.2.2.2.1 ∧ out.2.2.2.1 = out.2.2.2.2.2.1) ⦄ := by
+      apply WP.spec_mono route
+      intro out h
+      have filled : out.2.1.val = z.2.1 := by
+        have eq := congrArg (·.2.1) h
+        rw [reached.2.2.2] at eq
+        cases hz : (sweep produce js weights.val x).1 <;> simpa [js,hz] using eq
+      have scan := selected_route p decodeMass invalid err bad word out.2.1
+      dsimp only at scan
+      rw [filled] at scan
+      have agree := same_callback p .f32 decode decodeMass err word x app produce collapse pick
+        nextWord weights.val grid size rows' (fun _ => scan.1) (by
+          intro j _ selected
+          have lt : j.val < app.operators.length := by
+            rw [← size,← length]; exact scan.2 j selected
+          have live : z.2.2 = (x.1,x.2.1,z.2.2.2.2.1,z.2.2.2.2.2.1,c) :=
+            Prod.ext reached.1 (Prod.ext reached.2.1 (Prod.ext rfl (Prod.ext rfl reached.2.2.1)))
+          let r := z.2.2.2.2.1
+          let i := z.2.2.2.2.2.1
+          let st : Frame F32 := (x.1,x.2.1,r,i,c)
+          change store v (localCommit p .f32 v app j.val) = _ ∧ _
+          have localStep := rebuild32 p decode decodeMass err st app j _ (atCollapse st j)
+            app.operators[j.val] (List.getElem?_eq_getElem lt) _ _ _
+            (atWeight x.1 x.2.1 r i c j) (rows _ _ (List.getElem?_eq_getElem lt) r i)
+            (fun m ok => norm j.val r i _ _ m lt (by
+              change (produce st j.val).1 = .Ok m at ok
+              change produce st j.val = _
+              rw [← ok]))
+          erw [← show st = z.2.2 from live.symm]
+          exact localStep)
+      have first := congrArg Prod.fst h
+      have last := congrArg (·.2.2) h
+      dsimp only at first last
+      rw [first,last,filled]
+      exact agree
+    actual
+  let commit := fun (ws : Slice F64) (filled : z.2.1 = ws.val) (ok : z.1 = .Ok ())
+      (slot : Usize) (selected : pick ws.val = .Ok slot) (mass : F64)
+      (r i outR outI : Slice F32)
+      (make : apply_kraus_f32 re.deref im.deref z.2.2.2.2.1 z.2.2.2.2.2.1 c slot =
+        .ok (.Ok mass,r,i))
+      (norm : normalize_f32 r i mass = .ok (.Ok (),outR,outI))
+      (lenR : re.deref.len = outR.len) (lenI : im.deref.len = outI.len) =>
+    have choose := picked ws
+    have choose' : view.call_once word ws = .ok (.Ok slot) := by rw [choose,selected]
+    let rebuilt := checked_rebuild32 view ws word slot re im
+      ⟨z.2.2.2.2.1⟩ ⟨z.2.2.2.2.2.1⟩ c mass r i outR outI choose' (by simpa [alloc.vec.Vec.deref,alloc.vec.Vec.val] using make) norm lenR lenI
+    have step : collapse z.2.2 slot.val = (.Ok mass,(outR,outI,outR,outI,c)) := by
+      have eq := atCollapse z.2.2 slot
+      have live : z.2.2 = (re.deref,im.deref,z.2.2.2.2.1,z.2.2.2.2.2.1,c) :=
+        Prod.ext reached.1 (Prod.ext reached.2.1 (Prod.ext rfl (Prod.ext rfl reached.2.2.1)))
+      rw [live] at eq ⊢
+      have done := collapse32_commits _ _ _ _ _ _ _ _ _ _ _ make norm lenR lenI
+      simp only [controlView32,workerView] at eq
+      erw [done] at eq
+      simp only [Std.bind_ok] at eq
+      change Result.ok ((.Ok mass,(outR,outI,outR,outI,c)) : Outcome × Frame F32) = _ at eq
+      rw [Result.ok.injEq] at eq
+      exact eq.symm
+    have result : select_and_collapse view controlView32 weights word x ⦃ out =>
+        (out.1,out.2.1.val,out.2.2) = (.Ok (),ws.val,(outR,outI,outR,outI,c)) ⦄ := by
+      apply WP.spec_mono route
+      intro out actual
+      erw [actual,reached.2.2.2]
+      change (match z.1 with
+        | .Err _ => z
+        | .Ok () => let y := finish pick collapse z.2.1 z.2.2; (y.1,z.2.1,y.2)) = _
+      simp only [ok,filled,finish,selected,step]
+    let certified := fun
+        (slots : weights.val.length = (application c decodeMass boundary).operators.length)
+        (index : slot.val < (application c decodeMass boundary).operators.length) =>
+      let app := application c decodeMass boundary
+      let read := fun (x y : Slice F32) (j : Fin n) =>
+        (decode (x.val[j.val]?.getD 0),decode (y.val[j.val]?.getD 0))
+      have witnessed : ∃ a b v rr ii,
+          apply_kraus_f32 re.deref im.deref a b c slot = .ok (.Ok v,rr,ii) ∧
+          ws.val[slot.val]? = some v := by
+        have lt : slot.val < weights.val.length := by rw [slots]; exact index
+        have seen := slot_read produce slot.val js weights.val x lt ok
+        rw [ite_eq_left (List.mem_range.mpr lt)] at seen
+        obtain ⟨a,b,v,rr,ii,h,written⟩ := seen
+        refine ⟨a,b,v,rr,ii,?_,?_⟩
+        · exact (atWeight _ _ _ _ _ _).trans (congrArg Result.ok h)
+        · rw [← filled]; exact written
+      let before : OwnedKrausCallback.Frame (State n ℚ) :=
+        ⟨read re.deref im.deref,read z.2.2.2.2.1 z.2.2.2.2.2.1⟩
+      let ks := DistributionInput.embed (n := n) app
+      let chosen : Fin ks.length := ⟨slot.val,by simpa [ks,DistributionInput.embed,app] using index⟩
+      let targets := app.targets
+      let dim := 2^targets.length
+      let place := CpuDensityEstimateRun.replaceBits targets
+      let as32 := true
+      let wide := arith.wide
+      let narrow := arith.narrow
+      let rootAt := arith.sqrt
+      let recipAt := arith.recip
+      let rowAt := fun (v : State n ℚ) (j : Fin ks.length) =>
+        DistributionRows.NoiseCall.Cpu.rows arith .f32 (List.ofFn v) targets
+          (app.operators.get ⟨j.val,by simpa [ks,DistributionInput.embed] using j.isLt⟩)
+      fun (preview : ∀ j : Fin ks.length, Preview ℚ (act ks[j] before.live) dim targets place)
+        (eval : rowAt before.live chosen = (preview chosen).eval)
+        (cover : (NativeCpuKrausWeight.addresses n dim targets place).Perm (List.range n))
+        (realFinite : ℚ → Bool) (valid : realFinite (preview chosen).stored = true)
+        (square : ℚ → ℚ) (add : ℚ → ℚ → ℚ) (q : ℚ) (qNonneg : 0 ≤ q)
+        -- NUMERIC CONDITIONS
+        (stored : decodeMass mass = (preview chosen).stored)
+        (fresh : ∀ j : Fin n, read r i j = (preview chosen).stage.1 j.val)
+        (scalarStore : ∀ j : Fin n, read outR outI j =
+          published as32 wide narrow (recipAt (rootAt (decodeMass mass))) (read r i j)) =>
+        let bound := selected_commit ks before chosen preview rowAt eval cover realFinite ()
+          valid as32 rootAt recipAt wide narrow square add q qNonneg wideError narrowError
+          widthBudget numeric localRows
+        let after : State n ℚ := fun j => published as32 wide narrow
+          (recipAt (rootAt (preview chosen).stored)) ((preview chosen).stage.1 j.val)
+        have same : read outR outI = after := by
+          funext j
+          rw [scalarStore,stored,fresh]
+        let publishedPair := bound.1.trans (congrArg
+          (fun y => (core.result.Result.Ok (E := Unit) (preview chosen).stored,
+            OwnedKrausCallback.Frame.mk y y)) same.symm)
+        And.intro witnessed (And.intro publishedPair bound.2)
+    And.intro result (And.intro rebuilt certified)
+  And.intro connected (And.intro route (And.intro reached commit))
+
+#print axioms linked32
+-- END PRECISION
+section ScheduleLink
+open CpuNoisyPublic CpuTrajectorySchedule DistributionRows.NoiseCall
+open DistributionQuri.Dispatch (Payload)
+open QuriTrajectoryBridge (Application)
+open TrajectorySpec
+
+-- Repackage the already stamped events for the scheduler interface. No
+-- boundary or operand is read from an independent placement witness.
+def stepsOf {G A : Type} : List (G ⊕ A) → List (Schedule.GateStep G A)
+  | [] => []
+  | .inl g :: xs => ⟨[],some g,[],[]⟩ :: stepsOf xs
+  | .inr a :: xs => ⟨[a],none,[],[]⟩ :: stepsOf xs
+
+theorem eventsOf {G A : Type} (xs : List (G ⊕ A)) :
+    Schedule.source [] (stepsOf xs) = xs := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih => cases x <;> simp [stepsOf,Schedule.source,ih]
+
+-- The unconditional public theorem below handles typed stops. The additional
+-- ideal-run bound is available only on the existing local numerical domain.
+theorem schedule {E : Type} {n : Nat}
+    (c : Circuit Payload ℚ) (fits : Fits c) (p : Primitives Payload ℚ ℚ E)
+    (prec : Precision) (input : Factory ℚ) (seed : CpuShotContract.Word)
+    (matrix : Payload → Matrix n ℚ) (tape : CpuShotContract.Word → List ℚ)
+    (advance : Radius ℚ Payload (Application ℚ)) (δ : ℚ) (nonneg : 0 ≤ δ) :
+    let op := CpuTrajectorySeeded.callback (actions p prec)
+    let decode := Sum.map matrix (DistributionInput.embed (n := n))
+    let read := fun s : Lanes ℚ × CpuShotContract.Word => fun j : Fin n => s.1[j.val]?.getD (0,0)
+    let draws := fun s : Lanes ℚ × CpuShotContract.Word => tape s.2
+    let start := (owner p prec n input,seed)
+    let ref := (tape seed,read start)
+    (∀ e ∈ trace c, LocalStep decode op read draws advance e) →
+    Noise.simulator.density.try_schedule reader (performer op) (pack (converted c) fits.gates)
+      (pack (copied c) fits.apps) () start ⦃ out =>
+      ResultPost decode read draws advance (trace c) op start ref δ out ⦄ := by
+  intro op decode read draws start ref localOK
+  have order := (operands c).trans (by
+    rw [← eventsOf (trace c),Schedule.placement])
+  have hg := congrArg Prod.fst order
+  have ha := congrArg Prod.snd order
+  have init : coupled read draws δ start ref := by
+    refine ⟨rfl,fun j => ?_⟩
+    simp [ref,TrajectoryNormalizationBound.close,nonneg]
+  have replay := actual_schedule reader (performer op) boundary () (fun _ => rfl)
+    op (fun _ _ => rfl) (pack (converted c) fits.gates) (pack (copied c) fits.apps)
+    start [] (stepsOf (trace c)) (by rw [unpack]; exact hg) (by
+      rw [unpack,← show (copied c).map (fun a => (a.boundary,a)) =
+          Schedule.plan 0 [] (stepsOf (trace c)) from ha]
+      apply List.map_congr_left
+      intro a mem
+      change ((BitVec.ofNat UScalarTy.Usize.numBits a.boundary).toNat,a) = _
+      rw [BitVec.toNat_ofNat,Nat.mod_eq_of_lt (fits.indices a mem)])
+    decode read draws advance ref δ init (by rw [eventsOf]; exact localOK)
+  simpa only [eventsOf] using replay
+
+#print axioms schedule
+
+-- The first admitted shot starts from the same owner and the exact word at
+-- the factory cursor. Later resets and stop cursors come from Cpu.submitted.
+open DistributionRows.NoiseCall.Cpu
+set_option linter.defProp false in
+def factory := fun {E : Type} {n : Nat} (events : List Event) (tail : List Hit)
+    (admission : Admission E)
+    (p : Primitives Payload ℚ ℚ E) (a : Arithmetic) (ctx : CpuWrites.Context E)
+    (decoded : Payload → CpuWrites.Operand n) (setup : Setup Payload ℚ E) (input : Factory ℚ)
+    (cursor shots : Nat) (src : DistributionFinite.Source) (k : Fin (2^n)) (δ : ℚ)
+    (nonempty : 0 < src.length) (issued : 0 < shots) (pos : 0 < δ) =>
+  let prec : Precision := match ctx.precision with | .f32 => .f32 | .f64 => .f64
+  let actual := Cpu.install p a ctx decoded
+  let c := circuit events tail (fun i => (admission.owners i).arity)
+    (fun i => (admission.owners i).table)
+  let runtime := Cpu.submitted events tail admission p a ctx decoded setup input
+    cursor shots src k δ nonempty issued pos
+  let issuedSchedule := fun fits (stream : Nat → UInt64) =>
+    schedule c fits actual prec input (stream cursor).toBitVec (Cpu.matrix ctx decoded)
+  let reached := fun (stream : Nat → UInt64) (shot : Nat)
+      (pre rest : List (Payload ⊕ Application ℚ)) (ch : Channel) (decode : F64 → ℚ)
+      (b : Nat) (live : Lanes ℚ) (word : U64)
+      (atSite : trace c = pre ++ .inr (application ch decode b) :: rest)
+      (done : Schedule.visit (CpuTrajectorySeeded.callback (actions actual prec))
+        (owner actual prec (2^n) input,CpuTrajectorySeeded.cursorAfter
+          (shot * (CpuTrajectorySeeded.channelCount (trace c)+1)) (stream cursor).toBitVec)
+        pre = (.Ok (),(live,word.bv))) =>
+    let clock := CpuTrajectorySeeded.successful_prefix (actions actual prec) pre _ _ done
+    let step := Cpu.channel p a ctx decoded prec live (application ch decode b) word.bv
+    And.intro atSite (And.intro clock step)
+  let single := fun stream shot pre rest ch decode b (word : U64)
+      (re im sr si : alloc.vec.Vec F32) (lane : F32 → ℚ) =>
+    let live := (re.deref.val.zip im.deref.val).map (Prod.map lane lane)
+    let atFrame := reached stream shot pre rest ch decode b live word
+    fun (precision : prec = .f32) posn prefixOk => And.intro (precision ▸ atFrame posn prefixOk : _)
+      (linked32 actual (2^n) lane decode b a word re im sr si ch)
+  let double := fun stream shot pre rest ch decode b (word : U64)
+      (re im sr si : alloc.vec.Vec F64) =>
+    let live := (re.deref.val.zip im.deref.val).map (Prod.map decode decode)
+    let atFrame := reached stream shot pre rest ch decode b live word
+    fun (precision : prec = .f64) posn prefixOk => And.intro (precision ▸ atFrame posn prefixOk : _)
+      (linked64 actual (2^n) decode decode b a word re im sr si ch)
+  And.intro runtime (And.intro issuedSchedule (And.intro single double))
+
+#print axioms factory
+
+run_cmd do
+  for checked in #[``linked32, ``linked64, ``factory] do
+    if (← Lean.collectAxioms checked).contains ``select_branch then
+      Lean.throwError m!"opaque selector in {checked}"
+end ScheduleLink
+end NoiseSelected

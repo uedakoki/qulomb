@@ -1,0 +1,504 @@
+import QuriBinding
+import PlanTables
+
+namespace DistributionQuri.Dispatch
+open GateCache.BuilderLifecycle
+
+-- Local scalar primitives on represented inputs, not a matrix supplier.
+structure Math where
+  sin : Rat → Rat
+  cos : Rat → Rat
+  expI : Rat → Rat × Rat
+  invSqrtTwo : Rat
+
+inductive DType where | float32 | complex64 | other | tooWide
+  deriving DecidableEq
+
+-- After field extraction. Failure of a field is observed only if requested.
+structure Gate where
+  name : Option String
+  targets : Option (List Nat)
+  controls : Option (List Nat)
+  params : Option (List Rat)
+  ids : List Nat
+  dtype : DType
+  rows : List (List (Rat × Rat))
+  bits : List Nat
+  matrixPresent : Bool := true
+
+inductive Fault where
+  -- A projection boundary, not a rejection from the product.
+  | needsExpansion
+  | name | unsupported | target | control | parameter | label | matrix | descriptor
+
+abbrev Step := Except Fault (Option Method)
+
+def label : Nat → Except Fault String
+  | 1 => .ok "X"
+  | 2 => .ok "Y"
+  | 3 => .ok "Z"
+  | _ => .error .label
+
+def controlled (cs : List Nat) (q : Nat) (cells : List (Rat × Rat)) : NativeCall.Method :=
+  .controlled cs q (cells.map Prod.fst) (cells.map Prod.snd)
+
+-- Generated from the compatibility schema, dispatch and native argument positions.
+-- DISPATCH
+
+-- The fixed gate name does not permit swapping phase parameters.
+theorem u3 (f : Math) (shots : Bool) (n q : Nat) (a b z : Rat) (g : Gate) :
+    dispatch f shots n {g with name := some "U3", controls := some [], targets := some [q], params := some [a,b,z]} =
+      (do
+        if q ≥ n then throw .target
+        return some (.inl (.named q (.U3 a b z)))) := by rfl
+
+theorem u3_first (f : Math) (shots : Bool) (n : Nat) (g : Gate) :
+    dispatch f shots n {g with name := some "U3", targets := none, params := none} =
+      .error .parameter := by rfl
+
+theorem ry (f : Math) (shots : Bool) (n q : Nat) (cs : List Nat) (a : Rat) (g : Gate) :
+    dispatch f shots n {g with name := some "MCRY", controls := some cs, targets := some [q], params := some [a]} =
+      (do
+        if cs.isEmpty then throw .control
+        if cs.any (· ≥ n) then throw .control
+        if q ≥ n then throw .target
+        return some (.inl (.controlled cs q
+          [f.cos (a/2),-f.sin (a/2),f.sin (a/2),f.cos (a/2)] [0,0,0,0]))) := by rfl
+
+#print axioms ry
+#print axioms u3
+#print axioms u3_first
+
+variable {A G E : Type}
+
+-- Do not mapM all Python validations before the first native append.
+def scan (p : AppendEffects G E) (emit : A × Nat → G) (live : List G) :
+    List (Except Fault (Option A)) → Except (Fault ⊕ E) (List A)
+  | [] => .ok []
+  | .error e :: _ => .error (.inl e)
+  | .ok none :: rest => scan p emit live rest
+  | .ok (some x) :: rest =>
+    match admit p (emit (x,live.length)) live with
+    | .error e => .error (.inr e)
+    | .ok () => (scan p emit (live ++ [emit (x,live.length)]) rest).map (x :: ·)
+
+theorem ordered (p : AppendEffects G E) (emit : A × Nat → G) (live : List G)
+    (xs : List (Except Fault (Option A))) (ys : List A) (ok : scan p emit live xs = .ok ys) :
+    xs.filterMap (fun x => x.toOption.join) = ys ∧
+    checkAll p live ((ys.zipIdx live.length).map emit) = .ok () := by
+  induction xs generalizing live ys with
+  | nil => cases ok; exact ⟨rfl,rfl⟩
+  | cons x xs ih =>
+    cases x with
+    | error => contradiction
+    | ok v =>
+      cases v with
+      | none => exact ih live ys ok
+      | some a =>
+        rw [scan] at ok
+        cases h : admit p (emit (a,live.length)) live <;> rw [h] at ok
+        · contradiction
+        cases t : scan p emit (live ++ [emit (a,live.length)]) xs <;> rw [t] at ok
+        · contradiction
+        cases ok
+        obtain ⟨same,checked⟩ := ih _ _ t
+        exact ⟨congrArg (a :: ·) same, by rw [List.zipIdx_cons,List.map_cons,checkAll,h]; simpa [Except.bind] using checked⟩
+
+-- Prefix may contain skipped identities. Only the next local failure is supplied.
+theorem first (p : AppendEffects G E) (emit : A × Nat → G) (live : List G)
+    (front : List (Option A)) (next : Except Fault (Option A))
+    (tail : List (Except Fault (Option A))) (e : Fault ⊕ E)
+    (prior : checkAll p live (((front.filterMap id).zipIdx live.length).map emit) = .ok ())
+    (bad : match next with
+      | .error f => e = .inl f
+      | .ok none => False
+      | .ok (some x) => ∃ err, admit p (emit (x,live.length + (front.filterMap id).length))
+          (live ++ ((front.filterMap id).zipIdx live.length).map emit) = .error err ∧ e = .inr err) :
+    scan p emit live (front.map Except.ok ++ next :: tail) = .error e := by
+  induction front generalizing live with
+  | nil =>
+    cases next with
+    | error => subst e; rfl
+    | ok x =>
+      cases x with
+      | none => contradiction
+      | some a =>
+        obtain ⟨err,h,rfl⟩ := bad
+        simp only [List.filterMap_nil,List.zipIdx_nil,List.map_nil,List.append_nil,List.length_nil,Nat.add_zero] at h
+        simp [scan,h]
+  | cons a front ih =>
+    cases a with
+    | none => exact ih live prior bad
+    | some x =>
+      simp only [List.filterMap_cons,id_eq,List.zipIdx_cons,List.map_cons,checkAll] at prior
+      rw [List.map_cons,List.cons_append,scan]
+      cases h : admit p (emit (x,live.length)) live <;> rw [h] at prior
+      · contradiction
+      rw [ih (live ++ [emit (x,live.length)]) (by simpa [Except.bind] using prior) (by simpa [Nat.add_assoc,Nat.add_comm,Nat.add_left_comm] using bad)]
+      rfl
+
+def stateStep : Step → Except Fault (Option NativeCall.Method)
+  | .ok (some (.inl x)) => .ok (some x)
+  | .ok (some (.inr _)) => .error .unsupported
+  | .ok none => .ok none
+  | .error e => .error e
+
+theorem state (math : Math) (h : NativeCall.Host) (m : NativeCall.MatrixChecks)
+    (gates : List Gate) (ys : List NativeCall.Method)
+    (ok : scan (NativeCall.effects h) (fun x => NativeCall.convert m h.n x.2 x.1) []
+      (gates.map (stateStep ∘ dispatch math false h.n)) = .ok ys) :
+    circuit h m ys = NativeCall.snapshot h
+      (((gates.map (stateStep ∘ dispatch math false h.n)).filterMap
+        (fun x => x.toOption.join)).zipIdx.map (fun x => NativeCall.convert m h.n x.2 x.1)) := by
+  obtain ⟨same,checked⟩ := ordered _ _ _ _ _ ok
+  simp only [List.length_nil] at checked
+  unfold circuit
+  rw [NativeCall.ordered, NativeCall.concrete_order, same, checked]
+  rfl
+
+def precheck (h : MixedCall.Host) (g : Gate) : Bool :=
+  if g.name == some "Measurement" then
+    match g.targets with
+    | none => false
+    | some qs => descriptorOK h.base.n h.bits (.inr (qs,g.bits))
+  else true
+
+def shots (math : Math) (h : MixedCall.Host) (m : NativeCall.MatrixChecks)
+    (gates : List Gate) :=
+  if gates.all (precheck h) then
+    scan (MixedCall.effects h) (candidate m h.base.n) [] (gates.map (dispatch math true h.base.n))
+  else .error (.inl .descriptor)
+
+theorem early (math : Math) (h : MixedCall.Host) (m : NativeCall.MatrixChecks)
+    (gates : List Gate) (bad : gates.all (precheck h) = false) :
+    shots math h m gates = .error (.inl .descriptor) := by simp [shots,bad]
+
+theorem shot (math : Math) (h : MixedCall.Host) (m : NativeCall.MatrixChecks)
+    (gates : List Gate) (ys : List Method) (s : Snapshot MetalEntry.Source)
+    (ok : shots math h m gates = .ok ys)
+    (built : convertShot h m ys = .ok s) :
+    s.2.2.map packed =
+      ((gates.map (dispatch math true h.base.n)).filterMap (fun x => x.toOption.join)).zipIdx.map
+        (candidate m h.base.n) := by
+  unfold shots at ok
+  split at ok <;> try contradiction
+  rw [(ordered _ _ _ _ _ ok).1]
+  exact (snapshot h m ys s built).2.2
+
+#print axioms first
+#print axioms state
+#print axioms shot
+
+-- Only primitive replies come from Python. A failed attribute or tuple
+-- conversion is distinct from a failed type test or int conversion.
+structure IndexRead where
+  boolean : Bool
+  integral : Option Bool
+  integer : Option Int
+
+abbrev Field := Option (List IndexRead)
+inductive Attribute where
+  | name | target | control | classical | pair
+
+def indexValue (bits : Nat) (field : Attribute) (x : IndexRead) : Except Attribute Nat := do
+  if x.boolean || x.integral != some true then throw field
+  let some i := x.integer | throw field
+  if i < 0 ∨ i.toNat ≥ 2^bits then throw field
+  return i.toNat
+
+def indices (bits : Nat) (field : Attribute) (input : Field) : Except Attribute (List Nat) := do
+  let some values := input | throw field
+  values.mapM (indexValue bits field)
+
+theorem index_domain (bits : Nat) (field : Attribute) (x : IndexRead) :
+    indexValue bits field x =
+      match x.integer with
+      | none => .error field
+      | some i => if x.boolean = false ∧ x.integral = some true ∧ 0 ≤ i ∧ i.toNat < 2^bits
+          then .ok i.toNat else .error field := by
+  cases hi : x.integer with
+  | none =>
+    simp only [indexValue,hi]
+    split <;> rfl
+  | some i =>
+    simp only [indexValue,hi]
+    by_cases test : (x.boolean || x.integral != some true) = true
+    · have denied : ¬ (x.boolean = false ∧ x.integral = some true ∧ 0 ≤ i ∧ i.toNat < 2^bits) := by
+        rintro ⟨b,t,_⟩
+        simp [b,t] at test
+      simp only [denied,↓reduceIte]
+      simp only [test,↓reduceIte]
+      rfl
+    · simp at test
+      obtain ⟨hb,ht⟩ := test
+      generalize (2:Nat)^bits = bound
+      simp [hb,ht]
+      split <;> split <;> first | rfl | omega
+
+#print axioms index_domain
+
+-- Primitive float conversion is external. A finite result is the represented
+-- number, not the original real. A missing zero-arity control attribute
+-- defaults to () only on the structural path (Identity requires it).
+structure ScalarRead where
+  boolean : Bool
+  real : Option Bool
+  converted : Option Rat
+  finite : Bool
+
+def scalarValue (x : ScalarRead) : Option Rat :=
+  if x.boolean || x.real != some true || !x.finite then none else x.converted
+
+structure Payload where
+  name : Option String
+  labels : Option (List IndexRead)
+  matrix : Option (DType × List (List (Rat × Rat)))
+  targets : Field
+  controls : Option Field
+  parameters : Option (List ScalarRead)
+  classical : Field
+
+-- For the supported integer types, invalid IDs use the same rejecting
+-- sentinel as the empty string in the adapter's label table.
+def Payload.gate (x : Payload) : Gate :=
+  { name := x.name, targets := none, controls := none, params := none, bits := []
+    ids := (x.labels.getD []).map fun id =>
+      if id.boolean || id.integral != some true then 0 else (id.integer.getD 0).toNat
+    matrixPresent := x.matrix.isSome
+    dtype := (x.matrix.getD (.other,[])).1
+    rows := (x.matrix.getD (.other,[])).2 }
+
+def fields (bits : Nat) (x : Payload) : Gate :=
+  {x.gate with
+    targets := (indices bits .target x.targets).toOption
+    controls := match x.controls with
+      | none => if x.gate.name = some "Identity" then none else some []
+      | some cs => (indices bits .control cs).toOption
+    params := x.parameters.bind (List.mapM scalarValue)}
+
+-- These projections are pure. Only fields selected by the generated
+-- dispatch are observed. Matrix shape/dtype and label reads use its ports.
+theorem scalar_domain (x : ScalarRead) (z : Rat) :
+    scalarValue x = some z ↔ x.boolean = false ∧ x.real = some true ∧
+      x.finite = true ∧ x.converted = some z := by
+  unfold scalarValue
+  split
+  · simp only [reduceCtorEq, false_iff]
+    rintro ⟨b,t,f,_⟩
+    simp_all
+  · simp_all
+
+theorem parameter_first (bits n : Nat) (math : Math) (x : Payload)
+    (name : x.gate.name = some "U3") (shots : Bool)
+    (bad : x.parameters.bind (List.mapM scalarValue) = none) :
+    dispatch math shots n (fields bits x) = .error .parameter := by
+  simp only [fields,dispatch,name,bad]
+  rfl
+
+#print axioms scalar_domain
+#print axioms parameter_first
+
+-- A failed lookup stops the prepass. An ordinary non-string name is
+-- rejected only on the second pass, after every measurement was validated.
+theorem non_string (bits n : Nat) (math : Math) (x : Payload)
+    (bad : x.gate.name = none) (shots : Bool) :
+    dispatch math shots n (fields bits x) = .error .name := by
+  simp only [fields,dispatch,bad]
+  rfl
+
+#print axioms non_string
+
+abbrev Incoming := Option Payload
+
+def readGate (bits : Nat) (h : MixedCall.Host) (raw : Incoming) : Except Attribute Gate := do
+  let some x := raw | throw .name
+  if x.gate.name != some "Measurement" then return fields bits x
+  let targets ← indices bits .target x.targets
+  let cbits ← indices bits .classical x.classical
+  let current := {x.gate with targets := some targets, bits := cbits}
+  if !precheck h current then throw .pair
+  return current
+
+theorem read_pair (bits : Nat) (h : MixedCall.Host) (x : Payload)
+    (name : x.gate.name = some "Measurement") :
+    readGate bits h (some x) =
+      match indices bits .target x.targets with
+      | .error e => .error e
+      | .ok ts => match indices bits .classical x.classical with
+        | .error e => .error e
+        | .ok bs => if descriptorOK h.base.n h.bits (.inr (ts,bs)) then
+            .ok {x.gate with targets := some ts, bits := bs} else .error .pair := by
+  simp [readGate,name,precheck,Bind.bind,Except.bind,pure,Except.pure]
+  cases indices bits .target x.targets <;> cases indices bits .classical x.classical <;> simp
+  split <;> simp_all
+  rfl
+
+def incoming (bits : Nat) (math : Math) (h : MixedCall.Host) (m : NativeCall.MatrixChecks)
+    (raw : List Incoming) :=
+  ((raw.mapM (readGate bits h)).mapError Sum.inl).bind fun gs =>
+    (shots math h m gs).mapError Sum.inr
+
+theorem first_attribute (bits : Nat) (math : Math) (h : MixedCall.Host)
+    (m : NativeCall.MatrixChecks) (front rest : List Incoming) (bad : Incoming)
+    (seen : List Gate) (e : Attribute) (prior : front.mapM (readGate bits h) = .ok seen)
+    (stop : readGate bits h bad = .error e) :
+    incoming bits math h m (front ++ bad :: rest) = .error (.inl e) := by
+  unfold incoming
+  rw [List.mapM_append,List.mapM_cons,prior,stop]
+  rfl
+
+open DistributionIssued DistributionCuda.Entry DeviceAdmission
+open MetalEntry (Source)
+noncomputable section
+
+-- The public run is fused and reads back. The private no-readback benchmark
+-- is not a third choice here. Local replies supply only the primitive ports.
+open DistributionState (planFault)
+open GateCache.HostSnapshot in
+theorem state_plan (math : Math) (h : NativeCall.Host) (m : NativeCall.MatrixChecks)
+    (bits : Nat) (payload : List Payload) (ys : List NativeCall.Method)
+    (scanned : scan (NativeCall.effects h) (fun x => NativeCall.convert m h.n x.2 x.1) []
+      ((payload.map (fields bits)).map (stateStep ∘ dispatch math false h.n)) = .ok ys)
+    (b : GatePlan.Body) (built : circuit h m ys = .ok b)
+    (build : Build) (fm fc cuda : Bool) (dev : Device) (prec : Precision)
+    (selected : admitted build fm fc (if cuda then .cuda else .metal) .f32 = .ok (dev,prec))
+    (a : MetalEntry.Arithmetic) (abi : GatePlan.ABI) (ports : GatePlan.Request b Native)
+    {A : Type} (args : DistributionPublic.Args) (rn : Rat → Rat)
+    (cast : Precision → A → InitialStateHandoff.DecodedInput) (v : Option A)
+    (init : DistributionPublic.Initial)
+    (passed : DistributionState.bridge (stateBody b) rn (stateArgs args cast .f32 v) = .ok init)
+    (start : MetalEntry.Start (2^b.n)) (made : DistributionPublic.start b.n init = .ok start)
+    (last : Option (GatePlan.Key × GatePlan.Extra)) :
+    let key : GatePlan.Key := if cuda then .cuda true else .metal true true
+    let q := {ports with key, current := start}
+    let old := GatePlan.installed a abi b last
+    let run := GatePlan.call a abi q (fun code x => .ok (code,x)) old
+    let out := (run.1,run.2.mapError planFault)
+    (dev = (if cuda then .cuda else .metal) ∧ prec = .f32) ∧ b.n = h.n ∧
+    (stateArgs args cast .f32 v).initial = .ok init ∧
+    DistributionPublic.split rn (stateArgs args cast .f32 v) b.n init = .ok () ∧
+    DistributionPublic.start b.n init = .ok q.current ∧
+    (((payload.map (fields bits)).map (stateStep ∘ dispatch math false h.n)).filterMap
+      (fun x => x.toOption.join)).zipIdx.map (fun x => NativeCall.convert m h.n x.2 x.1) =
+        b.gates.map Except.ok ∧
+    match admission sourceAdmission (GatePlan.pre q) with
+    | .error e => out = (old,.error (planFault e))
+    | .ok _ =>
+      let hit := last.bind fun (k,e) => if k = key then some e else none
+      match (match hit with
+        | some saved => Except.ok saved
+        | none => (GatePlan.construction a abi q).map fun _ => q.extra) with
+      | .error e => out = (old,.error (planFault e))
+      | .ok saved =>
+        let image := GatePlan.image a abi b key saved
+        out = (some (key,image),match HostSnapshot.copies (GatePlan.visit abi q image start) GatePlan.checks with
+          | .error e => .error (planFault e)
+          | .ok _ => .ok (GatePlan.program a b key,start)) := by
+  intro key q old run out
+  obtain ⟨width,eq,_⟩ := NativeCall.accepted h 0 [] _ b built a abi q
+  rw [NativeCall.concrete_order] at eq
+  have input := split_input (stateBody b) args rn cast v init passed
+  refine ⟨admitted_identity _ _ _ _ _ _ _ selected,width,input.1,input.2,made,?_,?_⟩
+  · rw [(ordered _ _ _ _ _ scanned).1]; exact eq
+  have law := GatePlan.lifecycle a abi q (fun code x => .ok (code,x)) last
+  dsimp only at law
+  unfold out run old
+  split <;> rename_i response <;> rw [response] at law
+  · rw [law]; rfl
+  dsimp only [q] at law ⊢
+  cases hit : last.bind (fun pair => if pair.1 = key then some pair.2 else none) <;>
+    simp only [hit] at law ⊢
+  · split <;> rename_i builtAt <;> rw [builtAt] at law <;> rw [law]
+    · rfl
+    split <;> rename_i visited <;> rw [visited] <;> rfl
+  · rw [law]; split <;> rename_i visited <;> rw [visited] <;> rfl
+
+#print axioms state_plan
+
+def converted (bits : Nat) (math : Math) (h : MixedCall.Host) (m : NativeCall.MatrixChecks)
+    (raw : List Incoming) (_ : Unit) :=
+  ((incoming bits math h m raw).mapError Sum.inl).bind fun methods =>
+    (convertShot h m methods).mapError Sum.inr
+
+-- The Python prepass precedes construction, even for earlier unsupported
+-- names. The public shot and seed validators still precede this prepass.
+theorem attribute_stop (bits : Nat) (math : Math) (h : MixedCall.Host)
+    (m : NativeCall.MatrixChecks) (front rest : List Incoming) (bad : Incoming)
+    (seen : List Gate) (e : Attribute) (prior : front.mapM (readGate bits h) = .ok seen)
+    (stop : readGate bits h bad = .error e) (shots : Nat) (seed : Option SeedOrigin.U64) :
+    adapt (.ok shots) (.ok seed) (converted bits math h m (front ++ bad :: rest)) =
+      if shots = 0 then .ok none else .error (.inl (.inl e)) := by
+  rw [DistributionQuri.order]
+  simp only [converted,first_attribute bits math h m front rest bad seen e prior stop]
+  split <;> rfl
+
+#print axioms attribute_stop
+
+-- Preflight, host snapshot and both table reservations all use q. In
+-- particular neither an earlier cache hit nor a later quota overrides them.
+theorem metal_plan (bits : Nat) (math : Math) (h : MixedCall.Host) (matrix : NativeCall.MatrixChecks)
+    (raw : List Incoming) (count : Nat) (seed : Option SeedOrigin.U64)
+    (t : Tables.ABI) (boot : Boot) (x : Rig)
+    (p : Ports Source) (old : HostSnapshot.Slot Bool Unit) (io : DistributionMetalShots.Local Source)
+    (a cap : Nat) (m : DistributionFault.Metal) (build : Build) (fm fc : Bool)
+    (q : Input Source)
+    (sent : bindRequest (adapt (.ok count) (.ok seed) (converted bits math h matrix raw))
+      build fm fc .metal .f32 (fun dev prec payload => (dev,shotArgs prec payload)) =
+      .ok (some (.metal,q))) :
+    (q.n,q.bits,q.shots,q.seed) = (h.base.n,h.bits,count,seed) ∧
+    (∃ gs, raw.mapM (readGate bits h) = .ok gs ∧
+      q.gates.map packed =
+        ((gs.map (dispatch math true h.base.n)).filterMap (fun r => r.toOption.join)).zipIdx.map
+          (candidate matrix h.base.n)) ∧
+    let checks := Tables.preflight t q boot x p >>= fun _ =>
+      Tables.prior q boot x p old io >>= fun _ => Tables.allocate t q boot
+    let localIO := metalStart x q p boot old (Tables.install t boot io) a cap m
+    let out := Tables.entry t q boot x p old io a cap m
+    match checks with
+    | .error e => out = .error (reject e)
+    | .ok () => out = metalBoundary x q p boot localIO ∧
+        DistributionMetalShots.plan q (DistributionShots.ports (model x q)
+          (config x q p boot .metal)) localIO = .ok () := by
+  rw [shot_call] at sent
+  dsimp only at sent
+  by_cases zero : count = 0
+  · simp [zero] at sent
+  rw [ite_eq_right zero] at sent
+  unfold converted at sent
+  cases readMethods : incoming bits math h matrix raw with
+  | error => simp [readMethods,Except.mapError,Except.bind] at sent
+  | ok methods =>
+    simp only [readMethods,Except.mapError,Except.bind] at sent
+    cases built : convertShot h matrix methods with
+    | error => simp [built] at sent
+    | ok snap =>
+      cases adm : admitted build fm fc .metal .f32 <;> simp [built,adm] at sent
+      subst q
+      let q := shotArgs .f32 (snap,count,seed)
+      obtain ⟨width,bitsEq,_⟩ := snapshot h matrix methods snap built
+      refine ⟨by simp [shotArgs,width,bitsEq],?_,?_⟩
+      · unfold incoming at readMethods
+        cases read : raw.mapM (readGate bits h) with
+        | error => simp [read,Except.mapError,Except.bind] at readMethods
+        | ok gs =>
+          refine ⟨gs,rfl,?_⟩
+          cases ok : shots math h matrix gs <;> simp [read,ok,Except.mapError,Except.bind] at readMethods
+          subst methods
+          exact shot math h matrix gs _ snap ok built
+      intro checks localIO out
+      obtain ⟨same,failed,_⟩ := Tables.first t q boot x p old io a cap m
+      unfold checks out
+      cases early : Tables.preflight t q boot x p with
+      | error => dsimp only [q] at early; simp [Tables.entry,early,Except.mapError,Bind.bind,Except.bind]
+      | ok u =>
+        rw [Tables.entered t q boot x p old io a cap m early]
+        simp only [Bind.bind,Except.bind] at *
+        split
+        next e err => exact failed e err
+        next ok => exact ⟨rfl,same.trans ok⟩
+
+#print axioms read_pair
+#print axioms first_attribute
+#print axioms metal_plan
+end
+end DistributionQuri.Dispatch

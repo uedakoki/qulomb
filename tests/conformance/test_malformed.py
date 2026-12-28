@@ -68,16 +68,27 @@ def _assert_structured_error(exc: BaseException) -> None:
     assert getattr(exc, "category", None) in {"invalid", "unsupported"}
 
 
-def test_compact_counts_bridge_has_deterministic_replay_and_checked_totals() -> None:
+@pytest.mark.parametrize(
+    "sample",
+    [
+        Simulator._sample_counts,
+        Simulator._sample_compact_counts,
+        Simulator._sample_compact_counts_details,
+    ],
+)
+def test_sampling_arrays_survive_simulator_and_do_not_alias(sample) -> None:
     circuit = CircuitBuilder(2).h(0).cnot(0, 1).build()
     simulator = Simulator(device=Device.CPU, precision="f32")
-    first, _seconds, _bytes = simulator._sample_compact_counts(circuit, 256, 0x410)
-    second, _seconds, _bytes = simulator._sample_compact_counts(circuit, 256, 0x410)
+    first = sample(simulator, circuit, 256, 0x410)[0]
+    second = sample(simulator, circuit, 256, 0x410)[0]
+    del simulator
 
     np.testing.assert_array_equal(first, second)
     assert first.dtype == np.dtype(np.uint32)
     assert int(first.sum()) == 256
     assert set(np.flatnonzero(first)) <= {0, 3}
+    first.fill(0)
+    assert int(second.sum()) == 256
 
 
 @pytest.mark.parametrize(

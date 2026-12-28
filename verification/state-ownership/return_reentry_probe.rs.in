@@ -1,0 +1,155 @@
+// Host cutout of the audited Rust bodies; no driver, CubeCL or fake device run.
+extern crate self as qulomb_core;
+
+use ndarray::Array1;
+use num_complex::{Complex32, Complex64};
+use real_core::{
+    circuit::CircuitBuilder,
+    error::CoreError,
+    simulator::{
+        cpu, validate_interleaved_statevector_f32, validate_interleaved_statevector_f64,
+        InitialState, RunOptions,
+    },
+    statevector::{Precision, StateVectorParts, StateVectorPartsMut},
+};
+
+// A local branch selector only. No allocator/device faults are injected.
+enum Device {
+    Cpu,
+    Metal,
+    Cuda,
+}
+enum HostStateVector {
+    F32(Array1<Complex32>),
+    F64(Array1<Complex64>),
+}
+ACTUAL_SUM
+ACTUAL_LEAVES
+
+// A recording byte sink to check the real host upload adapter's input.
+// It does not stand in for the behavior of a CubeCL driver or GPU.
+use std::panic::{catch_unwind, AssertUnwindSafe};
+mod cubecl {
+    pub mod server {
+        pub type Handle = Box<[u8]>;
+    }
+}
+struct Client;
+impl Client {
+    fn create_from_slice(&self, bytes: &[u8]) -> cubecl::server::Handle {
+        bytes.to_vec().into_boxed_slice()
+    }
+}
+fn backend_panic_error(msg: &str) -> CoreError {
+    CoreError::BackendExecutionFailed(msg.to_owned())
+}
+ACTUAL_METAL_UPLOAD
+
+impl HostStateVector {
+    ACTUAL_HOST
+}
+
+mod simulator {
+    ACTUAL_CUDA
+}
+
+fn cpu_retained_copy() {
+    let empty = CircuitBuilder::new(1).unwrap().build().unwrap();
+    let first = cpu::run_with_options(&empty, RunOptions {
+        precision: Precision::F32,
+        initial_state: InitialState::F32StateVector { re: &[-0.0, 0.0], im: &[0.0, 1.0] },
+    }).unwrap();
+    let StateVectorParts::F32 { re, im } = first.parts() else { panic!("f32 view"); };
+    let mut next = cpu::run_with_options(&empty, RunOptions {
+        precision: Precision::F32,
+        initial_state: InitialState::F32StateVector { re, im },
+    }).unwrap();
+    let StateVectorPartsMut::F32 { re: copied_re, im: copied_im } = next.parts_mut()
+        else { panic!("f32 copy"); };
+    assert_eq!(copied_re[0].to_bits(), (-0.0_f32).to_bits(), "CPU f32 field transport");
+    assert_eq!(copied_im, &[0.0, 1.0]);
+    copied_im.swap(0, 1);
+    assert_eq!(im, &[0.0, 1.0], "the older CPU f32 view reads its own storage");
+
+    let first = cpu::run_with_options(&empty, RunOptions {
+        precision: Precision::F64,
+        initial_state: InitialState::F64StateVector { re: &[0.0, -0.0], im: &[-1.0, 0.0] },
+    }).unwrap();
+    let StateVectorParts::F64 { re, im } = first.parts() else { panic!("f64 view"); };
+    let mut next = cpu::run_with_options(&empty, RunOptions {
+        precision: Precision::F64,
+        initial_state: InitialState::F64StateVector { re, im },
+    }).unwrap();
+    let StateVectorPartsMut::F64 { re: copied_re, im: copied_im } = next.parts_mut()
+        else { panic!("f64 copy"); };
+    assert_eq!(copied_re[1].to_bits(), (-0.0_f64).to_bits(), "CPU f64 field transport");
+    assert_eq!(copied_im, &[-1.0, 0.0]);
+    copied_im.swap(0, 1);
+    assert_eq!(im, &[-1.0, 0.0], "the older CPU f64 view reads its own storage");
+}
+
+fn main() {
+    cpu_retained_copy();
+    let upload: Vec<u8> = [0x8000_0000_u32, 0x0000_0000, 0xbf00_0000]
+        .into_iter()
+        .flat_map(u32::to_ne_bytes)
+        .collect();
+    assert_eq!(create_buffer(&Client, &upload).unwrap().as_ref(), upload, "Metal upload signed zero");
+
+    assert_eq!(1e-10_f64.to_bits() - 1, 0x3ddb_7cdf_d9d7_bdba);
+    assert_eq!(1e-24_f64.to_bits() - 1, 0x3af3_57c2_99a8_8ea6);
+    // 2^-40 + 2^-94 is strictly greater than 2^-40 in Q, but equals
+    // 2^-40 rounded to nearest binary64. The next larger bit must be used.
+    let base = 2.0_f64.powi(-40);
+    let rounded = base + 2.0_f64.powi(-94);
+    assert_eq!(rounded, base);
+    assert_eq!(upper(rounded).to_bits(), base.to_bits() + 1, "outward roundoff");
+    assert_eq!(f64::MIN_POSITIVE.to_bits(), 1 << 52);
+    assert_eq!(f64::INFINITY.to_bits(), 2047 << 52);
+    for x in [0.0, -0.0, f64::from_bits(1), f64::MIN_POSITIVE] {
+        assert_eq!(upper(x).to_bits(), (1 << 52) + 1);
+    }
+    assert_eq!(upper(f64::MAX), f64::INFINITY);
+    assert_eq!(upper(f64::NAN), f64::INFINITY);
+
+    // Finite arguments whose squared distance overflows never pass the
+    // cutoff. This is a small host arithmetic check, not an admission case.
+    let excessive = Array1::from_vec(vec![Complex64::new(f64::MAX, 0.0)]);
+    let Err(error @ CoreError::BackendExecutionFailed(_)) =
+        rescale(&excessive, 0.5, |x| x, 1e-24)
+    else {
+        panic!("non-finite upper bound passed");
+    };
+    assert_eq!(error.code().as_str(), "backend_execution_failed");
+
+    let stable = HostStateVector::F64(Array1::from_vec(vec![
+        Complex64::new(1.0, -0.0),
+        Complex64::new(-0.0, 2.0_f64.powi(-21)),
+    ]));
+    assert!(stable.repair(1, Device::Cpu).unwrap().is_none());
+
+    let near = HostStateVector::F32(Array1::from_vec(vec![
+        Complex32::new(-0.0, 1.0 + 2.0_f32.powi(-17)),
+        Complex32::new(0.0, -0.0),
+    ]));
+    for selector in [Device::Cpu, Device::Metal, Device::Cuda] {
+        let Ok(Some(HostStateVector::F32(corrected))) = near.repair(1, selector) else {
+            panic!("one bounded positive scaling must produce f32");
+        };
+        assert_eq!(corrected[0].im, 1.0);
+        assert_eq!(corrected[0].re.to_bits(), (-0.0_f32).to_bits());
+    }
+    let HostStateVector::F32(raw) = near else { unreachable!() };
+    assert!(raw[0].im > 1.0, "repair must own the corrected copy");
+
+    // Small correction fits L2, but width mismatch must fail the same
+    // production input predicate the second time, not escape as an array.
+    let wrong = HostStateVector::F64(Array1::from_vec(vec![
+        Complex64::new(1.0 + 2.0_f64.powi(-42), -0.0),
+    ]));
+    let Err(error @ CoreError::BackendExecutionFailed(_)) = wrong.repair(1, Device::Cpu) else {
+        panic!("second input check");
+    };
+    assert_eq!(error.code().as_str(), "backend_execution_failed");
+    println!("finite CPU two-generation copy, exact cutoff, outward rounding, fixed/repair and re-entry refusal");
+}

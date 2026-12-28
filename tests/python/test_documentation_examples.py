@@ -246,6 +246,15 @@ def test_user_guide_cpu_blocks_execute_with_cumulative_setup() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("guide", "heading"),
+    [("user_guide.ja.md", "バックエンドを選ぶ"), ("user_guide.md", "Selecting a backend")],
+)
+def test_backend_example_runs_as_one_block_on_cpu(guide: str, heading: str) -> None:
+    namespace = _run_documentation_blocks(DOCUMENTATION / "docs" / guide, ((heading, 0),))
+    assert namespace["state"].probabilities().tolist() == pytest.approx([0.0, 1.0])
+
+
 def test_user_guide_sampling_block_executes_on_cpu() -> None:
     namespace = _run_documentation_blocks(
         DOCUMENTATION / "docs" / "user_guide.md", (("Sampling and measurements", 0),)

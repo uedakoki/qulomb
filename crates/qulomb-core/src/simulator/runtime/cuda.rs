@@ -11,11 +11,21 @@ use crate::simulator::fusion::LoweredOperation;
 
 use super::{catch_stage, LifecycleStage};
 
+#[expect(
+    clippy::chunks_exact_to_as_chunks,
+    reason = "Source verification matches the exact readback arithmetic and chunk operations"
+)]
 mod density;
 mod device;
+#[expect(
+    clippy::chunks_exact_to_as_chunks,
+    reason = "Source verification matches the exact readback arithmetic and chunk operations"
+)]
 mod execution;
 mod kernels;
 mod resource;
+#[cfg(target_os = "linux")]
+pub(super) mod shot_memory;
 mod trajectory;
 
 pub(super) use device::{cuda_target_os_supported, CudaContext};
@@ -83,6 +93,24 @@ mod tests {
         },
         statevector::{Precision, StateVectorParts},
     };
+
+    #[cfg(all(target_os = "linux", target_pointer_width = "64"))]
+    #[test]
+    #[ignore = "requires native CUDA; runs two tiny device rows"]
+    fn cuda_wide_outcome_wire() -> Result<(), CoreError> {
+        let context = CudaDispatch::new(0).initialize_client()?;
+        crate::kernels::measurement::tests::wide_outcome_wire(context.client());
+        Ok(())
+    }
+
+    #[cfg(target_pointer_width = "64")]
+    #[test]
+    #[ignore = "requires native CUDA ordinal 0; 4 rows of 8192 amplitudes"]
+    fn wide_measurement_small_native_cuda() -> Result<(), CoreError> {
+        let context = CudaDispatch::new(0).initialize_client()?;
+        crate::simulator::wide_measurement::tests::check_device_selector(context.client().clone());
+        Ok(())
+    }
 
     fn error_probe_category(error: &CoreError) -> &'static str {
         match error.code() {

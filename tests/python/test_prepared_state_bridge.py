@@ -61,8 +61,8 @@ def test_private_prepared_state_reuses_snapshot_and_small_payloads() -> None:
     try:
         first = prepared._multi_term_z_expectations(((0,), (1,), (0,), (0, 1)))
         second = prepared._general_pauli_expectations(((("X", 0),), (("Z", 0),)))
-        assert first[2] == 0
-        assert second[2] == 0
+        assert first[1:] == (0.0, 0, 1, 4 * 20)
+        assert second[1:] == (0.0, 0, 1, 2 * 20)
         assert first[0] == pytest.approx((-1.0, 1.0, -1.0, -1.0))
         assert second[0] == pytest.approx((0.0, -1.0))
         accounting = prepared._accounting()
@@ -78,11 +78,12 @@ def test_private_prepared_state_marginal_probabilities_preserve_subset_order() -
 
     try:
         values = prepared._marginal_probabilities((1, 0))
-        assert values[2] == 0
+        assert values[1:] == (0.0, 0, 1, 2 * 4)
         assert values[0] == pytest.approx((0.0, 0.0, 0.5, 0.5))
 
         empty = prepared._marginal_probabilities(())
         assert empty[0] == pytest.approx((1.0,))
+        assert empty[1:] == (0.0, 0, 0, 0)
 
         accounting = prepared._accounting()
         assert accounting["estimated_readback_bytes"] == 5 * 4

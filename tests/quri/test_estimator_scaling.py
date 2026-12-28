@@ -15,7 +15,7 @@ from qulomb_quri import (
 from qulomb_quri._types import CircuitStateLike
 from qulomb_quri.convert import convert_circuit
 from quri_parts.circuit import QuantumCircuit
-from quri_parts.core.operator import PAULI_IDENTITY, Operator, pauli_label
+from quri_parts.core.operator import PAULI_IDENTITY, Operator, get_sparse_matrix, pauli_label
 from quri_parts.core.state import GeneralCircuitQuantumState, quantum_state
 
 
@@ -462,17 +462,10 @@ def test_general_pauli_native_reduction_matches_host_oracle(
         capability="general_pauli_native_reduction",
         precision=precision,
     )
-    if precision == "f32":
-        host_value = create_vector_estimator(device="cpu")(operator, state).value
-    else:
-        host_state = (
-            Simulator(device="cpu", precision="f64").run(convert_circuit(circuit)).to_numpy()
-        )
-        host_value, _ = estimator_module._execution._expect_terms(
-            host_state,
-            estimator_module.convert_operator(operator).terms,
-        )
-
+    host_state = (
+        Simulator(device="cpu", precision=precision).run(convert_circuit(circuit)).to_numpy()
+    )
+    host_value = np.vdot(host_state, get_sparse_matrix(operator, 3) @ host_state)
     assert abs(estimate.value - host_value) <= tolerance
 
 
@@ -489,11 +482,7 @@ def test_public_f64_estimator_matches_f64_core_oracle() -> None:
 
     estimate = create_vector_estimator(device="cpu", precision="f64")(operator, state)
     native_state = Simulator(device="cpu", precision="f64").run(convert_circuit(circuit)).to_numpy()
-    expected, _ = estimator_module._execution._expect_terms(
-        native_state,
-        estimator_module.convert_operator(operator).terms,
-    )
-
+    expected = np.vdot(native_state, get_sparse_matrix(operator, 2) @ native_state)
     assert abs(estimate.value - expected) <= 1e-12
 
 

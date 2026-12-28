@@ -1,0 +1,92 @@
+// Offline evidence only. Append to a disposable copy of kernels/diagonal.rs.
+#[cfg(test)]
+mod offline_diagonal_probe {
+    use super::*;
+    use cubecl_common::profile::TimingMethod;
+    use cubecl_cpp::{MslCompiler, shared::CompilationOptions};
+    use cubecl_ir::{DeviceIdentity, HardwareProperties, MemoryDeviceProperties};
+    use cubecl_server::kernel::CompiledKernel;
+    use std::sync::Arc;
+
+    use crate::gate::{Pauli, SingleQubitMatrixF64};
+
+    fn write_phase_payload(out: &str) {
+        let mut real = vec![0.0; 16];
+        let mut imag = vec![0.0; 16];
+        for (i, phase) in [(0, (1.0,0.0)), (5, (0.0,1.0)), (10, (-1.0,0.0)), (15, (0.0,-1.0))] {
+            (real[i], imag[i]) = phase;
+        }
+        let gates = [
+             Gate::S { target: 1 },
+             Gate::unitary_matrix(vec![3,0], real, imag).unwrap(),
+             Gate::pauli(vec![3,1], vec![Pauli::Z,Pauli::Z]).unwrap(),
+             Gate::multi_controlled(vec![3,2], 1, SingleQubitMatrixF64 {
+                re: [0.0, 0.0, 0.0, 0.0],
+                im: [1.0, 0.0, 0.0,-1.0],
+             }).unwrap(),
+             Gate::Cz { control: 0, target: 2 },
+        ];
+        let mut descriptor = vec![];
+        let mut re = vec![];
+        let mut im = vec![];
+        for gate in &gates { encode_diagonal_gate::<f32>(gate, &mut descriptor, &mut re, &mut im).unwrap(); }
+        assert_eq!(descriptor.len(), 7*gates.len());
+        assert_eq!(re.len(), 4*gates.len());
+        assert_eq!(im.len(), re.len());
+        let buf = descriptor.iter().flat_map(|x| x.to_le_bytes())
+            .chain(re.iter().flat_map(|x| x.to_bits().to_le_bytes()))
+            .chain(im.iter().flat_map(|x| x.to_bits().to_le_bytes()))
+            .collect::<Vec<_>>();
+        std::fs::write(format!("{out}/phase-planes.bin"), buf).unwrap();
+    }
+
+    #[test]
+    #[ignore]
+    fn emit_diagonal_msl() {
+        let properties = Arc::new(DeviceProperties::new(
+            Default::default(),
+            MemoryDeviceProperties::new(1 << 20, 256),
+            HardwareProperties {
+                load_width: 128,
+                vector_register_count: None,
+                plane_size_min: 32,
+                plane_size_max: 32,
+                max_bindings: 30,
+                max_shared_memory_size: 32768,
+                max_cube_count: (u32::MAX, u32::MAX, u32::MAX),
+                max_units_per_cube: 1024,
+                max_cube_dim: (1024, 1024, 1024),
+                num_streaming_multiprocessors: None,
+                num_tensor_cores: None,
+                min_tensor_cores_dim: None,
+                num_cpu_cores: None,
+                last_level_cache_size: None,
+                max_vector_size: 4,
+                cube_mma_reserved_shared_memory: 0,
+            },
+            TimingMethod::Device,
+            DeviceIdentity {
+                fingerprint: "offline_msl_typed_witness".into(),
+                name: "nonphysical Metal compile-only witness".into(),
+                physical: None,
+            },
+        ));
+        let target = Arc::new(TargetProperties::default());
+        let mut options = CompilationOptions::default();
+        options.supports_features.fast_math = true;
+        let out = std::env::var("QULOMB_DIAGONAL_OUT").unwrap();
+        write_phase_payload(&out);
+        for address in [AddressType::U32, AddressType::U64] {
+            let b = || BufferCompilationArg { inplace: None };
+            let kernel = apply_diagonal_run_kernel::ApplyDiagonalRunKernel::<f32>::new(
+                KernelSettings::new(CubeDim::new_1d(32).into(), ExecutionMode::Unchecked, address),
+                properties.clone(), target.clone(), b(),b(),b(),b(),b(),(),(),(),);
+            let label = format!("{out}/diagonal-{address:?}");
+            let compiled = CompiledKernel::compile(
+                &kernel, kernel.define(), &mut MslCompiler::default(), &options,
+            ).unwrap();
+            std::fs::write(format!("{label}.msl"), compiled.source).unwrap();
+            std::fs::write(format!("{label}.meta"), format!("name:{}\nid:{:#?}\n",kernel.name(),kernel.id())).unwrap();
+        }
+    }
+}

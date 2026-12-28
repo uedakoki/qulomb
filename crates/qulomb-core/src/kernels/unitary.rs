@@ -4,13 +4,13 @@ use cubecl::prelude::*;
 
 #[cube(launch_unchecked, address_type = "dynamic")]
 /// Apply a dense arbitrary-arity complex matrix using immutable input and output buffers.
-pub fn apply_unitary_kernel(
-    input_re: &[f32],
-    input_im: &[f32],
-    output_re: &mut [f32],
-    output_im: &mut [f32],
-    matrix_re: &[f32],
-    matrix_im: &[f32],
+pub fn apply_unitary_kernel<F: Float>(
+    input_re: &[F],
+    input_im: &[F],
+    output_re: &mut [F],
+    output_im: &mut [F],
+    matrix_re: &[F],
+    matrix_im: &[F],
     target_masks_low: &[u32],
     target_masks_high: &[u32],
     len: usize,
@@ -31,8 +31,8 @@ pub fn apply_unitary_kernel(
         }
         target_index += 1;
     }
-    let mut sum_re = 0.0;
-    let mut sum_im = 0.0;
+    let mut sum_re = F::new(0.0f32);
+    let mut sum_im = F::new(0.0f32);
     let mut source_local = 0usize;
     while source_local < dim {
         let mut source_index = output_index;

@@ -1,0 +1,23 @@
+# Named audited seams; SV-IN, SV-HOST and the frozen QURI transport are reused.
+# Bind the repair module as a whole: a disabled decoy function is not the active Rust body.
+77489f0cad00bdc16ee07e6f62c3b552ffd09191bb5bac9839e31707bd419fc1 file crates/qulomb-python/src/statevector.rs -
+46192106351e955f45f22c25c611f1fe8ffb1c138e0ffd7c422ea5aa73780887 file python/qulomb_quri/__init__.py -
+d318e333b9c548eae607c03fb085dd29b4db6b3a46285b0c26272432424c8edd rs crates/qulomb-core/src/simulator/runtime/cuda/execution.rs preflight_f32_request|cuda_f32_norm_accepted|within_amplitude_tolerance
+7156e9eecefc2f582dde52b6409b4e256f2ed7d4bf6dff01dc1d1258d76c0830 binding crates/qulomb-core/src/simulator/runtime/cuda.rs const BASELINE_ATOL: f32 = 1.0e-5;|const BASELINE_RTOL: f32 = 1.0e-5;|pub use execution::cuda_f32_norm_accepted;
+7d219d98267ed1483da9667f0b2a1abbe788a7433e9fda36cd1ec31512535598 binding crates/qulomb-core/src/simulator/runtime.rs pub use cuda::cuda_f32_norm_accepted;
+ed341981dc9b90dc8512fa92a0d7bea8cb629bb3d1408e216f2b129516befcaa binding crates/qulomb-core/src/simulator/mod.rs pub use runtime::cuda_f32_norm_accepted;
+# The active export may be rebound after the conversion definitions.
+27de79309de98e0b3eab46c4738c614bfc311fbcc9a5d15deae06cb5a9d79360 file python/qulomb_quri/convert.py -
+d5f3b57936bc3c56b6724f24da9f9980e00fa19c4918121a25b9ac3aa0d827c2 rs crates/qulomb-core/src/circuit.rs build
+65f7c90f9bca4fde039adb32df2d34c87b5d59b6a4a715c9ccf40d1b45ca7979 rs crates/qulomb-python/src/circuit.rs build
+# Bind the CPU re-export and full planner-to-executor wrappers for the empty walk.
+5c4ebb444b333f75de5f9dcb019774d16144ce62fb4e2735a11675ac577fca83 file crates/qulomb-core/src/simulator/cpu.rs -
+426556618144ff4a950b5132febc61fd8c6706f507766e2b5b288f4bc619f541 file crates/qulomb-core/src/simulator/cpu/execution.rs -
+4a9e5b4fbc8b65a8f7d305ab0235a9f6c1b4427eb2f9bb4cc07b36d43b0b003e rs crates/qulomb-core/src/simulator/cpu/kernels.rs run_f32|run_f64|run
+ca2bc3e7464d96360278079689216b012ab51d40381a308fc15f07498d5b8cd9 rs crates/qulomb-core/src/simulator/cpu/sequence.rs try_gates
+bf1fff80aece7b089dbd645bf638411f5431dadde70e29acbfa86f25d57dcebc rs crates/qulomb-core/src/simulator/fusion/planner.rs plan_operations
+4b318be121a6bb231d3c9a07152a7855853f1c06e9cb0d08d739aa0151a7c0ea rs crates/qulomb-core/src/simulator/fusion/planner/order.rs collect
+112f1b620983054a7de94d8c1feb34bc184e680b48d99c887fa429b3a8861466 rs crates/qulomb-core/src/simulator/fusion/assembly.rs lower_operations
+fd44362aaff48627466224e4f93e2f755b863af5d26a462d0df832c68c037b00 rs crates/qulomb-core/src/simulator/plan.rs build|lower_cuda_fused_operations|largest_unitary
+8d583c7bddc1df477bbab22bed232d28bade790173623059c9e52e42c768dfdf py python/qulomb/circuit.py build|_circuit_snapshot
+0ef77edf8ec911a44ed05e0308267f9e1965f90d2fa69c2de4f00e35dddc9b83 rs crates/qulomb-core/src/simulator/metal/resource.rs create_buffer

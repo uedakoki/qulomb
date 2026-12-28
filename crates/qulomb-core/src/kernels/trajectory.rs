@@ -6,11 +6,11 @@ use cubecl::prelude::*;
 
 #[cube(launch_unchecked, address_type = "dynamic")]
 /// Restore a shot statevector from its immutable initial-state snapshot.
-pub fn restore_trajectory_state_kernel(
-    initial_re: &[f32],
-    initial_im: &[f32],
-    state_re: &mut [f32],
-    state_im: &mut [f32],
+pub fn restore_trajectory_state_kernel<F: Float>(
+    initial_re: &[F],
+    initial_im: &[F],
+    state_re: &mut [F],
+    state_im: &mut [F],
     len: usize,
 ) {
     let index = ABSOLUTE_POS;
@@ -23,13 +23,13 @@ pub fn restore_trajectory_state_kernel(
 
 #[cube(launch_unchecked, address_type = "dynamic")]
 /// Apply one local Kraus matrix to a statevector into separate output planes.
-pub fn apply_kraus_statevector_kernel(
-    state_re: &[f32],
-    state_im: &[f32],
-    output_re: &mut [f32],
-    output_im: &mut [f32],
-    matrix_re: &[f32],
-    matrix_im: &[f32],
+pub fn apply_kraus_statevector_kernel<F: Float>(
+    state_re: &[F],
+    state_im: &[F],
+    output_re: &mut [F],
+    output_im: &mut [F],
+    matrix_re: &[F],
+    matrix_im: &[F],
     targets: &[u32],
     len: usize,
     dimension: usize,
@@ -51,8 +51,8 @@ pub fn apply_kraus_statevector_kernel(
         position += 1usize;
     }
 
-    let mut real = 0.0;
-    let mut imaginary = 0.0;
+    let mut real = F::new(0.0f32);
+    let mut imaginary = F::new(0.0f32);
     let mut column = 0usize;
     while column < dimension {
         let mut input_index = base;
@@ -78,18 +78,18 @@ pub fn apply_kraus_statevector_kernel(
 
 #[cube(launch_unchecked, address_type = "dynamic")]
 /// Normalize a statevector after a selected Kraus branch.
-pub fn normalize_trajectory_state_kernel(
-    state_re: &mut [f32],
-    state_im: &mut [f32],
+pub fn normalize_trajectory_state_kernel<F: Float, A: Float + LaunchArg>(
+    state_re: &mut [F],
+    state_im: &mut [F],
     len: usize,
-    inverse_norm: f32,
+    inverse_norm: A,
 ) {
     let index = ABSOLUTE_POS;
     if index >= len {
         terminate!();
     }
-    state_re[index] *= inverse_norm;
-    state_im[index] *= inverse_norm;
+    state_re[index] = F::cast_from(A::cast_from(state_re[index]) * inverse_norm);
+    state_im[index] = F::cast_from(A::cast_from(state_im[index]) * inverse_norm);
 }
 
 #[cube(launch_unchecked, address_type = "dynamic")]

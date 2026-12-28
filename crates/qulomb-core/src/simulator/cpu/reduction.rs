@@ -1,6 +1,6 @@
 //! CPU expectation and marginal-probability reductions.
 //!
-//! This module owns validation and host-side reduction over a statevector.  It
+//! This module validates inputs and dispatches `CubeCL` CPU reductions. It
 //! consumes the common execution plan and prepared-state result boundary;
 //! state preparation and gate application remain owned by the CPU execution
 //! and kernel modules.
@@ -8,14 +8,26 @@
 use crate::{
     circuit::Circuit,
     error::CoreError,
-    statevector::{qubit_mask, try_reserve_vec, Precision, StateVector, StateVectorParts},
+    kernels::{
+        pauli_expectation::cpu_pauli_expectations_kernel,
+        probability::{cpu_marginal_probabilities_kernel, probabilities_kernel},
+    },
+    simulator::runtime::{
+        catch_stage, gate_grid, host,
+        pauli::{pauli_masks, z_qubit_parity_mask},
+        LifecycleStage,
+    },
+    statevector::{
+        qubit_mask, split_logical_index, try_reserve_vec, Precision, StateVector, StateVectorParts,
+    },
 };
 
-use super::super::{
-    reduction::CompensatedSum, DeviceAllocationMember, ExecutionPlan, Pauli, PlanBackendKind,
-    PlanReadback, PreparedReductionResult,
+use super::super::{ExecutionPlan, Pauli, PlanBackendKind, PreparedReductionResult};
+use super::{execute_plan, InitialState, RunOptions};
+use cubecl::{
+    prelude::{AddressType, BufferArg, Client, CubeCount, CubeDim, CubeElement, Float},
+    server::Handle,
 };
-use super::{execute_plan, measurement::measurement_outcome, InitialState, RunOptions};
 
 /// Evaluate an unweighted single Pauli term containing only Z operators.
 ///
@@ -50,17 +62,9 @@ pub fn single_term_z_expectation_with_options(
     options: RunOptions<'_>,
 ) -> Result<f64, CoreError> {
     validate_z_qubits(circuit.n_qubits(), z_qubits, false)?;
-    let plan = reduction_plan(
-        circuit,
-        options,
-        match options.precision {
-            Precision::F32 => PlanBackendKind::CpuSequential,
-            Precision::F64 => PlanBackendKind::CpuSequentialF64,
-        },
-        &[],
-    )?;
+    let plan = reduction_plan(circuit, options, 1, true)?;
     let state = execute_plan(&plan)?;
-    Ok(z_expectation_from_state(&state, z_qubits))
+    z_expectation_from_state(&state, z_qubits)
 }
 
 /// Evaluate multiple unweighted Z-only Pauli terms from one prepared state.
@@ -78,40 +82,11 @@ pub fn multi_term_z_expectations_with_options(
     z_qubit_terms: &[Vec<usize>],
     options: RunOptions<'_>,
 ) -> Result<Vec<f64>, CoreError> {
-    if z_qubit_terms.is_empty() {
-        return Err(CoreError::UnsupportedCapability(
-            "multi_term_z_expectations requires at least one term",
-        ));
-    }
-    for z_qubits in z_qubit_terms {
-        validate_z_qubits(circuit.n_qubits(), z_qubits, false)?;
-    }
-    let output_bytes = z_qubit_terms
-        .len()
-        .checked_mul(std::mem::size_of::<f64>())
-        .ok_or(CoreError::ResourceSizeOverflow {
-            operation: "reduction output length * element size",
-        })?;
-    // Reserve reduction output before state allocation and gate execution so
-    // an output allocation failure cannot leave a partially executed run.
-    let output = [DeviceAllocationMember::Output(output_bytes)];
-    let plan = reduction_plan(
-        circuit,
-        options,
-        if options.precision == Precision::F32 {
-            PlanBackendKind::CpuSequential
-        } else {
-            PlanBackendKind::CpuDirect
-        },
-        &output,
-    )?;
+    validate_z_terms(circuit.n_qubits(), z_qubit_terms, false)?;
+    let plan = reduction_plan(circuit, options, z_qubit_terms.len(), false)?;
     let mut expectations = try_reserve_vec::<f64>(z_qubit_terms.len())?;
     let state = execute_plan(&plan)?;
-    expectations.extend(
-        z_qubit_terms
-            .iter()
-            .map(|z_qubits| z_expectation_from_state(&state, z_qubits)),
-    );
+    z_expectations(&state, z_qubit_terms, &mut expectations)?;
     Ok(expectations)
 }
 
@@ -131,45 +106,25 @@ pub fn general_pauli_expectations_with_options(
     options: RunOptions<'_>,
 ) -> Result<Vec<f64>, CoreError> {
     validate_general_pauli_terms(circuit.n_qubits(), terms, false)?;
-    let output_bytes = terms.len().checked_mul(std::mem::size_of::<f64>()).ok_or(
-        CoreError::ResourceSizeOverflow {
-            operation: "reduction output length * element size",
-        },
-    )?;
-    let output = [DeviceAllocationMember::Output(output_bytes)];
-    let plan = reduction_plan(
-        circuit,
-        options,
-        if options.precision == Precision::F32 {
-            PlanBackendKind::CpuSequential
-        } else {
-            PlanBackendKind::CpuDirect
-        },
-        &output,
-    )?;
+    let plan = reduction_plan(circuit, options, terms.len(), false)?;
     let mut expectations = try_reserve_vec::<f64>(terms.len())?;
     let state = execute_plan(&plan)?;
-    expectations.extend(
-        terms
-            .iter()
-            .map(|term| general_pauli_expectation_from_state(&state, term)),
-    );
+    pauli_expectations(&state, terms, &mut expectations)?;
     Ok(expectations)
 }
 
 fn reduction_plan<'a>(
     circuit: &Circuit,
     options: RunOptions<'a>,
-    backend: PlanBackendKind,
-    extra_device_allocations: &[DeviceAllocationMember],
+    terms: usize,
+    scalar: bool,
 ) -> Result<ExecutionPlan<'a>, CoreError> {
-    ExecutionPlan::new_with_readback(
-        circuit,
-        options,
-        backend,
-        extra_device_allocations,
-        PlanReadback::NoReadback,
-    )
+    let backend = match (options.precision, scalar) {
+        (Precision::F32, _) => PlanBackendKind::CpuSequential,
+        (Precision::F64, true) => PlanBackendKind::CpuSequentialF64,
+        (Precision::F64, false) => PlanBackendKind::CpuDirect,
+    };
+    ExecutionPlan::new_cpu_pauli(circuit, options, backend, terms, scalar)
 }
 
 pub(in crate::simulator) fn validate_general_pauli_terms(
@@ -188,68 +143,9 @@ pub(in crate::simulator) fn validate_general_pauli_terms(
                 "general_pauli_expectations requires non-identity terms",
             ));
         }
-        let mut seen = 0usize;
-        for &(_, qubit) in term {
-            if qubit >= n_qubits {
-                return Err(CoreError::QubitOutOfRange(qubit));
-            }
-            let mask = qubit_mask(qubit)?;
-            if (seen & mask) != 0 {
-                return Err(CoreError::UnsupportedCapability(
-                    "general_pauli_expectations requires unique qubits within each term",
-                ));
-            }
-            seen |= mask;
-        }
+        pauli_masks(n_qubits, term)?;
     }
     Ok(())
-}
-
-fn general_pauli_expectation_from_state(state: &StateVector, term: &[(Pauli, usize)]) -> f64 {
-    match state.parts() {
-        StateVectorParts::F32 { re, im } => general_pauli_expectation_from_parts(re, im, term),
-        StateVectorParts::F64 { re, im } => general_pauli_expectation_from_parts(re, im, term),
-    }
-}
-
-fn general_pauli_expectation_from_parts<T>(re: &[T], im: &[T], term: &[(Pauli, usize)]) -> f64
-where
-    T: Copy + Into<f64>,
-{
-    let mut expectation = CompensatedSum::default();
-    for source in 0..re.len() {
-        let mut target = source;
-        let mut phase_re = 1.0;
-        let mut phase_im = 0.0;
-        for &(pauli, qubit) in term {
-            let bit = (source >> qubit) & 1;
-            match pauli {
-                Pauli::X => target ^= 1 << qubit,
-                Pauli::Y => {
-                    target ^= 1 << qubit;
-                    let sign = if bit == 0 { 1.0 } else { -1.0 };
-                    let next_re = -phase_im * sign;
-                    let next_im = phase_re * sign;
-                    phase_re = next_re;
-                    phase_im = next_im;
-                }
-                Pauli::Z => {
-                    if bit == 1 {
-                        phase_re = -phase_re;
-                        phase_im = -phase_im;
-                    }
-                }
-            }
-        }
-        let source_re = re[source].into();
-        let source_im = im[source].into();
-        let transformed_re = phase_re * source_re - phase_im * source_im;
-        let transformed_im = phase_re * source_im + phase_im * source_re;
-        let target_re = re[target].into();
-        let target_im = im[target].into();
-        expectation.add(target_re * transformed_re + target_im * transformed_im);
-    }
-    expectation.finish()
 }
 
 pub(in crate::simulator) fn validate_z_qubits(
@@ -257,25 +153,7 @@ pub(in crate::simulator) fn validate_z_qubits(
     z_qubits: &[usize],
     allow_identity: bool,
 ) -> Result<(), CoreError> {
-    if z_qubits.is_empty() && !allow_identity {
-        return Err(CoreError::UnsupportedCapability(
-            "single_term_z_expectation requires at least one Z qubit",
-        ));
-    }
-    let mut seen = 0usize;
-    for &qubit in z_qubits {
-        if qubit >= n_qubits {
-            return Err(CoreError::QubitOutOfRange(qubit));
-        }
-        let mask = qubit_mask(qubit)?;
-        if (seen & mask) != 0 {
-            return Err(CoreError::UnsupportedCapability(
-                "single_term_z_expectation requires unique Z qubits",
-            ));
-        }
-        seen |= mask;
-    }
-    Ok(())
+    z_qubit_parity_mask(n_qubits, z_qubits, allow_identity).map(|_| ())
 }
 
 pub(in crate::simulator) fn validate_z_terms(
@@ -339,11 +217,221 @@ pub(in crate::simulator) fn marginal_output_len(subset_len: usize) -> Result<usi
         })
 }
 
-fn z_expectation_from_state(state: &StateVector, z_qubits: &[usize]) -> f64 {
+enum Reduction<'a> {
+    Pauli(&'a [u32]),
+    Marginal(&'a [usize]),
+    Probabilities,
+}
+
+fn reduce(
+    state: &StateVector,
+    operation: Reduction<'_>,
+    output: &mut [f64],
+) -> Result<(), CoreError> {
     match state.parts() {
-        StateVectorParts::F32 { re, im } => z_expectation_from_parts_f32(re, im, z_qubits),
-        StateVectorParts::F64 { re, im } => z_expectation_from_parts_f64(re, im, z_qubits),
+        StateVectorParts::F32 { re, im } => reduce_parts(re, im, operation, output),
+        StateVectorParts::F64 { re, im } => reduce_parts(re, im, operation, output),
     }
+}
+
+fn reduction_grid(count: usize) -> CubeCount {
+    CubeCount::new_1d(u32::try_from(count).unwrap_or(u32::MAX))
+}
+
+fn reduce_parts<T: Float + CubeElement>(
+    re: &[T],
+    im: &[T],
+    operation: Reduction<'_>,
+    values: &mut [f64],
+) -> Result<(), CoreError> {
+    host::with_client(|client| {
+        catch_stage("cpu", LifecycleStage::Launch, || {
+            client
+                .exclusive(|| reduce_on_client(client, re, im, operation, values))
+                .map_err(|error| error.to_string())
+        })?
+    })
+}
+
+fn reduce_on_client<T: Float + CubeElement>(
+    client: &Client,
+    re: &[T],
+    im: &[T],
+    operation: Reduction<'_>,
+    values: &mut [f64],
+) -> Result<(), CoreError> {
+    let len = re.len();
+    let real = host::upload(client, re)?;
+    let imag = host::upload(client, im)?;
+    if let Reduction::Marginal(subset) = operation {
+        marginal_into::<T>(client, &real, &imag, len, subset, values)?;
+        return Ok(());
+    }
+    let output = host::empty(client, size_of_val(values))?;
+    if let Reduction::Pauli(masks) = operation {
+        let descriptors = host::upload(client, masks)?;
+        // Keep the launch shape stable across term counts for JIT reuse.
+        let units = client.properties().hardware.max_units_per_cube as usize;
+        // SAFETY: Every validated term contributes five words and one scalar.
+        // Its flip mask addresses a partner in the same statevector.
+        // In one cube each unit owns a distinct residue class modulo CUBE_DIM.
+        // The term bound guards all accesses, including those of surplus units.
+        unsafe {
+            cpu_pauli_expectations_kernel::launch_unchecked::<T>(
+                client,
+                CubeCount::new_1d(1),
+                CubeDim::new(client, units),
+                AddressType::U64,
+                BufferArg::from_raw_parts(real, len),
+                BufferArg::from_raw_parts(imag, len),
+                BufferArg::from_raw_parts(descriptors, masks.len()),
+                BufferArg::from_raw_parts(output.clone(), values.len()),
+                len,
+                values.len(),
+            );
+        }
+    } else {
+        let (grid, dim, address) =
+            gate_grid(client, len, AddressType::U64).map_err(CoreError::BackendExecutionFailed)?;
+        // SAFETY: Both planes and the f64 output contain exactly len elements.
+        unsafe {
+            probabilities_kernel::launch_unchecked::<T, f64>(
+                client,
+                grid,
+                dim,
+                address,
+                BufferArg::from_raw_parts(real, len),
+                BufferArg::from_raw_parts(imag, len),
+                BufferArg::from_raw_parts(output.clone(), len),
+                len,
+            );
+        }
+    }
+    host::read_into(client, output, values)
+}
+
+pub(super) fn marginal_into<T: Float + CubeElement>(
+    client: &Client,
+    re: &Handle,
+    im: &Handle,
+    len: usize,
+    targets: &[usize],
+    values: &mut [f64],
+) -> Result<Handle, CoreError> {
+    if targets.is_empty() || values.len() != marginal_output_len(targets.len())? {
+        return Err(CoreError::InvalidInput("inconsistent marginal dimensions"));
+    }
+    let mut indices = try_reserve_vec::<u32>(targets.len())?;
+    for &target in targets {
+        if target >= len.ilog2() as usize {
+            return Err(CoreError::QubitOutOfRange(target));
+        }
+        indices.push(target as u32);
+    }
+    let subset = host::upload(client, &indices)?;
+    let output = host::empty(client, size_of_val(values))?;
+    // SAFETY: Both input planes cover len amplitudes. The validated ordered
+    // targets select distinct low bits, and there is one scalar per outcome.
+    unsafe {
+        cpu_marginal_probabilities_kernel::launch_unchecked::<T>(
+            client,
+            reduction_grid(values.len()),
+            CubeDim::new_1d(1),
+            AddressType::U64,
+            BufferArg::from_raw_parts(re.clone(), len),
+            BufferArg::from_raw_parts(im.clone(), len),
+            BufferArg::from_raw_parts(subset.clone(), indices.len()),
+            BufferArg::from_raw_parts(output.clone(), values.len()),
+            len,
+            values.len(),
+            indices.len(),
+        );
+    }
+    host::read_into(client, output, values)?;
+    Ok(subset)
+}
+
+pub(in crate::simulator) fn probabilities(state: &StateVector) -> Result<Vec<f64>, CoreError> {
+    let mut values = try_reserve_vec::<f64>(state.len())?;
+    values.resize(state.len(), 0.0);
+    reduce(state, Reduction::Probabilities, &mut values)?;
+    Ok(values)
+}
+
+fn mask_words((flip, parity, phase): (u64, u64, usize)) -> [u32; 5] {
+    let flip = split_logical_index(flip);
+    let parity = split_logical_index(parity);
+    [flip.low, flip.high, parity.low, parity.high, phase as u32]
+}
+
+fn z_expectation_from_state(state: &StateVector, z_qubits: &[usize]) -> Result<f64, CoreError> {
+    let mask = z_qubit_parity_mask(state.len().ilog2() as usize, z_qubits, true)?;
+    let mut value = [0.0];
+    reduce(
+        state,
+        Reduction::Pauli(&mask_words((0, mask, 0))),
+        &mut value,
+    )?;
+    Ok(value[0])
+}
+
+fn expectation_batch(
+    state: &StateVector,
+    masks: impl ExactSizeIterator<Item = Result<(u64, u64, usize), CoreError>>,
+    values: &mut Vec<f64>,
+) -> Result<(), CoreError> {
+    let count = masks.len();
+    let mut descriptors = try_reserve_vec::<[u32; 5]>(count)?;
+    for mask in masks {
+        descriptors.push(mask_words(mask?));
+    }
+    values.resize(count, 0.0);
+    reduce(state, Reduction::Pauli(descriptors.as_flattened()), values)
+}
+
+fn z_expectations(
+    state: &StateVector,
+    terms: &[Vec<usize>],
+    values: &mut Vec<f64>,
+) -> Result<(), CoreError> {
+    let n = state.len().ilog2() as usize;
+    expectation_batch(
+        state,
+        terms
+            .iter()
+            .map(|term| z_qubit_parity_mask(n, term, true).map(|parity| (0, parity, 0))),
+        values,
+    )
+}
+
+fn pauli_expectations(
+    state: &StateVector,
+    terms: &[Vec<(Pauli, usize)>],
+    values: &mut Vec<f64>,
+) -> Result<(), CoreError> {
+    let n = state.len().ilog2() as usize;
+    expectation_batch(state, terms.iter().map(|term| pauli_masks(n, term)), values)
+}
+
+// The fused pass needs only its uploaded descriptors as scratch. State
+// planes and the final readback buffer are excluded on all backends.
+fn cpu_result<D>(
+    values: Vec<f64>,
+    descriptors: usize,
+) -> Result<PreparedReductionResult, CoreError> {
+    let temporary_buffer_bytes =
+        descriptors
+            .checked_mul(size_of::<D>())
+            .ok_or(CoreError::ResourceSizeOverflow {
+                operation: "CPU reduction descriptor bytes",
+            })?;
+    Ok(PreparedReductionResult {
+        values,
+        host_device_transfer_seconds: 0.0,
+        host_device_transfer_bytes: 0,
+        reduction_dispatch_count: usize::from(descriptors != 0),
+        temporary_buffer_bytes,
+    })
 }
 
 pub(in crate::simulator) fn prepared_single_term_z_expectation(
@@ -351,14 +439,8 @@ pub(in crate::simulator) fn prepared_single_term_z_expectation(
     z_qubits: &[usize],
 ) -> Result<PreparedReductionResult, CoreError> {
     let mut values = try_reserve_vec::<f64>(1)?;
-    values.push(z_expectation_from_state(state, z_qubits));
-    Ok(PreparedReductionResult {
-        values,
-        host_device_transfer_seconds: 0.0,
-        host_device_transfer_bytes: 0,
-        reduction_dispatch_count: 0,
-        temporary_buffer_bytes: 0,
-    })
+    values.push(z_expectation_from_state(state, z_qubits)?);
+    cpu_result::<[u32; 5]>(values, 1)
 }
 
 pub(in crate::simulator) fn prepared_multi_term_z_expectations(
@@ -366,18 +448,8 @@ pub(in crate::simulator) fn prepared_multi_term_z_expectations(
     z_qubit_terms: &[Vec<usize>],
 ) -> Result<PreparedReductionResult, CoreError> {
     let mut values = try_reserve_vec::<f64>(z_qubit_terms.len())?;
-    values.extend(
-        z_qubit_terms
-            .iter()
-            .map(|z_qubits| z_expectation_from_state(state, z_qubits)),
-    );
-    Ok(PreparedReductionResult {
-        values,
-        host_device_transfer_seconds: 0.0,
-        host_device_transfer_bytes: 0,
-        reduction_dispatch_count: 0,
-        temporary_buffer_bytes: 0,
-    })
+    z_expectations(state, z_qubit_terms, &mut values)?;
+    cpu_result::<[u32; 5]>(values, z_qubit_terms.len())
 }
 
 pub(in crate::simulator) fn prepared_general_pauli_expectations(
@@ -385,18 +457,8 @@ pub(in crate::simulator) fn prepared_general_pauli_expectations(
     terms: &[Vec<(Pauli, usize)>],
 ) -> Result<PreparedReductionResult, CoreError> {
     let mut values = try_reserve_vec::<f64>(terms.len())?;
-    values.extend(
-        terms
-            .iter()
-            .map(|term| general_pauli_expectation_from_state(state, term)),
-    );
-    Ok(PreparedReductionResult {
-        values,
-        host_device_transfer_seconds: 0.0,
-        host_device_transfer_bytes: 0,
-        reduction_dispatch_count: 0,
-        temporary_buffer_bytes: 0,
-    })
+    pauli_expectations(state, terms, &mut values)?;
+    cpu_result::<[u32; 5]>(values, terms.len())
 }
 
 pub(in crate::simulator) fn prepared_marginal_probabilities(
@@ -408,58 +470,40 @@ pub(in crate::simulator) fn prepared_marginal_probabilities(
     values.resize(output_len, 0.0);
     if subset.is_empty() {
         values[0] = 1.0;
-        return Ok(PreparedReductionResult {
-            values,
-            host_device_transfer_seconds: 0.0,
-            host_device_transfer_bytes: 0,
-            reduction_dispatch_count: 0,
-            temporary_buffer_bytes: 0,
-        });
+    } else {
+        reduce(state, Reduction::Marginal(subset), &mut values)?;
     }
-    match state.parts() {
-        StateVectorParts::F32 { re, im } => {
-            marginal_probabilities_from_parts(re, im, subset, &mut values)
+    cpu_result::<u32>(values, subset.len())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{reduce_parts, Reduction};
+
+    #[test]
+    fn ordered_marginals_match_forward_projection_and_keep_tiny_imaginary_mass(
+    ) -> Result<(), super::CoreError> {
+        let mut re = std::array::from_fn::<_, 32, _>(|i| (i + 1) as f32 / 128.0);
+        let mut im = std::array::from_fn::<_, 32, _>(|i| (31 - i) as f32 / 256.0);
+        re[19] = 0.0;
+        im[19] = 2.0f32.powi(-88);
+        let wide_re = re.map(f64::from);
+        let wide_im = im.map(f64::from);
+        for subset in [&[4, 1, 3][..], &[1], &[1, 0, 2, 4, 3]] {
+            let mut expected = vec![0.0; 1 << subset.len()];
+            for basis in 0..re.len() {
+                let mut outcome = 0;
+                for (position, &qubit) in subset.iter().enumerate() {
+                    outcome |= ((basis >> qubit) & 1) << position;
+                }
+                expected[outcome] += wide_re[basis].powi(2) + wide_im[basis].powi(2);
+            }
+            let mut actual = vec![0.0; expected.len()];
+            reduce_parts(&re, &im, Reduction::Marginal(subset), &mut actual)?;
+            assert_eq!(actual, expected);
+            reduce_parts(&wide_re, &wide_im, Reduction::Marginal(subset), &mut actual)?;
+            assert_eq!(actual, expected);
         }
-        StateVectorParts::F64 { re, im } => {
-            marginal_probabilities_from_parts(re, im, subset, &mut values)
-        }
+        Ok(())
     }
-    Ok(PreparedReductionResult {
-        values,
-        host_device_transfer_seconds: 0.0,
-        host_device_transfer_bytes: 0,
-        reduction_dispatch_count: 0,
-        temporary_buffer_bytes: 0,
-    })
-}
-
-fn marginal_probabilities_from_parts<T>(re: &[T], im: &[T], subset: &[usize], values: &mut [f64])
-where
-    T: Copy + Into<f64>,
-{
-    for (index, (re, im)) in re.iter().zip(im).enumerate() {
-        let outcome = measurement_outcome(index, subset);
-        let re = (*re).into();
-        let im = (*im).into();
-        let probability = re * re + im * im;
-        values[outcome] += probability;
-    }
-}
-
-fn z_expectation_from_parts_f32(re: &[f32], im: &[f32], z_qubits: &[usize]) -> f64 {
-    let mut expectation = CompensatedSum::default();
-    for (index, (re, im)) in re.iter().zip(im).enumerate() {
-        let probability = f64::from(*re) * f64::from(*re) + f64::from(*im) * f64::from(*im);
-        expectation.add(super::kernels::z_parity_sign(index, z_qubits) * probability);
-    }
-    expectation.finish()
-}
-
-fn z_expectation_from_parts_f64(re: &[f64], im: &[f64], z_qubits: &[usize]) -> f64 {
-    let mut expectation = CompensatedSum::default();
-    for (index, (re, im)) in re.iter().zip(im).enumerate() {
-        let probability = re * re + im * im;
-        expectation.add(super::kernels::z_parity_sign(index, z_qubits) * probability);
-    }
-    expectation.finish()
 }

@@ -8,8 +8,17 @@ from typing import Any, cast
 
 import numpy as np
 from qulomb import Precision, Simulator
-from quri_parts.core.estimator import Estimate
-from quri_parts.core.state import CircuitQuantumState, QuantumStateVector
+from quri_parts.core.estimator import (
+    Estimate,
+    GeneralQuantumEstimator,
+    create_general_estimator_from_estimator,
+)
+from quri_parts.core.state import (
+    CircuitQuantumState,
+    ParametricCircuitQuantumState,
+    ParametricQuantumStateVector,
+    QuantumStateVector,
+)
 
 from . import _estimator_execution as _execution
 from ._estimator_result import (
@@ -18,7 +27,7 @@ from ._estimator_result import (
     _to_exact_estimate,
 )
 from ._types import CircuitLike, CircuitStateLike
-from .convert import convert_circuit
+from .convert import _CompiledCircuit, convert_circuit
 from .errors import BackendContractError, UnsupportedOperatorError, UnsupportedStateError
 from .operator import _validate_term_indices_within_state, convert_operator
 from .state import _convert_state, _evaluate
@@ -80,6 +89,8 @@ class _VectorEstimator:
 
     def _prepare_for(self, state: _EstimatorState) -> None:
         if self._cached_state is state and self._cached_prepared is not None:
+            if isinstance(state.circuit, _CompiledCircuit):
+                state.circuit.freeze()
             return
         self._release_cached()
         if isinstance(state, QuantumStateVector):
@@ -105,7 +116,7 @@ class _VectorEstimator:
         self._cached_prepared = prepared
         self._cached_state = state
 
-    def __call__(self, operator: object, state: CircuitStateLike) -> ExactEstimate:
+    def __call__(self, operator: object, state: _EstimatorState) -> ExactEstimate:
         self._require_open()
         quri_state = _require_estimator_state(state)
         converted = convert_operator(operator)
@@ -168,9 +179,7 @@ class _VectorEstimator:
             self.close()
 
 
-def create_vector_estimator(
-    *, device: str, precision: Precision | str = "f32"
-) -> Callable[[object, CircuitStateLike], ExactEstimate]:
+def create_vector_estimator(*, device: str, precision: Precision | str = "f32") -> _VectorEstimator:
     """Return `estimator(operator, state) -> ExactEstimate` with zero error.
 
     Pass a QURI `PauliLabel` / `Operator` and `CircuitQuantumState` /
@@ -183,6 +192,59 @@ def create_vector_estimator(
     propagate. See the [estimator contract](https://github.com/uedakoki/qulomb/blob/main/docs/user_guide.md#quri-parts).
     """
     return _VectorEstimator(device=device, precision=precision)
+
+
+_GeneralEstimator = GeneralQuantumEstimator[
+    _EstimatorState, ParametricCircuitQuantumState | ParametricQuantumStateVector
+]
+
+
+def _general_estimator(
+    estimator: Callable[[object, _EstimatorState], ExactEstimate],
+) -> _GeneralEstimator:
+    """QURI overloads describe each state type separately. Both adapters accept both."""
+    return cast(_GeneralEstimator, create_general_estimator_from_estimator(estimator))
+
+
+class _GeneralVectorEstimator(_GeneralEstimator):
+    """QURI dispatch with the lifecycle of its retained vector estimator."""
+
+    def __init__(self, owner: _VectorEstimator) -> None:
+        self._owner = owner
+        general = _general_estimator(owner)
+        super().__init__(
+            general.estimator,
+            general.concurrent_estimator,
+            general.parametric_estimator,
+            general.concurrent_parametric_estimator,
+        )
+
+    def close(self) -> None:
+        """Release the prepared state and reject subsequent estimates."""
+        self._owner.close()
+
+    def __enter__(self) -> _GeneralVectorEstimator:
+        self._owner.__enter__()
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_value: BaseException | None,
+        traceback: object,
+    ) -> None:
+        self._owner.__exit__(exc_type, exc_value, traceback)
+
+
+def create_general_vector_estimator(
+    *, device: str, precision: Precision | str = "f32"
+) -> _GeneralVectorEstimator:
+    """Return a QURI general estimator for vector states and parameter sweeps.
+
+    Use as a context manager or call `close()` to release the prepared state.
+    The standard QURI helper binds parameters and evaluates inputs in order.
+    """
+    return _GeneralVectorEstimator(create_vector_estimator(device=device, precision=precision))
 
 
 def _require_overlap_pair(
@@ -200,6 +262,23 @@ def _require_overlap_pair(
     return ket_state, bra_state
 
 
+def _overlap_squared(
+    ket: _EstimatorState, bra: _EstimatorState, *, device: str, precision: Precision | str
+) -> float:
+    """Preserve the CPU host projection and reduce GPU states before readback."""
+    if device == "cpu":
+        ket_vector = _evaluate(ket, device=device, precision=precision).vector
+        bra_vector = _evaluate(bra, device=device, precision=precision).vector
+        return float(abs(np.vdot(bra_vector, ket_vector)) ** 2)
+
+    ket_circuit, ket_initial = _convert_state(ket, precision)
+    simulator = Simulator(device=device, precision=precision)
+    with simulator._prepare_state(ket_circuit, ket_initial) as prepared_ket:
+        bra_circuit, bra_initial = _convert_state(bra, precision)
+        with simulator._prepare_overlap_bra(prepared_ket, bra_circuit, bra_initial) as prepared_bra:
+            return abs(prepared_ket._inner_product(prepared_bra)) ** 2
+
+
 def create_vector_overlap_estimator(
     *, device: str, precision: Precision | str = "f32"
 ) -> Callable[[_EstimatorState, _EstimatorState], Estimate[float]]:
@@ -208,7 +287,7 @@ def create_vector_overlap_estimator(
     Call `estimator(ket, bra)` with `CircuitQuantumState` / `QuantumStateVector`
     of equal qubit counts; mismatch raises `ValueError`, unsupported state raises
     `UnsupportedStateError`. Each input is evaluated once on the selected backend.
-    Full host vectors are used without retaining backend resources. The returned
+    GPU execution reads back one complex scalar per pair. The returned
     estimate is ``abs(vdot(bra, ket)) ** 2`` with zero statistical error.
     See the [overlap contract](https://github.com/uedakoki/qulomb/blob/main/docs/user_guide.md#state-evaluation-overlap-and-noise).
     """
@@ -218,9 +297,7 @@ def create_vector_overlap_estimator(
         bra: _EstimatorState,
     ) -> Estimate[float]:
         ket_state, bra_state = _require_overlap_pair(ket, bra)
-        ket_vector = _evaluate(ket_state, device=device, precision=precision).vector
-        bra_vector = _evaluate(bra_state, device=device, precision=precision).vector
-        value = float(abs(np.vdot(bra_vector, ket_vector)) ** 2)
+        value = _overlap_squared(ket_state, bra_state, device=device, precision=precision)
         return cast(Estimate[float], ExactEstimate(value=value))
 
     return estimate
@@ -256,9 +333,7 @@ def create_vector_overlap_weighted_sum_estimator(
 
         total = 0j
         for ket, bra, weight in zip(kets, bras, weights, strict=True):
-            ket_vector = _evaluate(ket, device=device, precision=precision).vector
-            bra_vector = _evaluate(bra, device=device, precision=precision).vector
-            overlap_squared = float(abs(np.vdot(bra_vector, ket_vector)) ** 2)
+            overlap_squared = _overlap_squared(ket, bra, device=device, precision=precision)
             total += weight * overlap_squared
 
         return cast(Estimate[complex], ExactEstimate(value=total))
@@ -283,46 +358,24 @@ def estimate_with_internal_acceleration(
     quri_state = _require_circuit_quantum_state(state)
     converted = convert_operator(operator)
     _validate_term_indices_within_state(converted.terms, qubit_count=quri_state.qubit_count)
-    if capability == "single_term_z_only_probability_readback":
+    if capability in (
+        "single_term_z_only_probability_readback",
+        "single_term_z_only_native_reduction",
+    ):
         if len(converted.terms) != 1:
-            raise UnsupportedOperatorError(
-                "single_term_z_only_probability_readback requires exactly one Pauli term"
-            )
-        term, _ = converted.terms[0]
-        if not _execution._is_z_only_term(term):
-            raise UnsupportedOperatorError(
-                "single_term_z_only_probability_readback supports only identity and Z Pauli terms"
-            )
-        return _execution._estimate_converted_terms(
-            device=device,
-            precision=precision,
-            state=quri_state,
-            terms=converted.terms,
-            metrics={
-                "materialization_boundary": "probability_vector",
-                "term_count": 1,
-                "capability": capability,
-            },
-        )
-
-    if capability == "single_term_z_only_native_reduction":
-        if len(converted.terms) != 1:
-            raise UnsupportedOperatorError(
-                "single_term_z_only_native_reduction requires exactly one Pauli term"
-            )
+            raise UnsupportedOperatorError(f"{capability} requires exactly one Pauli term")
         term, coeff = converted.terms[0]
         if not _execution._is_z_only_term(term):
-            raise UnsupportedOperatorError(
-                "single_term_z_only_native_reduction supports only identity and Z Pauli terms"
+            raise UnsupportedOperatorError(f"{capability} supports only identity and Z Pauli terms")
+        if capability == "single_term_z_only_native_reduction":
+            return _execution._estimate_native_z_only_term(
+                device=device,
+                precision=precision,
+                state=quri_state,
+                term=term,
+                coeff=coeff,
+                capability=capability,
             )
-        return _execution._estimate_native_z_only_term(
-            device=device,
-            precision=precision,
-            state=quri_state,
-            term=term,
-            coeff=coeff,
-            capability=capability,
-        )
 
     if capability == "multi_term_z_only_native_reduction":
         return _execution._estimate_native_z_only_terms(
@@ -342,82 +395,41 @@ def estimate_with_internal_acceleration(
             capability=capability,
         )
 
-    if capability == "general_pauli_operator":
-        return _execution._estimate_converted_terms(
+    metrics: dict[str, object] = {"term_count": len(converted.terms), "capability": capability}
+    if capability in ("hamiltonian_per_term_readback", "hamiltonian_grouped_readback"):
+        metrics["evaluation_scope"] = "hamiltonian"
+        metrics["term_structure_key_count"] = len(
+            {_term_structure_key(term) for term, _ in converted.terms}
+        )
+
+    if capability in ("same_state_pauli_grouped_readback", "hamiltonian_grouped_readback"):
+        metrics["hamiltonian_grouping_strategy"] = "quri_bitwise_commuting"
+        if capability == "same_state_pauli_grouped_readback":
+            metrics["term_evaluation_mode"] = "same_state_grouped_readback"
+        else:
+            metrics["benchmark_metric_surface"] = "hamiltonian_grouped_readback"
+        return _execution._estimate_grouped_converted_terms(
             device=device,
             precision=precision,
             state=quri_state,
             terms=converted.terms,
-            metrics={
-                "materialization_boundary": "probability_vector",
-                "term_count": len(converted.terms),
-                "capability": capability,
-            },
+            metrics=metrics,
         )
 
     if capability == "same_state_pauli_per_term_readback":
-        return _execution._estimate_converted_terms(
-            device=device,
-            precision=precision,
-            state=quri_state,
-            terms=converted.terms,
-            metrics={
-                "materialization_boundary": "probability_vector",
-                "term_evaluation_mode": "same_state_per_term_readback",
-                "term_count": len(converted.terms),
-                "capability": capability,
-            },
+        metrics["term_evaluation_mode"] = "same_state_per_term_readback"
+    elif capability == "hamiltonian_per_term_readback":
+        metrics["hamiltonian_grouping_strategy"] = "none_per_term_probability_readback"
+        metrics["benchmark_metric_surface"] = "hamiltonian_term_structure"
+    elif capability not in ("single_term_z_only_probability_readback", "general_pauli_operator"):
+        raise UnsupportedOperatorError(
+            f"unsupported internal acceleration capability: {capability}"
         )
 
-    if capability == "same_state_pauli_grouped_readback":
-        return _execution._estimate_grouped_converted_terms(
-            device=device,
-            precision=precision,
-            state=quri_state,
-            terms=converted.terms,
-            metrics={
-                "materialization_boundary": "probability_vector",
-                "term_evaluation_mode": "same_state_grouped_readback",
-                "hamiltonian_grouping_strategy": "quri_bitwise_commuting",
-                "term_count": len(converted.terms),
-                "capability": capability,
-            },
-        )
-
-    if capability == "hamiltonian_per_term_readback":
-        structure_keys = {_term_structure_key(term) for term, _ in converted.terms}
-        return _execution._estimate_converted_terms(
-            device=device,
-            precision=precision,
-            state=quri_state,
-            terms=converted.terms,
-            metrics={
-                "materialization_boundary": "probability_vector",
-                "evaluation_scope": "hamiltonian",
-                "hamiltonian_grouping_strategy": "none_per_term_probability_readback",
-                "term_count": len(converted.terms),
-                "term_structure_key_count": len(structure_keys),
-                "benchmark_metric_surface": "hamiltonian_term_structure",
-                "capability": capability,
-            },
-        )
-
-    if capability == "hamiltonian_grouped_readback":
-        structure_keys = {_term_structure_key(term) for term, _ in converted.terms}
-        return _execution._estimate_grouped_converted_terms(
-            device=device,
-            precision=precision,
-            state=quri_state,
-            terms=converted.terms,
-            metrics={
-                "materialization_boundary": "probability_vector",
-                "evaluation_scope": "hamiltonian",
-                "hamiltonian_grouping_strategy": "quri_bitwise_commuting",
-                "term_count": len(converted.terms),
-                "term_structure_key_count": len(structure_keys),
-                "benchmark_metric_surface": "hamiltonian_grouped_readback",
-                "capability": capability,
-            },
-        )
-
-    raise UnsupportedOperatorError(f"unsupported internal acceleration capability: {capability}")
+    return _execution._estimate_converted_terms(
+        device=device,
+        precision=precision,
+        state=quri_state,
+        terms=converted.terms,
+        metrics=metrics,
+    )

@@ -45,6 +45,8 @@ pub(super) fn parse_device(value: &str) -> Result<Device, CoreError> {
     match value {
         "cpu" => Ok(Device::Cpu),
         "metal" => Ok(Device::Metal),
+        #[cfg(feature = "vulkan")]
+        "vulkan" => Ok(Device::Vulkan),
         "cuda" => {
             #[cfg(feature = "cuda")]
             {

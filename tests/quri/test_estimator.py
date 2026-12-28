@@ -162,7 +162,7 @@ def test_public_estimator_factory_keeps_precision_validation_lazy(
 
 @pytest.mark.parametrize(
     ("device", "precision"),
-    [("cpu", "not-a-precision"), ("metal", "f64"), ("cuda", "f64")],
+    [("cpu", "not-a-precision"), ("metal", "f64")],
 )
 def test_public_estimator_rejects_unsupported_precision_without_fallback(
     device: str,

@@ -1,0 +1,304 @@
+// Only the leaf contracts below are mocked. apply_density_operations is extracted verbatim.
+use std::cell::RefCell;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Event {
+    Noise(usize, u8, u8, u8, u8),
+    Gate(usize, usize, u8, u8, u8, u8),
+    Conjugate(u8),
+}
+use Event::{Conjugate, Gate as Pass, Noise};
+type CoreError = usize;
+struct Trace {
+    fail: usize,
+    events: RefCell<Vec<Event>>,
+}
+impl Trace {
+    fn record(&self, e: Event) -> Result<(), CoreError> {
+        let mut events = self.events.borrow_mut();
+        events.push(e);
+        if events.len() == self.fail {
+            return Err(100 + self.fail);
+        }
+        Ok(())
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Gate {
+    GlobalPhase {},
+    Generic(usize),
+}
+impl Gate {
+    fn id(&self) -> usize {
+        match self {
+            Self::Generic(id) => *id,
+            Self::GlobalPhase {} => panic!("global phase must not launch"),
+        }
+    }
+}
+mod circuit {
+    use super::Gate;
+    pub struct Circuit(pub Vec<Gate>);
+    impl Circuit {
+        pub fn gates(&self) -> &[Gate] {
+            &self.0
+        }
+    }
+}
+mod simulator {
+    pub mod density {
+        pub struct DensityChannelApplication<'a>(pub usize, pub &'a usize);
+        impl DensityChannelApplication<'_> {
+            pub fn after_gate(&self) -> usize {
+                self.0
+            }
+            pub fn channel(&self) -> &usize {
+                self.1
+            }
+        }
+    }
+}
+use simulator::density::DensityChannelApplication;
+mod cubecl {
+    pub mod server {
+        pub type Handle = u8;
+    }
+}
+mod resource {
+    type CudaContext = ();
+    pub type MetalResourceLimits = ();
+    pub struct CudaStateBuffers {
+        pub real: u8,
+        pub imag: u8,
+    }
+
+    fn upload_f32(_: &CudaContext, values: &[f32]) -> Result<u8, String> {
+        match values {
+            [0.5, -0.5] => Ok(11),
+            [0.5, 0.5] => Ok(19),
+            _ => Err("unexpected plane".into()),
+        }
+    }
+    impl CudaStateBuffers {
+        @CUDA_UPLOAD@
+    }
+
+}
+
+mod metal {
+    use super::*;
+    type Client = Trace;
+    pub struct UnitaryScratch {
+        re: u8,
+        im: u8,
+    }
+    fn launch_kraus_channel(
+        client: &Client,
+        re: &mut u8,
+        im: &mut u8,
+        scratch: &mut Option<UnitaryScratch>,
+        matrix_len: usize,
+        len: usize,
+        channel: &usize,
+        _: (),
+    ) -> Result<(), CoreError> {
+        assert_eq!((matrix_len, len), (64, 8));
+        let scratch = scratch.as_mut().unwrap();
+        client.record(Noise(*channel, *re, *im, scratch.re, scratch.im))?;
+        std::mem::swap(re, &mut scratch.re);
+        std::mem::swap(im, &mut scratch.im);
+        Ok(())
+    }
+    mod dispatch {
+        use super::*;
+        pub fn launch_gate_with_offset(
+            client: &Client,
+            re: &mut u8,
+            im: &mut u8,
+            matrix_len: usize,
+            gate: &Gate,
+            offset: usize,
+            scratch: &mut Option<UnitaryScratch>,
+        ) -> Result<(), CoreError> {
+            assert_eq!(matrix_len, 64);
+            let scratch = scratch.as_mut().unwrap();
+            client.record(Pass(gate.id(), offset, *re, *im, scratch.re, scratch.im))?;
+            std::mem::swap(re, &mut scratch.re);
+            std::mem::swap(im, &mut scratch.im);
+            Ok(())
+        }
+    }
+    fn launch_conjugate_density_imaginary(
+        client: &Client,
+        im: &u8,
+        matrix_len: usize,
+    ) -> Result<(), CoreError> {
+        assert_eq!(matrix_len, 64);
+        client.record(Conjugate(*im))
+    }
+    @METAL@
+
+    pub fn invoke(
+        t: &Trace,
+        gates: &[Gate],
+        channels: &[DensityChannelApplication<'_>],
+    ) -> (Result<(), CoreError>, [u8; 4]) {
+        let (mut re, mut im) = (1, 2);
+        let mut scratch = Some(UnitaryScratch { re: 3, im: 4 });
+        let result = apply_density_operations(
+            t, &mut re, &mut im, &mut scratch, 64, 8, 3, &circuit::Circuit(gates.to_vec()),
+            channels, (),
+        );
+        let s = scratch.unwrap();
+        (result, [re, im, s.re, s.im])
+    }
+}
+
+mod cuda {
+    use super::*;
+    type CudaContext = Trace;
+    enum LifecycleStage {
+        Launch,
+    }
+    fn catch_stage(
+        backend: &str,
+        _: LifecycleStage,
+        launch: impl FnOnce() -> Result<(), CoreError>,
+    ) -> Result<(), CoreError> {
+        assert_eq!(backend, "cuda");
+        launch()
+    }
+    use resource::CudaStateBuffers as Pair;
+    fn apply_kraus_channel(
+        ctx: &CudaContext,
+        state: &mut Pair,
+        work: &mut Option<Pair>,
+        matrix_len: usize,
+        len: usize,
+        channel: &usize,
+    ) -> Result<(), CoreError> {
+        assert_eq!((matrix_len, len), (64, 8));
+        let s = work.as_mut().unwrap();
+        ctx.record(Noise(*channel, state.real, state.imag, s.real, s.imag))?;
+        std::mem::swap(state, s);
+        Ok(())
+    }
+    mod kernels {
+        use super::*;
+        pub fn execute_prepared_gate_with_offset(
+            ctx: &CudaContext,
+            state: &mut Pair,
+            matrix_len: usize,
+            gate: &Gate,
+            offset: usize,
+            work: &mut Option<Pair>,
+        ) -> Result<(), CoreError> {
+            assert_eq!(matrix_len, 64);
+            let s = work.as_mut().unwrap();
+            ctx.record(Pass(gate.id(), offset, state.real, state.imag, s.real, s.imag))?;
+            std::mem::swap(state, s);
+            Ok(())
+        }
+        pub fn launch_conjugate_density_imaginary(
+            ctx: &CudaContext,
+            im: &u8,
+            matrix_len: usize,
+        ) -> Result<(), CoreError> {
+            assert_eq!(matrix_len, 64);
+            ctx.record(Conjugate(*im))
+        }
+    }
+    @CUDA@
+
+    pub fn invoke(
+        t: &Trace,
+        gates: &[Gate],
+        channels: &[DensityChannelApplication<'_>],
+    ) -> (Result<(), CoreError>, [u8; 4]) {
+        let mut state = Pair { real: 1, imag: 2 };
+        let mut work = Some(Pair { real: 3, imag: 4 });
+        let result = apply_density_operations(t, &mut state, &mut work, 64, 8, 3, gates, channels);
+        let s = work.unwrap();
+        (result, [state.real, state.imag, s.real, s.imag])
+    }
+}
+
+macro_rules! terminate {
+    () => { return };
+}
+@BASIS@
+@PURE@
+@CONJUGATE@
+
+#[test]
+fn extracted_cuda_upload_retains_real_and_imaginary_roles() {
+    let state = resource::CudaStateBuffers::initialize_from_parts(
+        &(), &[0.5, -0.5], &[0.5, 0.5],
+    ).unwrap();
+    assert_eq!((state.real, state.imag), (11, 19));
+}
+
+#[test]
+fn extracted_cell_source_checks_guard_and_two_plane_roles() {
+    let (mut re, mut im) = ([7.; 5], [8.; 5]);
+    for (basis, enabled, want) in [(1, 0, [1., 0., 0., 0.]), (1, 1, [0., 0., 0., 1.])] {
+        for index in 0..5 {
+            initialize_density_kernel(index, &mut re, &mut im, 2, basis, enabled);
+        }
+        assert_eq!(re[..4], want);
+        assert_eq!(im[..4], [0.; 4]);
+        assert_eq!((re[4], im[4]), (7., 8.));
+    }
+    // ψ=(1+i, -1+i)/2; ψ[0]conj(ψ[1])=-i/2, not +i/2.
+    for index in 0..5 {
+        pure_state_density_kernel(index, &[0.5, -0.5], &[0.5, 0.5], &mut re, &mut im, 2);
+    }
+    assert_eq!(re, [0.5, 0., 0., 0.5, 7.]);
+    assert_eq!(im, [0., -0.5, 0.5, 0., 8.]);
+    for index in 0..5 {
+        conjugate_density_imaginary_kernel(index, &mut im, 4);
+    }
+    assert_eq!(im, [0., 0.5, -0.5, 0., 8.]);
+}
+
+#[test]
+fn extracted_schedule_checks_placement_planes_and_first_error() {
+    let schedule = [
+        Noise(11, 1, 2, 3, 4),
+        Noise(12, 3, 4, 1, 2),
+        Pass(41, 3, 1, 2, 3, 4),
+        Conjugate(4),
+        Pass(41, 0, 3, 4, 1, 2),
+        Conjugate(2),
+        Noise(21, 1, 2, 3, 4),
+        Noise(31, 3, 4, 1, 2),
+        Pass(42, 3, 1, 2, 3, 4),
+        Conjugate(4),
+        Pass(42, 0, 3, 4, 1, 2),
+        Conjugate(2),
+        Noise(51, 1, 2, 3, 4),
+    ];
+    let gates = [Gate::Generic(41), Gate::GlobalPhase {}, Gate::Generic(42)];
+    let channels = [(0, 11), (0, 12), (1, 21), (2, 31), (3, 51)];
+    let channels = channels.iter().map(|(b, id)| DensityChannelApplication(*b, id))
+        .collect::<Vec<_>>();
+    let invoke: [fn(&Trace, &[Gate], &[DensityChannelApplication<'_>]) ->
+        (Result<(), CoreError>, [u8; 4]); 2] = [metal::invoke, cuda::invoke];
+    for check in invoke {
+        for fail in 0..=schedule.len() {
+            let trace = Trace { fail, events: RefCell::default() };
+            let (result, handles) = check(&trace, &gates, &channels);
+            let stop = if fail == 0 { schedule.len() } else { fail };
+            assert_eq!(trace.events.into_inner(), schedule[..stop]);
+            assert_eq!(result, if fail == 0 { Ok(()) } else { Err(100 + fail) });
+            let swaps = schedule[..if fail == 0 { stop } else { stop - 1 }]
+                .iter().filter(|event| !matches!(event, Conjugate(_))).count();
+            assert_eq!(handles, if swaps % 2 == 0 { [1, 2, 3, 4] } else { [3, 4, 1, 2] });
+        }
+        let trace = Trace { fail: 0, events: RefCell::default() };
+        assert_eq!(check(&trace, &[], &[DensityChannelApplication(0, &51)]),
+            (Ok(()), [3, 4, 1, 2]));
+        assert_eq!(trace.events.into_inner(), [Noise(51, 1, 2, 3, 4)]);
+    }
+}

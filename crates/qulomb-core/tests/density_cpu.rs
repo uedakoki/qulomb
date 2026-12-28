@@ -485,10 +485,68 @@ fn last_gram_entry_distinguishes_admission_from_raw_trace() {
 }
 
 #[test]
+fn wide_complex_unitary_preserves_target_order_at_the_live_peak() {
+    // On targets [3, 0, 2], the leading block sends |0010> to (|0010> + i|1010>)/sqrt(2).
+    let mut real = [0.0; 64];
+    let mut imag = [0.0; 64];
+    let scale = std::f64::consts::FRAC_1_SQRT_2;
+    real[0] = scale;
+    real[9] = scale;
+    imag[1] = scale;
+    imag[8] = scale;
+    for row in 2..8 {
+        real[row * 9] = 1.0;
+    }
+    let mut builder = CircuitBuilder::new(4).unwrap();
+    builder
+        .unitary_matrix_f64(&[3, 0, 2], &real, &imag)
+        .unwrap();
+    let circuit = builder.build().unwrap();
+    let channel = amplitude_damping(0.5, false);
+    let applications = [DensityChannelApplication::new(1, &channel)];
+    let terms = [vec![(Pauli::Y, 3)]];
+    for (precision, bytes, tolerance) in [(Precision::F32, 4, 2e-6), (Precision::F64, 8, 1e-12)] {
+        // State, spare channel destination and gate output. Gate coefficients
+        // and target masks need more space than the separate Kraus upload.
+        let peak = 3 * 16 * 16 * 2 * bytes + 3 * 64 * bytes + 4 * 3 * 4;
+        assert_eq!(
+            estimate_cpu_peak_bytes(&circuit, precision, 1, 16, 1).unwrap(),
+            peak
+        );
+        let run = |limit| {
+            run_cpu(DensityRequest {
+                circuit: &circuit,
+                options: RunOptions {
+                    precision,
+                    initial_state: InitialState::Basis(2),
+                },
+                channel_applications: &applications,
+                output: DensityOutputRequest::ProbabilitiesAndPauliExpectations(&terms),
+                max_memory_bytes: Some(limit),
+            })
+        };
+        assert_eq!(
+            run(peak - 1),
+            Err(CoreError::ResourceLimitExceeded {
+                requested_bytes: peak,
+                limit_bytes: peak - 1
+            })
+        );
+        let result = run(peak).unwrap();
+        assert_close(result.trace(), 1.0, tolerance);
+        assert_close(result.pauli_expectations()[0], 1.0, tolerance);
+        let probabilities = result.diagonal_probabilities().unwrap();
+        assert_close(probabilities[2], 0.5, tolerance);
+        assert_close(probabilities[10], 0.5, tolerance);
+    }
+}
+
+#[test]
 fn metadata_peak_estimate_matches_native_budget_for_channels() {
     let circuit = empty_circuit(1);
     let estimate = estimate_cpu_peak_bytes(&circuit, Precision::F64, 1, 2, 0).unwrap();
-    assert_eq!(estimate, 192);
+    // Two complex 2x2 matrices, three scalar Kraus planes and one target.
+    assert_eq!(estimate, 2 * 4 * 16 + 3 * 4 * 8 + 4);
 
     let channel = amplitude_damping(0.5, false);
     let applications = [DensityChannelApplication::new(0, &channel)];
@@ -554,14 +612,16 @@ fn density_budget_rejects_before_state_allocation_and_invalid_input_wins() {
         output: DensityOutputRequest::DiagonalProbabilities,
         max_memory_bytes,
     };
+    // Matrix, CubeCL row and host reduction row, then two f64 probabilities.
+    let peak = 4 * 8 + 2 * 2 * 4 + 2 * 8;
     assert_eq!(
-        run_cpu(request(Some(47))),
+        run_cpu(request(Some(peak - 1))),
         Err(CoreError::ResourceLimitExceeded {
-            requested_bytes: 48,
-            limit_bytes: 47,
+            requested_bytes: peak,
+            limit_bytes: peak - 1,
         })
     );
-    assert!(run_cpu(request(Some(48))).is_ok());
+    assert!(run_cpu(request(Some(peak))).is_ok());
 
     let malformed_re = [1.0_f32];
     let malformed_im = [0.0_f32];

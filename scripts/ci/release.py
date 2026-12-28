@@ -11,6 +11,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import tomllib
 import urllib.request
 import zipfile
@@ -22,8 +23,14 @@ from http.client import HTTPMessage
 from pathlib import Path
 from typing import Any, BinaryIO
 
+VERSION = "0.1.0a4"
+PILLOW_VERSION = "13.0.0"
+PILLOW_ADVISORY = "CVE-2026-137940"
+PILLOW_DEADLINE = datetime(2027, 1, 1, 15, tzinfo=UTC)
 MATRIX = "macos-arm64-linux-x86_64-cp312-cp313"
 TARGETS = ("macos-cp312", "macos-cp313", "linux-cp312", "linux-cp313")
+LINUX = tuple(target for target in TARGETS if target.startswith("linux"))
+GPU_DEVICES = ("cuda", "vulkan")
 LINUX_GLIBC = ("glibc-2.28", "glibc-2.34")
 LEGAL = ("LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.txt")
 MANYLINUX = (
@@ -53,7 +60,7 @@ def inputs() -> dict[str, str]:
     """Read the bounded candidate identity from environment variables."""
     identity = {
         "source": checked(os.environ["SOURCE_SHA"], r"[0-9a-f]{40}"),
-        "version": checked(os.environ["EXPECTED_VERSION"], r"0\.1\.0a3"),
+        "version": checked(os.environ["EXPECTED_VERSION"], re.escape(VERSION)),
         "candidate": checked(os.environ["CANDIDATE_ID"], r"[a-z0-9][a-z0-9-]{0,39}"),
         "matrix": os.environ["CANDIDATE_MATRIX"],
         "repository": checked(os.environ["GITHUB_REPOSITORY"], r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+"),
@@ -100,7 +107,7 @@ def git(*arguments: str) -> str:
 
 
 def preflight() -> None:
-    """Require exact main and all quality gates except a proven hosted GPU limit."""
+    """Require exact main and a successful quality run for the same push."""
     identity = public_repo()
     require(
         git("rev-parse", "HEAD")
@@ -113,7 +120,7 @@ def preflight() -> None:
     )
     cargo = tomllib.loads(Path("Cargo.toml").read_text())
     python = tomllib.loads(Path("pyproject.toml").read_text())
-    require(cargo["workspace"]["package"]["version"] == "0.1.0-alpha.3", "Cargo version mismatch")
+    require(cargo["workspace"]["package"]["version"] == "0.1.0-alpha.4", "Cargo version mismatch")
     require(
         python["project"]["name"] == "qulomb" and python["project"]["dynamic"] == ["version"],
         "Python version must be owned by Cargo",
@@ -122,11 +129,6 @@ def preflight() -> None:
         all(Path(name).is_file() for name in (*LEGAL, "Cargo.lock", "uv.lock")),
         "source inputs missing",
     )
-    if os.environ.get("QUALITY_RUN"):
-        from scripts.ci.candidate_custody import verify_hosted_quality
-
-        verify_hosted_quality(identity, int(checked(os.environ["QUALITY_RUN"], r"[1-9][0-9]*")))
-        return
     runs = api(
         f"actions/workflows/quality.yml/runs?head_sha={identity['source']}&event=push&status=success&per_page=100"
     )["workflow_runs"]
@@ -135,6 +137,8 @@ def preflight() -> None:
             run["head_sha"] == identity["source"]
             and run["head_branch"] == "main"
             and run["head_repository"]["full_name"] == identity["repository"]
+            and run["event"] == "push"
+            and run["status"] == "completed"
             and run["conclusion"] == "success"
             for run in runs
         ),
@@ -193,6 +197,7 @@ def wheel_record(wheel: Path, target: str, root: Path) -> dict[str, Any]:
         wheel.name == filename(target, identity["version"]) and not wheel.is_symlink(),
         "wheel filename or symlink rejected",
     )
+    require(wheel.stat().st_size <= 100_000_000, "wheel exceeds the default PyPI file size limit")
     with zipfile.ZipFile(wheel) as archive:
         names = archive.namelist()
         require(len(names) == len(set(names)), "duplicate wheel members")
@@ -260,7 +265,7 @@ def validate_dependency_versions(dependencies: object) -> None:
 def validate_toolchain(toolchain: dict[str, Any], *, mac: bool) -> None:
     """Check builder qualification using only the measured public fields."""
     fields = {"compiler", "rust", "maturin", "python"}
-    fields.update({"os", "sdk", "arch", "uv"} if mac else {"cargo", "image"})
+    fields.update({"os", "sdk", "arch", "uv"} if mac else {"cargo", "image", "llvm"})
     require(set(toolchain) == fields, "unexpected toolchain evidence fields")
     require(
         all(
@@ -282,7 +287,12 @@ def validate_toolchain(toolchain: dict[str, Any], *, mac: bool) -> None:
             "macOS builder baseline evidence missing",
         )
     else:
-        require(toolchain["image"] == MANYLINUX, "pinned manylinux builder evidence missing")
+        require(
+            toolchain["image"] == MANYLINUX
+            and toolchain["llvm"] == "23.1.0"
+            and toolchain["cargo"].startswith("cargo 1.99.1 "),
+            "pinned manylinux builder evidence missing",
+        )
 
 
 def validate_record(record: dict[str, Any], target: str, identity: dict[str, str]) -> None:
@@ -312,7 +322,7 @@ def validate_record(record: dict[str, Any], target: str, identity: dict[str, str
             "types",
             "vqe",
             "noise",
-            *(["metal"] if mac else [*LINUX_GLIBC, "elf"]),
+            *(["metal"] if mac else ["driverless", *LINUX_GLIBC, "elf"]),
         ],
         "complete test evidence required",
     )
@@ -357,8 +367,55 @@ def validate_record(record: dict[str, Any], target: str, identity: dict[str, str
             validate_dependency_versions(versions)
 
 
-def freeze(directory: Path, output: Path, *, custody: dict[str, Any] | None = None) -> None:
-    """Freeze exactly four validated wheels and a small manifest for 30 days."""
+def gpu_evidence(digest: str) -> dict[str, Any]:
+    """Describe the complete set of GPU checks for a single wheel."""
+    return {
+        "wheel_sha256": digest,
+        **{
+            device: {precision: ["statevector", "quri"] for precision in ("f32", "f64")}
+            for device in GPU_DEVICES
+        },
+    }
+
+
+def validate_custody(
+    custody: dict[str, Any], records: dict[str, Any], identity: dict[str, str]
+) -> None:
+    """Bind each GPU result to the original prepare run, artifact and wheel."""
+    require(
+        set(custody) == {"origin", "artifacts", "source_metal", "linux_gpu"}
+        and custody["source_metal"] == ["suite", "large-state"],
+        "complete GPU custody required",
+    )
+    origin = custody["origin"]
+    require(
+        origin == identity | {"run_id": origin["run_id"], "run_attempt": origin["run_attempt"]}
+        and origin["run_id"] != identity["run_id"],
+        "prepare identity mismatch",
+    )
+    for field in ("run_id", "run_attempt"):
+        checked(origin[field], r"[1-9][0-9]*")
+    artifacts = custody["artifacts"]
+    require(set(artifacts) == set(TARGETS), "complete prepare artifacts required")
+    for artifact in artifacts.values():
+        require(
+            set(artifact) == {"id", "digest"}
+            and type(artifact["id"]) is int
+            and artifact["id"] > 0,
+            "invalid prepare artifact ID",
+        )
+        checked(artifact["digest"], r"sha256:[0-9a-f]{64}")
+    gpu = custody["linux_gpu"]
+    require(set(gpu) == set(LINUX), "both Linux GPU receipts required")
+    for target in LINUX:
+        require(
+            gpu[target] == gpu_evidence(records[target]["wheel"]["sha256"]),
+            "Linux GPU checks or wheel hash mismatch",
+        )
+
+
+def freeze(directory: Path, output: Path, *, custody: dict[str, Any]) -> None:
+    """Freeze four validated wheels for up to 30 days, bounded by the audit deadline."""
     identity = inputs()
     records = {}
     expected = set()
@@ -374,22 +431,29 @@ def freeze(directory: Path, output: Path, *, custody: dict[str, Any] | None = No
         records[target] = record
         expected.update((wheel.name, evidence.name))
     require({item.name for item in directory.iterdir()} == expected, "unexpected candidate files")
+    locks = {name: Path(name).read_bytes() for name in ("Cargo.lock", "uv.lock")}
+    packages = tomllib.loads(locks["uv.lock"].decode())["package"]
     now = datetime.now(UTC)
+    expires = now + timedelta(days=30)
+    if any(p["name"].lower() == "pillow" and p["version"] == PILLOW_VERSION for p in packages):
+        require(now < PILLOW_DEADLINE, f"Pillow {PILLOW_ADVISORY} exception expired")
+        expires = min(expires, PILLOW_DEADLINE)
     manifest = {
         "schema": 1,
         "identity": identity,
         "tree": git("rev-parse", "HEAD^{tree}"),
-        "locks": {name: sha256(Path(name).read_bytes()) for name in ("Cargo.lock", "uv.lock")},
+        "locks": {name: sha256(data) for name, data in locks.items()},
         "created_at": now.isoformat(),
-        "expires_at": (now + timedelta(days=30)).isoformat(),
+        "expires_at": expires.isoformat(),
         "wheels": records,
     }
-    if custody is not None:
-        manifest["custody"] = custody
+    validate_custody(custody, records, identity)
+    manifest["custody"] = custody
     output.mkdir()
     for target in TARGETS:
         name = filename(target, identity["version"])
         shutil.copyfile(directory / name, output / name)
+    require(expires > datetime.now(UTC), "manifest expired during freeze")
     (output / "manifest.json").write_text(json.dumps(manifest, sort_keys=True, indent=2) + "\n")
     print(f"manifest_sha256={sha256((output / 'manifest.json').read_bytes())}")
 
@@ -478,19 +542,24 @@ def promote(output: Path) -> None:
             and set(manifest["wheels"]) == set(TARGETS),
             "manifest identity/matrix mismatch",
         )
-        require(
-            datetime.fromisoformat(manifest["expires_at"]) > datetime.now(UTC), "manifest expired"
-        )
+        expires = datetime.fromisoformat(manifest["expires_at"])
+        require(expires > datetime.now(UTC), "manifest expired")
         source_tree = api(f"git/commits/{identity['source']}")["tree"]["sha"]
         require(manifest["tree"] == source_tree, "manifest tree mismatch")
-        output.mkdir()
-        for target in TARGETS:
-            name = filename(target, identity["version"])
-            record = manifest["wheels"][target]
-            validate_record(record, target, candidate_identity)
-            content = archive.read(name)
-            require(sha256(content) == record["wheel"]["sha256"], "wheel digest mismatch")
-            (output / name).write_bytes(content)
+        validate_custody(manifest.get("custody", {}), manifest["wheels"], candidate_identity)
+        require(not output.exists(), "publish directory already exists")
+        with tempfile.TemporaryDirectory(dir=output.parent) as temporary:
+            staged = Path(temporary) / "wheels"
+            staged.mkdir()
+            for target in TARGETS:
+                name = filename(target, identity["version"])
+                record = manifest["wheels"][target]
+                validate_record(record, target, candidate_identity)
+                content = archive.read(name)
+                require(sha256(content) == record["wheel"]["sha256"], "wheel digest mismatch")
+                (staged / name).write_bytes(content)
+            require(expires > datetime.now(UTC), "manifest expired")
+            staged.rename(output)
 
 
 @contextmanager
@@ -546,14 +615,12 @@ class NoAuthRedirect(urllib.request.HTTPRedirectHandler):
 def main() -> None:
     """Use fixed subcommands and directories, never dispatch-supplied paths."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("preflight", "qualify-mac", "freeze", "promote"))
+    parser.add_argument("command", choices=("preflight", "qualify-mac", "promote"))
     args = parser.parse_args()
     if args.command == "preflight":
         preflight()
     elif args.command == "qualify-mac":
         Path("toolchain.json").write_text(json.dumps(qualify_mac(), sort_keys=True))
-    elif args.command == "freeze":
-        freeze(Path("validated"), Path("frozen"))
     else:
         promote(Path("publish-wheels"))
 

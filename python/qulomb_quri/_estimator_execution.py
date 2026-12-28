@@ -20,32 +20,6 @@ from .convert import convert_circuit
 from .errors import BackendContractError, UnsupportedOperatorError
 
 
-def _apply_pauli_term(state: np.ndarray, term: tuple[tuple[str, int], ...]) -> np.ndarray:
-    result = state.copy()
-    for pauli, qubit in term:
-        if pauli == "I":
-            continue
-        if pauli == "Z":
-            for index in range(len(result)):
-                if (index >> qubit) & 1:
-                    result[index] *= -1
-        elif pauli == "X":
-            swapped = result.copy()
-            for index in range(len(result)):
-                swapped[index ^ (1 << qubit)] = result[index]
-            result = swapped
-        elif pauli == "Y":
-            swapped = result.copy()
-            for index in range(len(result)):
-                bit = (index >> qubit) & 1
-                phase = 1j if bit == 0 else -1j
-                swapped[index ^ (1 << qubit)] = phase * result[index]
-            result = swapped
-        else:
-            raise UnsupportedOperatorError(f"unsupported Pauli operator: {pauli}")
-    return result
-
-
 def _run_circuit_state(
     *,
     device: str,
@@ -55,19 +29,6 @@ def _run_circuit_state(
     return Simulator(device=device, precision=precision).run(
         convert_circuit(cast(CircuitLike, state.circuit))
     )
-
-
-def _expect_terms(
-    statevector: np.ndarray,
-    terms: tuple[tuple[tuple[tuple[str, int], ...], complex], ...],
-) -> tuple[complex, tuple[complex, ...]]:
-    value = 0.0 + 0.0j
-    term_expectations: list[complex] = []
-    for term, coeff in terms:
-        expectation = complex(np.vdot(statevector, _apply_pauli_term(statevector, term)))
-        term_expectations.append(expectation)
-        value += coeff * expectation
-    return complex(value), tuple(term_expectations)
 
 
 def _is_z_only_term(term: tuple[tuple[str, int], ...]) -> bool:
@@ -156,6 +117,28 @@ def _weighted_expectations(
     )
 
 
+def _probability_metrics(
+    metrics: Mapping[str, object],
+    transferred_bytes: int,
+    transfer_seconds: float,
+    vector_bytes: int,
+    evaluation: str,
+) -> dict[str, object]:
+    boundary = "probability_vector" if transferred_bytes else "no_readback"
+    return {
+        **metrics,
+        "output_boundary": "scalar",
+        "readback_boundary": boundary,
+        "materialization_boundary": boundary,
+        "estimated_readback_bytes": transferred_bytes,
+        "actual_readback_bytes": transferred_bytes,
+        "host_device_transfer_seconds": transfer_seconds,
+        "probability_vector_size_bytes": vector_bytes,
+        "transferred_probability_bytes": transferred_bytes,
+        "pauli_evaluation_boundary": evaluation,
+    }
+
+
 def _estimate_converted_terms(
     *,
     device: str,
@@ -201,20 +184,12 @@ def _estimate_converted_terms(
         term_expectations.append(expectation)
         value += coeff * expectation
 
-    estimate_metrics = dict(metrics)
-    readback_boundary = "probability_vector" if transferred_probability_bytes > 0 else "no_readback"
-    estimate_metrics.update(
-        {
-            "output_boundary": "scalar",
-            "readback_boundary": readback_boundary,
-            "materialization_boundary": readback_boundary,
-            "estimated_readback_bytes": transferred_probability_bytes,
-            "actual_readback_bytes": transferred_probability_bytes,
-            "host_device_transfer_seconds": host_device_transfer_seconds,
-            "probability_vector_size_bytes": probability_vector_size_bytes,
-            "transferred_probability_bytes": transferred_probability_bytes,
-            "pauli_evaluation_boundary": "backend_probability_vector_host_parity",
-        }
+    estimate_metrics = _probability_metrics(
+        metrics,
+        transferred_probability_bytes,
+        host_device_transfer_seconds,
+        probability_vector_size_bytes,
+        "backend_probability_vector_host_parity",
     )
     return InternalAccelerationEstimate(
         value=value,
@@ -233,11 +208,6 @@ def _estimate_native_z_only_term(
     capability: str,
 ) -> InternalAccelerationEstimate:
     converted_circuit = convert_circuit(cast(CircuitLike, state.circuit))
-    if not _is_z_only_term(term):
-        raise UnsupportedOperatorError(
-            "single_term_z_only_native_reduction supports only identity and Z Pauli terms"
-        )
-
     z_qubits = tuple(qubit for pauli, qubit in term if pauli == "Z")
     simulator = Simulator(device=device, precision=precision)
     prepared = simulator._prepare_state(converted_circuit)
@@ -440,7 +410,11 @@ def _estimate_native_general_pauli_terms(
 
     backend_terms: list[tuple[tuple[str, int], ...]] = []
     for term, _ in terms:
-        backend_term = tuple((pauli, qubit) for pauli, qubit in term if pauli != "I")
+        backend_term = term
+        for pauli, _qubit in term:
+            if pauli == "I":
+                backend_term = tuple(factor for factor in term if factor[0] != "I")
+                break
         backend_terms.append(backend_term)
 
     if not backend_terms:
@@ -615,23 +589,15 @@ def _estimate_grouped_converted_terms(
         resolved_expectations.append(expectation)
         value += coeff * expectation
 
-    estimate_metrics = dict(metrics)
-    readback_boundary = "probability_vector" if transferred_probability_bytes > 0 else "no_readback"
-    estimate_metrics.update(
-        {
-            "output_boundary": "scalar",
-            "readback_boundary": readback_boundary,
-            "materialization_boundary": readback_boundary,
-            "estimated_readback_bytes": transferred_probability_bytes,
-            "actual_readback_bytes": transferred_probability_bytes,
-            "host_device_transfer_seconds": host_device_transfer_seconds,
-            "probability_vector_size_bytes": probability_vector_size_bytes,
-            "transferred_probability_bytes": transferred_probability_bytes,
-            "probability_readback_count": measurement_group_count,
-            "measurement_group_count": measurement_group_count,
-            "pauli_evaluation_boundary": "backend_probability_vector_quri_reconstructor",
-        }
+    estimate_metrics = _probability_metrics(
+        metrics,
+        transferred_probability_bytes,
+        host_device_transfer_seconds,
+        probability_vector_size_bytes,
+        "backend_probability_vector_quri_reconstructor",
     )
+    estimate_metrics["probability_readback_count"] = measurement_group_count
+    estimate_metrics["measurement_group_count"] = measurement_group_count
     return InternalAccelerationEstimate(
         value=value,
         metrics=estimate_metrics,

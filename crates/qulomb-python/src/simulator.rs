@@ -7,6 +7,8 @@ use crate::{
     statevector::NativeStateVector,
 };
 
+type ObservableRow = (Option<Py<NativeCircuit>>, Vec<Vec<(String, usize)>>);
+
 mod core;
 mod density;
 mod error;
@@ -40,10 +42,10 @@ impl NativeSimulator {
                 "unsupported precision for device: metal does not support f64",
             )));
         }
-        #[cfg(feature = "cuda")]
-        if matches!(device, Device::Cuda) && precision == Precision::F64 {
+        #[cfg(all(feature = "vulkan", not(target_os = "linux")))]
+        if matches!(device, Device::Vulkan) {
             return Err(to_py_err(CoreError::UnsupportedCapability(
-                "unsupported precision for device: cuda does not support f64",
+                "vulkan is supported only on linux",
             )));
         }
         #[cfg(feature = "cuda")]
@@ -72,6 +74,38 @@ impl NativeSimulator {
             return Err(to_py_err(CoreError::DeviceUnavailable("cuda")));
         }
         Ok(Self { device, precision })
+    }
+
+    fn estimate_batch(&self, py: Python<'_>, rows: Vec<ObservableRow>) -> PyResult<Vec<Vec<f64>>> {
+        py.detach(|| {
+            let mut prepared: Option<qulomb_core::simulator::PreparedState> = None;
+            let mut results =
+                trajectory_bridge::try_reserve(rows.len(), "observable batch results")?;
+            for (circuit, terms) in rows {
+                if let Some(circuit) = circuit {
+                    if let Some(mut previous) = prepared.take() {
+                        previous.dispose()?;
+                    }
+                    prepared = Some(core_bridge::prepare_state(
+                        self.device,
+                        self.precision,
+                        &circuit.get().inner,
+                        &request_bridge::OwnedInitialState::Zero,
+                        true,
+                    )?);
+                }
+                let state = prepared.as_mut().ok_or(CoreError::InvalidInput(
+                    "first batch row requires a circuit",
+                ))?;
+                let terms = request_bridge::parse_pauli_terms(terms)?;
+                results.push(state.observable_expectations(&terms)?.values);
+            }
+            if let Some(mut state) = prepared {
+                state.dispose()?;
+            }
+            Ok(results)
+        })
+        .map_err(to_py_err)
     }
 
     #[pyo3(signature = (circuit, initial_state_kind, basis_index, state32=None, state64=None))]
@@ -284,7 +318,7 @@ impl NativeSimulator {
         basis_index: usize,
         state32: Option<PyReadonlyArray1<'_, num_complex::Complex32>>,
         state64: Option<PyReadonlyArray1<'_, num_complex::Complex64>>,
-    ) -> PyResult<(Bound<'py, PyArray1<f32>>, f64)> {
+    ) -> PyResult<(Bound<'py, PyAny>, f64)> {
         let initial_state = request_bridge::prepare_initial_state(
             circuit.inner.n_qubits(),
             self.precision,
@@ -479,6 +513,8 @@ impl NativeSimulator {
         strategy: &str,
     ) -> PyResult<(f64, f64, usize, usize, usize)> {
         match self.device {
+            #[cfg(feature = "vulkan")]
+            Device::Vulkan => Err(to_py_err(core_bridge::VULKAN_UNSUPPORTED_OPERATION)),
             Device::Cpu => Err(to_py_err(CoreError::UnsupportedCapability(
                 "Metal reduction strategies require the metal device",
             ))),
@@ -539,6 +575,8 @@ impl NativeSimulator {
         strategy: &str,
     ) -> PyResult<(Vec<f64>, f64, usize, usize, usize)> {
         match self.device {
+            #[cfg(feature = "vulkan")]
+            Device::Vulkan => Err(to_py_err(core_bridge::VULKAN_UNSUPPORTED_OPERATION)),
             Device::Cpu => Err(to_py_err(CoreError::UnsupportedCapability(
                 "Metal reduction strategies require the metal device",
             ))),

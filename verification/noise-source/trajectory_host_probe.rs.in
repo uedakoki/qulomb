@@ -1,0 +1,128 @@
+use std::cell::RefCell;
+#[derive(Debug,PartialEq)] enum CoreError { BackendExecutionFailed(String), Injected }
+fn try_reserve_vec<T>(size: usize) -> Result<Vec<T>,CoreError> { Ok(Vec::with_capacity(size)) }
+#[derive(Clone, Copy, Debug, PartialEq)] pub struct Handle(u32);
+#[derive(Debug, PartialEq)] enum Event { Apply(u32,u32,u32), Norm(u32), Scale(u32,u32) }
+#[derive(Default)] struct Mock { trace: Vec<Event>, fail: Option<usize>, norm_remeasure: Option<f32>, first_weight: Option<f32> }
+thread_local!{ static M: RefCell<Mock> = RefCell::new(Mock::default()); }
+fn log(event: Event) -> Result<(),CoreError> { M.with_borrow_mut(|m|{
+    m.trace.push(event);
+    if m.fail == Some(m.trace.len()) { Err(CoreError::Injected) } else { Ok(()) }
+}) }
+fn norm(plane: u32) -> Result<f32,CoreError> {
+    log(Event::Norm(plane))?;
+    let branch = M.with_borrow(|m| m.trace.iter().rev().find_map(|e| match *e {
+        Event::Apply(op,_,_)=>Some(op), _=>None }).unwrap());
+    if let Some(value) = M.with_borrow(|m| if m.trace.len() == 10 { m.norm_remeasure } else { None }) {
+        return Ok(value);
+    }
+    if branch == 0 {
+        if let Some(value) = M.with_borrow(|m| m.first_weight) { return Ok(value); }
+    }
+    Ok([0.,0.25,0.75,0.][branch as usize])
+}
+const SEED: u64 = @SEED@;
+@SHARED@
+
+mod metal {
+    use super::*;
+    mod cubecl { pub mod server { pub use super::super::super::Handle; } }
+    struct Client;
+    struct PreparedChannel { operators: Vec<u32>, targets: Handle, dimension: usize, target_count: usize }
+    fn launch_kraus(_: &Client, r:&Handle, i:&Handle, o:&Handle, p:&Handle, op:&u32,
+        targets:&Handle, len:usize, dim:usize, count:usize) -> Result<(),CoreError> {
+        assert_eq!((r.0,i.0,o.0,p.0,targets.0,len,dim,count),(10,11,20,21,5,2,2,1));
+        log(Event::Apply(*op,r.0,o.0))
+    }
+    fn device_norm(_: &Client, r: &Handle, i: &Handle, c: &Handle, s: &Handle, n: usize) -> Result<f32,CoreError> {
+        assert_eq!((r.0,i.0,c.0,s.0,n),(20,21,30,31,2));
+        norm(r.0)
+    }
+    fn launch_normalize(_: &Client, r: &Handle, i: &Handle, n: usize, f: f32) -> Result<(),CoreError> {
+        assert_eq!((r.0,i.0,n),(20,21,2));
+        log(Event::Scale(r.0,f.to_bits()))
+    }
+    @METAL@
+    pub(super) fn run(mut seed: u64) -> (Result<(),CoreError>,bool,u64) {
+        let (mut r,mut i,mut o,mut p) = (Handle(10),Handle(11),Handle(20),Handle(21));
+        let c = PreparedChannel { operators: vec![0,1,2,3], targets: Handle(5), dimension: 2, target_count: 1 };
+        let result=apply_channel(&Client,&mut r,&mut i,&mut o,&mut p,&Handle(30),&Handle(31),&c,2,&mut seed);
+        assert_eq!((r.0+o.0,i.0+p.0),(30,32));
+        assert_eq!(i.0,r.0+1);
+        (result,r.0==20,seed)
+    }
+}
+
+mod cuda {
+    use super::*;
+    struct CudaContext;
+    struct PreparedChannel { operators: Vec<u32> }
+    mod resource { pub(super) struct CudaStateBuffers(pub u32); }
+    enum LifecycleStage { Launch }
+    fn catch_stage(_: &str, _: LifecycleStage, work: impl FnOnce() -> Result<(),CoreError>) -> Result<(),CoreError>{work()}
+    fn launch_kraus(_: &CudaContext,s:&resource::CudaStateBuffers,o:&resource::CudaStateBuffers,op:&u32,
+        _: &PreparedChannel, len:usize) -> Result<(),CoreError>{
+        assert_eq!((s.0,o.0,len),(10,20,2));
+        log(Event::Apply(*op,s.0,o.0))
+    }
+    fn device_norm(_: &CudaContext, s:&resource::CudaStateBuffers,c:&Handle,a:&Handle,len:usize)->Result<f32,CoreError>{
+        assert_eq!((s.0,c.0,a.0,len),(20,30,31,2));
+        norm(s.0)
+    }
+    mod kernels {
+        use super::*;
+        pub(super) fn launch_normalize_trajectory_state(_: &CudaContext, s:&resource::CudaStateBuffers, len:usize, f:f32)->Result<(),CoreError>{
+            assert_eq!((s.0,len),(20,2));
+            log(Event::Scale(s.0,f.to_bits()))
+        }
+    }
+    @CUDA@
+    pub(super) fn run(mut seed: u64) -> (Result<(),CoreError>,bool,u64) {
+        let (mut s,mut o)=(resource::CudaStateBuffers(10),resource::CudaStateBuffers(20));
+        let c=PreparedChannel { operators:vec![0,1,2,3] };
+        let result=apply_channel(&CudaContext,&mut s,&mut o,&Handle(30),&Handle(31),&c,2,&mut [99.;6],&mut seed);
+        assert_eq!(s.0+o.0,30);
+        (result,s.0==20,seed)
+    }
+}
+
+fn main() {
+    let scale=((1.0 / f64::from(0.75f32).sqrt()) as f32).to_bits();
+    for (is_metal,run) in [(true,metal::run as fn(u64)->_), (false,cuda::run as fn(u64)->_)] {
+        let mut expected=Vec::new();
+        for op in 0..4 { expected.push(Event::Apply(op,10,20)); expected.push(Event::Norm(20)); }
+        expected.push(Event::Apply(2,10,20));
+        if is_metal { expected.push(Event::Norm(20)); }
+        expected.push(Event::Scale(20,scale));
+        M.set(Mock::default());
+        let (result, committed, rng): (Result<(),CoreError>,bool,u64) = run(SEED);
+        assert_eq!(result,Ok(())); assert!(committed); assert_eq!(rng,1<<62);
+        M.with_borrow(|m| assert_eq!(m.trace,expected));
+        for fail in 1..=expected.len() {
+            M.set(Mock{fail:Some(fail),..Mock::default()});
+            let (result, committed, rng): (Result<(),CoreError>,bool,u64) = run(SEED);
+            assert_eq!(result,Err(CoreError::Injected)); assert!(!committed);
+            assert_eq!(rng,if fail<9 {SEED}else{1<<62});
+            M.with_borrow(|m| assert_eq!(m.trace,expected[..fail]));
+        }
+        for invalid in [f32::INFINITY, f32::NAN, -0.25] {
+            M.set(Mock { first_weight: Some(invalid), ..Mock::default() });
+            let (result, committed, rng) = run(SEED);
+            assert!(matches!(result,Err(CoreError::BackendExecutionFailed(_))));
+            assert!(!committed); assert_eq!(rng,SEED);
+            M.with_borrow(|m| assert_eq!(m.trace.len(),if is_metal {2}else{8}));
+        }
+        println!("{} strict boundary w=(0,1/4,3/4,0), 4 norm visits, branch 2, {} faults no commit",if is_metal {"Metal"}else{"CUDA"},expected.len());
+    }
+    // Deliberately disagree with the saved 3/4 weight, keeping the re-read valid.
+    M.set(Mock{norm_remeasure:Some(0.25),..Mock::default()});
+    let (result,committed,rng)=metal::run(SEED);
+    assert_eq!(result,Ok(())); assert!(committed); assert_eq!(rng,1<<62);
+    M.with_borrow(|m| assert_eq!(m.trace.last(),Some(&Event::Scale(20,2.0f32.to_bits())),
+        "Metal normalization uses the fresh weight"));
+    println!("Metal fresh norm=1/4 replaces saved 3/4 for normalization (scale=2)");
+    M.set(Mock{norm_remeasure:Some(0.0),..Mock::default()});
+    let (result,committed,rng)=metal::run(SEED);
+    assert!(matches!(result,Err(CoreError::BackendExecutionFailed(_)))); assert!(!committed); assert_eq!(rng,1<<62);
+    M.with_borrow(|m| assert_eq!(m.trace.last(),Some(&Event::Norm(20))));
+}

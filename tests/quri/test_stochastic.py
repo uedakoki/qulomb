@@ -22,6 +22,7 @@ from qulomb_quri import (
     create_stochastic_vector_sampler,
     create_stochastic_vector_state_sampler,
 )
+from qulomb_quri._density_noise import _scheduled_noise
 from quri_parts.circuit import QuantumCircuit
 from quri_parts.circuit.noise import (
     AmplitudeDampingNoise,
@@ -307,16 +308,13 @@ def test_stochastic_sampler_preserves_direct_then_interval_noise_order() -> None
     assert counts.get(1, 0) / shots == pytest.approx(0.5, abs=0.03)
 
 
-def test_quri_measurement_noise_resolves_only_at_readout(measurement_noise_case) -> None:
+def test_measurement_noise_uses_final_native_boundary(measurement_noise_case) -> None:
     circuit, model, expected_targets, _ = measurement_noise_case
-    resolver = model.noises_for_circuit()
-    for gate in circuit.gates:
-        qubits = tuple(gate.control_indices) + tuple(gate.target_indices)
-        assert not resolver.noises_for_depth(qubits, circuit)
-        assert not resolver.noises_for_gate(gate, circuit)
-
-    pairs = resolver.noises_for_depth((0, 1), circuit)
-    assert sorted(tuple(targets) for targets, _ in pairs) == [(q,) for q in expected_targets]
+    scheduled = _scheduled_noise(model, circuit, qubit_count=2)
+    # These fixtures contain only retained gates or the empty circuit.
+    assert sorted((boundary, targets) for boundary, targets, _ in scheduled) == [
+        (len(circuit.gates), (q,)) for q in expected_targets
+    ]
 
 
 @pytest.mark.parametrize(

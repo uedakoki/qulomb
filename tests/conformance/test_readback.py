@@ -121,7 +121,8 @@ def test_supported_backend_prepared_state_reuse_never_requests_full_readback(
         assert prepared._accounting() == initial_accounting
         value, _, transfer_bytes, _, _ = prepared._single_term_z_expectation((0,))
         assert value == -1
-        assert transfer_bytes == (0 if supported_backend.name.startswith("cpu") else 4)
+        scalar_bytes = 8 if supported_backend.precision is Precision.F64 else 4
+        assert transfer_bytes == (0 if supported_backend.name.startswith("cpu") else scalar_bytes)
         after = prepared._accounting()
         prepared._run_no_readback()
         assert prepared._accounting() == after

@@ -6,9 +6,9 @@ use cubecl::prelude::*;
 
 #[cube(launch_unchecked, address_type = "dynamic")]
 /// Initialize an `N x N` density matrix to a computational basis state.
-pub fn initialize_density_kernel(
-    re: &mut [f32],
-    im: &mut [f32],
+pub fn initialize_density_kernel<F: Float>(
+    re: &mut [F],
+    im: &mut [F],
     len: usize,
     basis_index: usize,
     initialize_basis: u32,
@@ -25,20 +25,20 @@ pub fn initialize_density_kernel(
     if initialize_basis != 0u32 {
         basis = basis_index;
     }
-    re[index] = 0.0;
-    im[index] = 0.0;
+    re[index] = F::new(0.0_f32);
+    im[index] = F::new(0.0_f32);
     if row == basis && column == basis {
-        re[index] = 1.0;
+        re[index] = F::new(1.0_f32);
     }
 }
 
 #[cube(launch_unchecked, address_type = "dynamic")]
 /// Form the row-major outer product `|state><state|` in separate output planes.
-pub fn pure_state_density_kernel(
-    state_re: &[f32],
-    state_im: &[f32],
-    rho_re: &mut [f32],
-    rho_im: &mut [f32],
+pub fn pure_state_density_kernel<F: Float>(
+    state_re: &[F],
+    state_im: &[F],
+    rho_re: &mut [F],
+    rho_im: &mut [F],
     len: usize,
 ) {
     let index = ABSOLUTE_POS;
@@ -58,7 +58,7 @@ pub fn pure_state_density_kernel(
 
 #[cube(launch_unchecked, address_type = "dynamic")]
 /// Conjugate an `N x N` density matrix by negating its imaginary plane.
-pub fn conjugate_density_imaginary_kernel(im: &mut [f32], matrix_len: usize) {
+pub fn conjugate_density_imaginary_kernel<F: Float>(im: &mut [F], matrix_len: usize) {
     let index = ABSOLUTE_POS;
     if index >= matrix_len {
         terminate!();
@@ -90,18 +90,19 @@ fn replace_density_local_bits(
 
 #[cube(launch_unchecked, address_type = "dynamic")]
 /// Apply a Kraus channel to a row-major density matrix into separate output planes.
-pub fn kraus_density_kernel(
-    input_re: &[f32],
-    input_im: &[f32],
-    output_re: &mut [f32],
-    output_im: &mut [f32],
+pub fn kraus_density_kernel<F: Float>(
+    input_re: &[F],
+    input_im: &[F],
+    output_re: &mut [F],
+    output_im: &mut [F],
     targets: &[u32],
-    kraus_re: &[f32],
-    kraus_im: &[f32],
+    kraus_re: &[F],
+    kraus_im: &[F],
     len: usize,
     arity: usize,
     dimension: usize,
     operator_count: usize,
+    #[comptime] accumulate: bool,
 ) {
     let index = ABSOLUTE_POS;
     if index >= len * len {
@@ -120,8 +121,8 @@ pub fn kraus_density_kernel(
         position += 1usize;
     }
 
-    let mut sum_re = 0.0;
-    let mut sum_im = 0.0;
+    let mut sum_re = F::new(0.0_f32);
+    let mut sum_im = F::new(0.0_f32);
     let operator_stride = dimension * dimension;
     let mut operator = 0usize;
     while operator < operator_count {
@@ -155,13 +156,18 @@ pub fn kraus_density_kernel(
         operator += 1usize;
     }
 
-    output_re[index] = sum_re;
-    output_im[index] = sum_im;
+    if accumulate {
+        output_re[index] += sum_re;
+        output_im[index] += sum_im;
+    } else {
+        output_re[index] = sum_re;
+        output_im[index] = sum_im;
+    }
 }
 
 #[cube(launch_unchecked, address_type = "dynamic")]
 /// Extract the real diagonal of a row-major density matrix.
-pub fn density_diagonal_kernel(rho_re: &[f32], diagonal: &mut [f32], len: usize) {
+pub fn density_diagonal_kernel<F: Float>(rho_re: &[F], diagonal: &mut [F], len: usize) {
     let index = ABSOLUTE_POS;
     if index >= len {
         terminate!();
@@ -171,10 +177,10 @@ pub fn density_diagonal_kernel(rho_re: &[f32], diagonal: &mut [f32], len: usize)
 
 #[cube(launch_unchecked, address_type = "dynamic")]
 /// Compute one real contribution per basis index for an arbitrary Pauli string.
-pub fn density_pauli_contributions_kernel(
-    rho_re: &[f32],
-    rho_im: &[f32],
-    contributions: &mut [f32],
+pub fn density_pauli_contributions_kernel<F: Float>(
+    rho_re: &[F],
+    rho_im: &[F],
+    contributions: &mut [F],
     flip_mask_low: u32,
     flip_mask_high: u32,
     parity_mask_low: u32,
@@ -195,10 +201,10 @@ pub fn density_pauli_contributions_kernel(
     parity = parity ^ (parity >> 4);
     parity = parity ^ (parity >> 2);
     parity = parity ^ (parity >> 1);
-    let sign = select((parity & 1u32) == 0u32, 1.0, -1.0);
+    let sign = select((parity & 1u32) == 0u32, F::new(1.0_f32), F::new(-1.0_f32));
 
-    let mut phase_re = 0.0;
-    let mut phase_im = 0.0;
+    let mut phase_re = F::new(0.0_f32);
+    let mut phase_im = F::new(0.0_f32);
     let y_phase = y_count_mod_four % 4usize;
     if y_phase == 0usize {
         phase_re = sign;

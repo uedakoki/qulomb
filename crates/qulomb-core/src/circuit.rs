@@ -937,6 +937,92 @@ fn validate_pauli_targets(
     Ok(())
 }
 
+#[cfg(kani)]
+#[kani::proof]
+#[kani::unwind(64)] // Include the diagnostic string comparisons.
+fn measurement_checks_pairs_in_order() {
+    let [q0, c0, q1, c1]: [usize; 4] = kani::any();
+    let gate = Gate::Measurement {
+        targets: vec![q0, q1],
+        cbits: vec![c0, c1],
+    };
+    let actual = validate_gate(3, 3, &gate);
+    const CLASSICAL_RANGE: &str = "measurement classical bit out of range";
+    const DUPLICATE: &str = "measurement targets and cbits must be unique";
+    if q0 >= 3 {
+        assert!(matches!(actual, Err(CoreError::QubitOutOfRange(q)) if q == q0));
+        kani::cover!(c0 >= 3, "first qubit out of range before classical bit");
+    } else if c0 >= 3 {
+        assert!(matches!(
+            actual,
+            Err(CoreError::InvalidInput(CLASSICAL_RANGE))
+        ));
+        kani::cover!(q1 == q0, "first classical range before second duplicate");
+    } else if q0 == q1 || c0 == c1 {
+        assert!(matches!(actual, Err(CoreError::InvalidInput(DUPLICATE))));
+        kani::cover!(q0 == q1 && c1 != c0 && c1 < 3, "duplicate qubit only");
+        kani::cover!(
+            c0 == c1 && q1 != q0 && q1 < 3,
+            "duplicate classical bit only"
+        );
+        kani::cover!(c0 == c1 && q1 >= 3, "duplicate before qubit range");
+    } else if q1 >= 3 {
+        assert!(matches!(actual, Err(CoreError::QubitOutOfRange(q)) if q == q1));
+        kani::cover!(c1 >= 3, "second qubit out of range before classical bit");
+    } else if c1 >= 3 {
+        assert!(matches!(
+            actual,
+            Err(CoreError::InvalidInput(CLASSICAL_RANGE))
+        ));
+        kani::cover!(true, "second classical bit out of range");
+    } else {
+        assert!(actual.is_ok());
+        kani::cover!(true, "two valid pairs");
+    }
+}
+
+#[cfg(kani)]
+#[kani::proof]
+#[kani::unwind(20)] // Include the diagnostic string comparisons.
+fn scalar_angle_gate_validation_keeps_target_and_parameter_order() {
+    let n: usize = kani::any();
+    let target: Option<usize> = kani::any();
+    let parameter_count: usize = kani::any();
+    let angles: [f64; 3] = kani::any();
+    kani::assume(n > 0 && n < usize::BITS as usize);
+    kani::assume((1..=3).contains(&parameter_count));
+
+    let names = ["first", "second", "third"];
+    let parameters = std::array::from_fn::<_, 3, _>(|i| (names[i], angles[i]));
+    let actual = validate_scalar_gate(n, target, &parameters[..parameter_count]);
+
+    // Compare the classifier to the binary64 encoding, not the production
+    // is_finite predicate. Invalid inputs must name their first failing field.
+    let nonfinite = |i: usize| ((angles[i].to_bits() >> 52) & 0x7ff) == 0x7ff;
+    if let Some(target) = target.filter(|&target| target >= n) {
+        assert_eq!(actual, Err(CoreError::QubitOutOfRange(target)));
+        kani::cover!(nonfinite(0));
+    } else {
+        let expected = if nonfinite(0) {
+            Some(names[0])
+        } else if parameter_count >= 2 && nonfinite(1) {
+            Some(names[1])
+        } else if parameter_count == 3 && nonfinite(2) {
+            Some(names[2])
+        } else {
+            None
+        };
+        assert_eq!(
+            actual,
+            expected.map_or(Ok(()), |p| Err(CoreError::InvalidGateParameter(p)))
+        );
+        kani::cover!(target.is_none() && nonfinite(0));
+        kani::cover!(parameter_count == 3 && !nonfinite(0) && nonfinite(1) && nonfinite(2));
+        kani::cover!(parameter_count == 3 && !nonfinite(0) && !nonfinite(1) && nonfinite(2));
+        kani::cover!(parameter_count == 3 && angles == [f64::MAX; 3]);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{CircuitBuilder, CoreError};

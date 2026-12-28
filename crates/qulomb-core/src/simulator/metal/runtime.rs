@@ -65,9 +65,9 @@ pub(super) fn enter_lifecycle_allocation(lifecycle: &mut Option<&mut MetalExecut
     }
 }
 
-pub(super) fn launch_kernel<F>(message: &'static str, launch: F) -> Result<(), CoreError>
+pub(super) fn launch_kernel<T, F>(message: &'static str, launch: F) -> Result<T, CoreError>
 where
-    F: FnOnce(),
+    F: FnOnce() -> T,
 {
     catch_unwind(AssertUnwindSafe(launch)).map_err(|_| backend_panic_error(message))
 }

@@ -10,7 +10,10 @@ use qulomb_core::{
         sample_compact_counts_with_metrics, sample_counts_with_metrics,
         single_term_z_expectation_with_options, InitialState, RunOptions,
     },
-    simulator::{compact_counts::decode_dense_sample_counts, Pauli},
+    simulator::{
+        compact_counts::{decode_dense_sample_counts, encode_dense_sample_counts},
+        Pauli,
+    },
     statevector::{Precision, StateVector, StateVectorParts},
 };
 
@@ -32,11 +35,15 @@ fn assert_expectations_close(actual: &[f64], expected: &[f64], tolerance: f64) {
     }
 }
 
-fn assert_cpu_prepared_metrics(result: &qulomb_core::simulator::PreparedReductionResult) {
+fn assert_cpu_prepared_metrics(
+    result: &qulomb_core::simulator::PreparedReductionResult,
+    dispatches: usize,
+    temporary_bytes: usize,
+) {
     assert_eq!(result.host_device_transfer_seconds, 0.0);
     assert_eq!(result.host_device_transfer_bytes, 0);
-    assert_eq!(result.reduction_dispatch_count, 0);
-    assert_eq!(result.temporary_buffer_bytes, 0);
+    assert_eq!(result.reduction_dispatch_count, dispatches);
+    assert_eq!(result.temporary_buffer_bytes, temporary_bytes);
 }
 
 #[test]
@@ -97,6 +104,50 @@ fn prepared_cpu_f64_state_reuses_one_handle_without_readback() {
 }
 
 #[test]
+fn concurrent_cpu_runs_preserve_gate_order_and_independent_prepared_states() {
+    let mut builder = CircuitBuilder::new(2).unwrap();
+    for _ in 0..64 {
+        builder.cnot(0, 1).unwrap();
+        builder.cnot(1, 0).unwrap();
+    }
+    let circuit = builder.build().unwrap();
+    let inputs = [(1, 2, [1.0, -1.0]), (2, 3, [-1.0, -1.0])];
+    let start = std::sync::Barrier::new(inputs.len());
+    for precision in [Precision::F32, Precision::F64] {
+        std::thread::scope(|scope| {
+            for (basis, output, expected_z) in inputs {
+                let circuit = &circuit;
+                let start = &start;
+                scope.spawn(move || {
+                    let options = RunOptions {
+                        precision,
+                        initial_state: InitialState::Basis(basis),
+                    };
+                    start.wait();
+                    let state = run_with_options(circuit, options).unwrap();
+                    let mut prepared = prepare_state(circuit, options, true).unwrap();
+                    let z = prepared
+                        .multi_term_z_expectations(&[vec![0], vec![1]])
+                        .unwrap();
+
+                    let mut expected = [0.0_f32; 4];
+                    expected[output] = 1.0;
+                    match precision {
+                        Precision::F32 => assert_state_close(&state, &expected, &[0.0; 4]),
+                        Precision::F64 => {
+                            let (re, im) = f64_parts(&state);
+                            assert_eq!(re, expected.map(f64::from));
+                            assert_eq!(im, [0.0; 4]);
+                        }
+                    }
+                    assert_eq!(z.values, expected_z);
+                });
+            }
+        });
+    }
+}
+
+#[test]
 fn prepared_cpu_reductions_reuse_basis_state_and_preserve_order() {
     let mut builder = CircuitBuilder::new(2).unwrap();
     builder.h(0).unwrap();
@@ -123,18 +174,18 @@ fn prepared_cpu_reductions_reuse_basis_state_and_preserve_order() {
     let second = prepared.single_term_z_expectation(&[0]).unwrap();
     assert_expectations_close(&first.values, &[single_oracle], 1e-6);
     assert_expectations_close(&second.values, &[single_oracle], 1e-6);
-    assert_cpu_prepared_metrics(&first);
-    assert_cpu_prepared_metrics(&second);
+    assert_cpu_prepared_metrics(&first, 1, 20);
+    assert_cpu_prepared_metrics(&second, 1, 20);
 
     let z = prepared.multi_term_z_expectations(&z_terms).unwrap();
     assert_expectations_close(&z.values, &z_oracle, 1e-6);
     assert_eq!(z.values[0], z.values[2]);
-    assert_cpu_prepared_metrics(&z);
+    assert_cpu_prepared_metrics(&z, 1, 20 * z_terms.len());
 
     let pauli = prepared.general_pauli_expectations(&pauli_terms).unwrap();
     assert_expectations_close(&pauli.values, &pauli_oracle, 1e-6);
     assert_eq!(pauli.values[0], pauli.values[2]);
-    assert_cpu_prepared_metrics(&pauli);
+    assert_cpu_prepared_metrics(&pauli, 1, 20 * pauli_terms.len());
 
     let accounting = prepared.accounting().unwrap();
     let payload_bytes = (2 + z_terms.len() + pauli_terms.len()) * std::mem::size_of::<f32>();
@@ -203,9 +254,9 @@ fn prepared_cpu_reductions_reuse_injected_f32_and_f64_states() {
     assert_expectations_close(&f64_single.values, &[f64_single_oracle], 1e-12);
     assert_expectations_close(&f64_z.values, &f64_z_oracle, 1e-12);
     assert_expectations_close(&f64_pauli.values, &f64_pauli_oracle, 1e-12);
-    assert_cpu_prepared_metrics(&f64_single);
-    assert_cpu_prepared_metrics(&f64_z);
-    assert_cpu_prepared_metrics(&f64_pauli);
+    assert_cpu_prepared_metrics(&f64_single, 1, 20);
+    assert_cpu_prepared_metrics(&f64_z, 1, 20 * z_terms.len());
+    assert_cpu_prepared_metrics(&f64_pauli, 1, 20 * pauli_terms.len());
 }
 
 #[test]
@@ -270,20 +321,20 @@ fn prepared_cpu_marginal_probabilities_preserve_subset_order_and_reuse_state() {
 
     let marginal = prepared.marginal_probabilities(&[2, 0]).unwrap();
     assert_expectations_close(&marginal.values, &[0.0, 0.75, 0.25, 0.0], 1e-12);
-    assert_cpu_prepared_metrics(&marginal);
+    assert_cpu_prepared_metrics(&marginal, 1, 8);
 
     let empty = prepared.marginal_probabilities(&[]).unwrap();
     assert_expectations_close(&empty.values, &[1.0], 1e-12);
-    assert_cpu_prepared_metrics(&empty);
+    assert_cpu_prepared_metrics(&empty, 0, 0);
 
     let accounting = prepared.accounting().unwrap();
     assert_eq!(
         accounting.estimated_readback_bytes,
-        5 * std::mem::size_of::<f32>()
+        5 * std::mem::size_of::<f64>()
     );
     assert_eq!(
         accounting.actual_readback_bytes,
-        5 * std::mem::size_of::<f32>()
+        5 * std::mem::size_of::<f64>()
     );
 }
 
@@ -699,6 +750,40 @@ fn general_pauli_expectations_support_mixed_terms_order_and_duplicates() {
     assert_eq!(expectations.len(), terms.len());
     for (actual, expected) in expectations.iter().zip([1.0, 1.0, 1.0, 0.0, 1.0]) {
         assert!((actual - expected).abs() <= 1e-5);
+    }
+}
+
+#[test]
+fn general_pauli_expectations_cover_all_257_terms_in_both_precisions() {
+    let circuit = empty_circuit(1);
+    let terms: Vec<_> = [Pauli::X, Pauli::Y, Pauli::Z]
+        .into_iter()
+        .cycle()
+        .take(257)
+        .map(|pauli| vec![(pauli, 0)])
+        .collect();
+    let expected: Vec<_> = [4.0 / 9.0, -8.0 / 9.0, -1.0 / 9.0]
+        .into_iter()
+        .cycle()
+        .take(terms.len())
+        .collect();
+    for (precision, tolerance) in [(Precision::F32, 1e-6), (Precision::F64, 1e-12)] {
+        let initial_state = match precision {
+            Precision::F32 => InitialState::F32StateVector {
+                re: &[2.0 / 3.0, 1.0 / 3.0],
+                im: &[0.0, -2.0 / 3.0],
+            },
+            Precision::F64 => InitialState::F64StateVector {
+                re: &[2.0 / 3.0, 1.0 / 3.0],
+                im: &[0.0, -2.0 / 3.0],
+            },
+        };
+        let options = RunOptions {
+            precision,
+            initial_state,
+        };
+        let actual = general_pauli_expectations_with_options(&circuit, &terms, options).unwrap();
+        assert_expectations_close(&actual, &expected, tolerance);
     }
 }
 
@@ -1477,15 +1562,22 @@ fn cpu_native_compact_sample_counts_decode_to_the_dense_result() {
     bell_builder.h(0).unwrap();
     bell_builder.cnot(0, 1).unwrap();
     let bell = bell_builder.build().unwrap();
-    let dense = sample_counts_with_metrics(&bell, 256, 123).unwrap();
-    let compact = sample_compact_counts_with_metrics(&bell, 256, 123).unwrap();
+    for (shots, expected_entries) in [(0, 0), (256, 2)] {
+        let dense = sample_counts_with_metrics(&bell, shots, 123).unwrap();
+        let compact = sample_compact_counts_with_metrics(&bell, shots, 123).unwrap();
 
-    assert_eq!(
-        decode_dense_sample_counts(&compact.payload, 2, Precision::F32, 256).unwrap(),
-        dense.counts
-    );
-    assert_eq!(compact.host_device_transfer_seconds, 0.0);
-    assert_eq!(compact.host_device_transfer_bytes, 0);
+        assert_eq!(compact.payload_entry_count, expected_entries);
+        assert_eq!(
+            compact.payload,
+            encode_dense_sample_counts(2, Precision::F32, shots, &dense.counts).unwrap()
+        );
+        assert_eq!(
+            decode_dense_sample_counts(&compact.payload, 2, Precision::F32, shots).unwrap(),
+            dense.counts
+        );
+        assert_eq!(compact.host_device_transfer_seconds, 0.0);
+        assert_eq!(compact.host_device_transfer_bytes, 0);
+    }
 }
 
 #[test]

@@ -13,6 +13,7 @@ from ._native import (
     NativeDensitySimulator,
     NativeSimulator,
     cuda_feature_enabled,
+    vulkan_feature_enabled,
 )
 from ._prepared_state import _PreparedState
 from ._protocols import Device, InitialStateKind, InitialStateSpec, Precision
@@ -93,28 +94,31 @@ def _normalize_density_initial_state(
 class Simulator:
     """Simulator bound to an explicit device and precision, with no fallback.
 
-    CPU, Metal, and CUDA officially support `f32`. CUDA requires a CUDA-enabled
-    build. CPU `f64` is experimental. Metal / CUDA `f64` are unsupported. Availability is checked
-    separately from support; see the
+    CPU, CUDA and Vulkan support `f32` and `f64` statevectors on capable devices.
+    Metal supports `f32`. Linux CUDA and Vulkan require the corresponding build
+    feature. Set `QULOMB_VULKAN_ADAPTER` to the exact physical GPU name.
+    See the
     [backend contract](https://github.com/uedakoki/qulomb/blob/main/docs/api_reference.md).
     """
 
     def __init__(self, device: Device | str, precision: Precision | str = Precision.F32) -> None:
-        """Create a simulator for explicit `cpu`, `metal`, or `cuda` execution."""
+        """Create a simulator for explicit `cpu`, `metal`, `cuda`, or `vulkan` execution."""
         try:
             self._device = Device(device)
         except (TypeError, ValueError) as exc:
             raise UnsupportedDeviceError(f"unsupported device: {device}") from exc
+        if (self._device is Device.CUDA and not cuda_feature_enabled()) or (
+            self._device is Device.VULKAN and not vulkan_feature_enabled()
+        ):
+            raise UnsupportedDeviceError(
+                f"unsupported device: {self._device.value}",
+                error_code="unsupported_capability",
+                category="unsupported",
+            )
         try:
             self._precision = Precision(precision)
         except (TypeError, ValueError) as exc:
             raise UnsupportedCapabilityError(f"unsupported precision: {precision}") from exc
-        if self._device is Device.CUDA and not cuda_feature_enabled():
-            raise UnsupportedDeviceError(
-                "unsupported device: cuda",
-                error_code="unsupported_capability",
-                category="unsupported",
-            )
         try:
             self._native = NativeSimulator(self._device.value, self._precision.value)
         except (RuntimeError, MemoryError, ValueError) as exc:
@@ -241,6 +245,19 @@ class Simulator:
         except (RuntimeError, MemoryError, ValueError) as exc:
             _raise_public_native_error(exc)
 
+    def _estimate_batch(
+        self, rows: list[tuple[Circuit | None, tuple[tuple[tuple[str, int], ...], ...]]]
+    ) -> list[list[float]]:
+        """Reduce ordered circuit rows, reusing the preceding state for None."""
+        native_rows = [
+            (None if circuit is None else _native_circuit(circuit), terms)
+            for circuit, terms in rows
+        ]
+        try:
+            return self._native.estimate_batch(native_rows)
+        except (RuntimeError, MemoryError, ValueError) as exc:
+            _raise_public_native_error(exc)
+
     def _prepare_state(
         self,
         circuit: Circuit,
@@ -263,6 +280,20 @@ class Simulator:
             native_state,
             metal_n_qubits=(circuit._n_qubits if self._device is Device.METAL else None),
         )
+
+    def _prepare_overlap_bra(
+        self, ket: _PreparedState, circuit: Circuit, initial_state: object
+    ) -> _PreparedState:
+        """Account for the retained ket before allocating the bra on its device."""
+        native_circuit = _native_circuit(circuit)
+        initial_state_spec = self._prepare_initial_state(circuit, initial_state)
+        try:
+            native_state = ket._native.prepare_overlap_bra(
+                self._native, native_circuit, *initial_state_spec.native_args()
+            )
+        except (RuntimeError, MemoryError, ValueError) as exc:
+            _raise_public_native_error(exc)
+        return _PreparedState(native_state)
 
     def _run_with_gate_fusion(
         self,
@@ -290,7 +321,7 @@ class Simulator:
     ) -> tuple[np.ndarray, float]:
         """Execute `circuit` and return probabilities with transfer timing."""
         native_circuit = _native_circuit(circuit)
-        if self._precision is Precision.F64:
+        if self._device is Device.CPU and self._precision is Precision.F64:
             state = self.run(circuit, initial_state)
             return state.probabilities(), state._host_device_transfer_seconds()
         initial_state_spec = self._prepare_initial_state(circuit, initial_state)

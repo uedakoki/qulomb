@@ -1,0 +1,53 @@
+// CPU-only execution of extracted GPU per-lane code; no backend/device is opened.
+macro_rules! terminate { () => { return }; }
+@KERNELS@
+
+fn apply_half_identity(real: &mut [f32; 2], imag: &mut [f32; 2]) {
+    let mut out_re = [0.0; 2];
+    let mut out_im = [0.0; 2];
+    for i in 0..2 {
+        apply_kraus_statevector_kernel(
+            i, real, imag, &mut out_re, &mut out_im, &[0.5, 0.0, 0.0, 0.5],
+            &[0.0; 4], &[0], 2, 2, 1,
+        );
+    }
+    // This fixture explicitly selects the I/2 term, whose ideal mass is
+    // 1/4. The existing host probe checks the actual branch selector.
+    let p = out_re.iter().zip(out_im).map(|(&x, y)| x*x + y*y).sum::<f32>();
+    assert!((p - 0.25).abs() < 2e-7, "sampled norm before normalization");
+    let inverse = (1.0 / f64::from(p).sqrt()) as f32;
+    for i in 0..2 {
+        normalize_trajectory_state_kernel(i, &mut out_re, &mut out_im, 2, inverse);
+    }
+    *real = out_re;
+    *imag = out_im;
+}
+
+fn main() {
+    // Global phase times |+i>, using only exactly representable input words.
+    let mut real = [0.5, -0.5];
+    let mut imag = [0.5, 0.5];
+    apply_half_identity(&mut real, &mut imag);
+    // Independent S† then H interlude. Exact stock state is basis zero;
+    // reversing only the normalizer's imaginary sign gives basis one.
+    let after_sdag_re = [real[0], imag[1]];
+    let after_sdag_im = [imag[0], -real[1]];
+    let h = |parts: [f32; 2]| {
+        let s = std::f32::consts::FRAC_1_SQRT_2;
+        [(parts[0]+parts[1])*s, (parts[0]-parts[1])*s]
+    };
+    real = h(after_sdag_re);
+    imag = h(after_sdag_im);
+    apply_half_identity(&mut real, &mut imag);
+
+    let mut tree = [0.0; 4];
+    for i in 0..2 {
+        trajectory_probability_tree_leaves_kernel(i, &real, &imag, &mut tree, 2);
+    }
+    trajectory_probability_tree_level_kernel(0, &mut tree, 1, 1);
+    let mut outcome = [u64::MAX];
+    sample_trajectory_outcome_kernel(0, &tree, &mut outcome, 2, 0.5);
+    assert!((tree[1] - 1.0).abs() < 2e-7, "normalization-only test must stay green");
+    println!("normalized mass near 1; actual terminal key {}", outcome[0]);
+    assert_eq!(outcome[0], 0, "normalized phase must survive to the public basis key");
+}

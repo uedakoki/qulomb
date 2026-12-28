@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import cast
 
 import numpy as np
+from numpy.typing import ArrayLike
 from qulomb import Circuit, Precision, Simulator, UnsupportedCapabilityError
 from quri_parts.core.state import CircuitQuantumState, QuantumStateVector
 
@@ -12,7 +14,67 @@ from ._types import CircuitLike
 from .convert import convert_circuit
 from .errors import UnsupportedStateError
 
-__all__ = ["evaluate_state_to_vector"]
+__all__ = ["evaluate_state_to_vector", "get_marginal_probability", "run_circuit"]
+
+
+def _copy_initial_state(vector: ArrayLike, precision: Precision | str) -> np.ndarray:
+    try:
+        normalized_precision = Precision(precision)
+    except (TypeError, ValueError) as exc:
+        raise UnsupportedCapabilityError(f"unsupported precision: {precision}") from exc
+    dtype = np.complex64 if normalized_precision is Precision.F32 else np.complex128
+    return np.array(vector, dtype=dtype, order="C", copy=True)
+
+
+def run_circuit(
+    circuit: CircuitLike,
+    init_state: ArrayLike,
+    *,
+    device: str,
+    precision: Precision | str = "f32",
+) -> np.ndarray:
+    """Apply a QURI circuit to a copy of the initial amplitudes.
+
+    The input must be a normalized vector of length ``2**circuit.qubit_count``
+    after conversion to the requested precision. Return the raw amplitudes in
+    that precision, with qubit zero as the least significant bit. Native
+    validation and backend errors propagate without fallback.
+    """
+    converted = convert_circuit(circuit)
+    initial = _copy_initial_state(init_state, precision)
+    simulator = Simulator(device=device, precision=precision)
+    return simulator.run(converted, initial_state=initial).to_numpy()
+
+
+def get_marginal_probability(state_vector: ArrayLike, measured_values: Mapping[int, int]) -> float:
+    """Sum squared magnitudes matching the specified qubit outcomes.
+
+    Qubit zero is the least significant bit. An empty mapping returns the
+    total mass without normalization. Invalid vector shapes, qubit indices,
+    or outcomes other than integer zero and one raise ValueError.
+    """
+    vector = np.asarray(state_vector)
+    if vector.ndim != 1 or not vector.size or vector.size & (vector.size - 1):
+        raise ValueError("state_vector must be a vector of length 2**n")
+    width = vector.size.bit_length() - 1
+    selection: list[int | slice] = [slice(None)] * width
+    for qubit, value in measured_values.items():
+        if (
+            isinstance(qubit, bool)
+            or not isinstance(qubit, (int, np.integer))
+            or not 0 <= qubit < width
+        ):
+            raise ValueError(f"invalid qubit index: {qubit}")
+        if (
+            isinstance(value, bool)
+            or not isinstance(value, (int, np.integer))
+            or value not in (0, 1)
+        ):
+            raise ValueError(f"invalid outcome for qubit {qubit}: {value}")
+        selection[width - 1 - int(qubit)] = int(value)
+    matched = vector.reshape((2,) * width)[tuple(selection)]
+    amplitudes = np.asarray(matched, dtype=np.complex128)
+    return float(np.vdot(amplitudes, amplitudes).real)
 
 
 def _convert_state(
@@ -29,12 +91,7 @@ def _convert_state(
     if converted_circuit is None:
         converted_circuit = convert_circuit(cast(CircuitLike, quri_state.circuit))
     if isinstance(quri_state, QuantumStateVector):
-        try:
-            normalized_precision = Precision(precision)
-        except (TypeError, ValueError) as exc:
-            raise UnsupportedCapabilityError(f"unsupported precision: {precision}") from exc
-        dtype = np.complex64 if normalized_precision is Precision.F32 else np.complex128
-        initial_state = np.array(quri_state.vector, dtype=dtype, order="C", copy=True)
+        initial_state = _copy_initial_state(quri_state.vector, precision)
     else:
         initial_state = None
     return converted_circuit, initial_state
@@ -50,9 +107,9 @@ def evaluate_state_to_vector(
 
     Args:
         state: A circuit-backed state or a state vector with an optional circuit.
-        device: Qulomb execution device, such as ``"cpu"``, ``"metal"``, or ``"cuda"``.
+        device: Qulomb execution device, ``"cpu"``, ``"metal"``, ``"cuda"``, or ``"vulkan"``.
         precision: Native statevector precision. Defaults to ``"f32"``.
-            CUDA supports only ``"f32"`` when the backend is available.
+            Metal supports only ``"f32"``. CUDA and Vulkan require device support for ``"f64"``.
 
     Returns:
         A QURI ``QuantumStateVector`` containing the evaluated amplitudes and
