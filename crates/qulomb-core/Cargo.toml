@@ -48,7 +48,7 @@ required-features = ["metal"]
 [target.'cfg(target_os = "linux")'.dependencies]
 cudarc = { version = "0.19.7", optional = true, default-features = false, features = ["driver", "std", "fallback-dynamic-loading", "cuda-version-from-build-system", "fallback-latest"] }
 cubecl-wgpu = { version = "=0.11.4", optional = true, default-features = false, features = ["std", "spirv"] }
-wgpu = { version = "=30.0.2", optional = true, default-features = false, features = ["std", "vulkan"] }
+wgpu = { version = "=31.0.1", optional = true, default-features = false, features = ["std", "vulkan"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 libc = { version = "0.2", optional = true }
