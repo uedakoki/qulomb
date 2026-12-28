@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Python API &#8212; Qulomb 0.1.0a2</title>
+    <title>Python API &#8212; Qulomb</title>
   
   
   
@@ -39,7 +39,7 @@
 <link href="../_static/styles/pydata-sphinx-theme.css?digest=8878045cc6db502f8baf" rel="stylesheet" />
 
     <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=8f2a1f02" />
-    <link rel="stylesheet" type="text/css" href="../_static/site.css?v=fa61c066" />
+    <link rel="stylesheet" type="text/css" href="../_static/site.css?v=fa8b07a9" />
   
   <!-- So that users can add custom icons -->
   <script src="../_static/scripts/fontawesome.js?digest=8878045cc6db502f8baf"></script>
@@ -47,17 +47,17 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=8878045cc6db502f8baf" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?v=e1c0171c3bc4" />
 
-    <script src="../_static/documentation_options.js?v=1554bdd7"></script>
-    <script src="../_static/doctools.js?v=9bcbadda"></script>
-    <script src="../_static/sphinx_highlight.js?v=21b205211f30"></script>
+    <script src="../_static/documentation_options.js?v=862d901b"></script>
+    <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../_static/sphinx_highlight.js?v=e0054d2ad844"></script>
     <script>DOCUMENTATION_OPTIONS.pagename = 'api/index';</script>
-    <script src="../_static/site.js?v=4c1524f6"></script>
+    <script src="../_static/site.js?v=216b9c54"></script>
     <link rel="search" title="Search" href="../search.html" />
     <link rel="next" title="qulomb_quri" href="qulomb_quri.html" />
     <link rel="prev" title="Use Qulomb’s Python API directly" href="../guide.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.0a2" />
+  <meta name="docsearch:version" content="latest" />
   </head>
   
   
@@ -185,11 +185,12 @@
 <li class="toctree-l2"><a class="reference internal" href="qulomb.html"><code class="docutils literal notranslate"><span class="pre">qulomb</span></code></a></li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="../compatibility.html">Platforms and gates</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../compatibility.html">Support tables</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../benchmarks.html">Benchmarks</a></li>
 </ul>
 
 </nav>
-<div class="guide-version">Qulomb 0.1.0a2</div></div>
+<div class="guide-version">Qulomb latest</div></div>
     </div>
   
   
@@ -246,18 +247,20 @@
                   
   <section id="python-api-reference">
 <span id="python-api"></span><h1>Python API<a class="headerlink" href="#python-api-reference" title="Link to this heading">#</a></h1>
-<p>Follow each API name for signatures, defaults and exceptions in Qulomb 0.1.0a2.</p>
 <section id="adapter-api">
 <span id="quri-parts-backend"></span><h2>QURI Parts backend<a class="headerlink" href="#adapter-api" title="Link to this heading">#</a></h2>
-<p><a class="reference internal" href="../quri.html"><span class="std std-doc">Choosing a sampler or estimator</span></a> · <a class="reference internal" href="../gpu.html"><span class="std std-doc">GPU selection</span></a></p>
+<p><a class="reference internal" href="../quri.html"><span class="std std-doc">Samplers and estimators</span></a> · <a class="reference internal" href="../gpu.html"><span class="std std-doc">GPU selection</span></a></p>
 <ul class="simple">
 <li><p>Sample final states · <a class="reference internal" href="qulomb_quri.html#qulomb_quri.create_vector_sampler" title="qulomb_quri.create_vector_sampler"><code class="xref py py-func docutils literal notranslate"><span class="pre">create_vector_sampler()</span></code></a></p></li>
-<li><p>Estimate Pauli expectations · <a class="reference internal" href="qulomb_quri.html#qulomb_quri.create_vector_estimator" title="qulomb_quri.create_vector_estimator"><code class="xref py py-func docutils literal notranslate"><span class="pre">create_vector_estimator()</span></code></a></p></li>
-<li><p>Compute ideal weights · <a class="reference internal" href="qulomb_quri.html#qulomb_quri.create_vector_ideal_sampler" title="qulomb_quri.create_vector_ideal_sampler"><code class="xref py py-func docutils literal notranslate"><span class="pre">create_vector_ideal_sampler()</span></code></a></p></li>
+<li><p>Pauli expectations · <a class="reference internal" href="qulomb_quri.html#qulomb_quri.create_vector_estimator" title="qulomb_quri.create_vector_estimator"><code class="xref py py-func docutils literal notranslate"><span class="pre">create_vector_estimator()</span></code></a></p></li>
+<li><p>Expected counts · <a class="reference internal" href="qulomb_quri.html#qulomb_quri.create_vector_ideal_sampler" title="qulomb_quri.create_vector_ideal_sampler"><code class="xref py py-func docutils literal notranslate"><span class="pre">create_vector_ideal_sampler()</span></code></a></p></li>
 <li><p>Read classical bits · <a class="reference internal" href="qulomb_quri.html#qulomb_quri.create_shot_runner" title="qulomb_quri.create_shot_runner"><code class="xref py py-func docutils literal notranslate"><span class="pre">create_shot_runner()</span></code></a></p></li>
 <li><p>Sample with a density matrix · <a class="reference internal" href="qulomb_quri.html#qulomb_quri.create_density_matrix_sampler" title="qulomb_quri.create_density_matrix_sampler"><code class="xref py py-func docutils literal notranslate"><span class="pre">create_density_matrix_sampler()</span></code></a></p></li>
 <li><p>Sample noisy trajectories · <a class="reference internal" href="qulomb_quri.html#qulomb_quri.create_stochastic_vector_sampler" title="qulomb_quri.create_stochastic_vector_sampler"><code class="xref py py-func docutils literal notranslate"><span class="pre">create_stochastic_vector_sampler()</span></code></a></p></li>
 <li><p>Convert a circuit · <a class="reference internal" href="qulomb_quri.html#qulomb_quri.convert_circuit" title="qulomb_quri.convert_circuit"><code class="xref py py-func docutils literal notranslate"><span class="pre">convert_circuit()</span></code></a></p></li>
+<li><p>Circuit reuse · <a class="reference internal" href="qulomb_quri.html#qulomb_quri.compile_circuit" title="qulomb_quri.compile_circuit"><code class="xref py py-func docutils literal notranslate"><span class="pre">compile_circuit()</span></code></a></p></li>
+<li><p>Synchronous jobs · <a class="reference internal" href="qulomb_quri.html#qulomb_quri.QulombSamplingBackend" title="qulomb_quri.QulombSamplingBackend"><code class="xref py py-class docutils literal notranslate"><span class="pre">QulombSamplingBackend</span></code></a></p></li>
+<li><p>Marginal probabilities · <a class="reference internal" href="qulomb_quri.html#qulomb_quri.get_marginal_probability" title="qulomb_quri.get_marginal_probability"><code class="xref py py-func docutils literal notranslate"><span class="pre">get_marginal_probability()</span></code></a></p></li>
 </ul>
 </section>
 <section id="core-api">
@@ -289,7 +292,7 @@
 </tbody>
 </table>
 </div>
-<p><a class="reference internal" href="../guide.html"><span class="std std-doc">Metal examples</span></a></p>
+<p><a class="reference internal" href="../guide.html"><span class="std std-doc">Examples</span></a></p>
 </section>
 <section id="modules">
 <span id="module-reference"></span><h2>Module reference<a class="headerlink" href="#modules" title="Link to this heading">#</a></h2>
@@ -372,6 +375,20 @@
 <script defer src="../_static/scripts/pydata-sphinx-theme.js?v=e1c0171c3bc4"></script>
 
   <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item"><small><a href="../../THIRD_PARTY_NOTICES.txt">
+  Third-party licenses and notices
+</a></small></div>
+      
+    </div>
+  
+  
+  
+</div>
+
   </footer>
   </body>
 </html>

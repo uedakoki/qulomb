@@ -217,6 +217,26 @@ body :is(a,button,input,[tabindex]):focus-visible {
 .bd-sidebar-secondary .sidebar-secondary-item { padding: 0; border: 0; }
 .bd-sidebar-secondary .onthispage i { margin-right: .35rem; color: var(--muted); }
 .bd-toc-nav .nav.section-nav { margin: 0; padding: 0; }
+.bd-toc-nav .nav.section-nav ul.nav { display: flex; }
+.bd-toc-nav .toc-tools {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--paper);
+  padding-block: .35rem;
+}
+.bd-toc-nav .toc-filter {
+  width: 100%;
+  padding: .55rem .625rem;
+  font: 1rem/1.5 var(--sans);
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--muted);
+  border-radius: .375rem;
+}
+.toc-filter::placeholder { color: var(--muted); }
+.bd-toc-nav:has(.toc-filter) a { scroll-margin-top: 3.75rem; }
+.bd-toc-nav a.nav-link[aria-current] code { color: var(--accent); }
 .bd-toc-nav .nav.section-nav > li > a.nav-link {
   display: block;
   margin: 0;
@@ -295,6 +315,14 @@ body :is(a,button,input,[tabindex]):focus-visible {
 }
 .bd-article .sig .sig-name { color: var(--accent); }
 .bd-article img[src*="_images/"] { width: 100%; max-width: 42rem; margin-block: .5rem; }
+.bd-article .timing-plots {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: 1rem;
+  margin-block: 1rem;
+}
+.bd-article .timing-plots p { margin: 0; }
+#water-check img, #cuda-water img { max-width: 30rem; }
 /* Preserve the original plot colors and the circuit diagram’s own theme. */
 html[data-theme="dark"] .bd-content .bd-article img[src*="_images/"] {
   filter: none;
@@ -475,6 +503,7 @@ ul.search li p { margin: .25rem 0 .75rem; font-size: .92rem; line-height: 1.6; }
     box-shadow: 0 .5rem 1.5rem rgb(0 0 0 / 12%);
   }
   .outline-panel .onthispage { display: none; }
+  .outline-panel .toc-tools { top: -.625rem; }
   .outline-panel .bd-toc-nav .nav.section-nav > li > a.nav-link { padding-block: .65rem; }
   .outline-panel .bd-toc-nav a.nav-link:is(:hover,[aria-current]) { background: var(--selected); }
   .bd-container dialog[open] { background: var(--paper); color: var(--ink); padding: 1.5rem 1.2rem; }
@@ -530,7 +559,9 @@ ul.search li p { margin: .25rem 0 .75rem; font-size: .92rem; line-height: 1.6; }
   #start-here > h1 { font-size: 2.1rem; margin-bottom: .7rem; }
   #start-here > h1 + p { font-size: 1.065rem; }
   .bd-article p { line-height: 1.73; }
-  .bd-article .start-links p { gap: .4rem .8rem; }
+  .bd-article .start-links p { gap: 0 .9rem; }
+  .bd-article .start-links a { min-height: 2.5rem; }
+  html[data-theme] .bd-article .command pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   .start-links a { font-size: .84rem; }
   .start-links a::after { width: .8rem; }
   .command .copy-code span { position: absolute; clip-path: inset(50%); width: 1px; overflow: hidden; }

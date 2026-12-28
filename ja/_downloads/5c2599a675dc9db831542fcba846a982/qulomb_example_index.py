@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.12,<3.14"
-# dependencies = ["marimo==0.26.1", "qulomb[quri]==0.1.0a2", "quri-parts-core==0.28.0", "quri-parts-circuit==0.28.0", "quri-parts-rust==0.28.0"]
+# dependencies = ["marimo", "qulomb[quri]"]
 # ///
 
 import marimo
@@ -33,7 +33,7 @@ def _(mo):
         circuit.add_H_gate(0)
         circuit.add_CNOT_gate(0, 1)
 
-        sampler = create_vector_sampler(device="metal", seed=7)
+        sampler = create_vector_sampler(device="cpu", seed=7)
         counts = sampler(circuit, 1000)
         print(counts)
 

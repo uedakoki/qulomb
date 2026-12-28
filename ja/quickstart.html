@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>クイックスタート &#8212; Qulomb 0.1.0a2</title>
+    <title>クイックスタート &#8212; Qulomb</title>
   
   
   
@@ -39,7 +39,7 @@
 <link href="_static/styles/pydata-sphinx-theme.css?digest=8878045cc6db502f8baf" rel="stylesheet" />
 
     <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=8f2a1f02" />
-    <link rel="stylesheet" type="text/css" href="_static/site.css?v=fa61c066" />
+    <link rel="stylesheet" type="text/css" href="_static/site.css?v=fa8b07a9" />
   
   <!-- So that users can add custom icons -->
   <script src="_static/scripts/fontawesome.js?digest=8878045cc6db502f8baf"></script>
@@ -47,18 +47,18 @@
   <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=8878045cc6db502f8baf" />
 <link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?v=e1c0171c3bc4" />
 
-    <script src="_static/documentation_options.js?v=7963dfae"></script>
-    <script src="_static/doctools.js?v=9bcbadda"></script>
-    <script src="_static/sphinx_highlight.js?v=21b205211f30"></script>
+    <script src="_static/documentation_options.js?v=ea1af262"></script>
+    <script src="_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="_static/sphinx_highlight.js?v=e0054d2ad844"></script>
     <script src="_static/translations.js?v=4755f45a"></script>
     <script>DOCUMENTATION_OPTIONS.pagename = 'quickstart';</script>
-    <script src="_static/site.js?v=4c1524f6"></script>
+    <script src="_static/site.js?v=216b9c54"></script>
     <link rel="search" title="検索" href="search.html" />
     <link rel="next" title="インストール" href="install.html" />
     <link rel="prev" title="Qulomb" href="index.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="ja"/>
-  <meta name="docsearch:version" content="0.1.0a2" />
+  <meta name="docsearch:version" content="latest" />
   </head>
   
   
@@ -186,11 +186,12 @@
 <li class="toctree-l2"><a class="reference internal" href="api/qulomb.html"><code class="docutils literal notranslate"><span class="pre">qulomb</span></code></a></li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="compatibility.html">対応環境とゲート</a></li>
+<li class="toctree-l1"><a class="reference internal" href="compatibility.html">対応表（デバイス・ゲート）</a></li>
+<li class="toctree-l1"><a class="reference internal" href="benchmarks.html">ベンチマーク</a></li>
 </ul>
 
 </nav>
-<div class="guide-version">Qulomb 0.1.0a2</div></div>
+<div class="guide-version">Qulomb 最新版</div></div>
     </div>
   
   
@@ -247,19 +248,15 @@
                   
   <section id="quickstart">
 <span id="id1"></span><h1>クイックスタート<a class="headerlink" href="#quickstart" title="Link to this heading">#</a></h1>
-<p>Qulomb を QURI Parts のバックエンドとして使い、ベル状態の測定結果とパウリ演算子の期待値を求めます。
-<a class="reference internal" href="install.html"><span class="std std-doc">対応環境で仮想環境を有効にして</span></a>から、<code class="docutils literal notranslate"><span class="pre">quri</span></code> extra をインストールします。</p>
-<div class="highlight-sh notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span><span class="s1">'qulomb[quri]'</span>
+<p><a class="reference internal" href="install.html"><span class="std std-doc">仮想環境</span></a>に Qulomb と QURI Parts をインストールします。</p>
+<div class="highlight-sh notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>--upgrade<span class="w"> </span><span class="s1">'qulomb[quri]'</span>
 </pre></div>
 </div>
 <p><a class="reference download internal" download="" href="_downloads/74061f3c16790c0f5eac86dfe3f5987d/qulomb_example_quickstart.py"><code class="xref download docutils literal notranslate"><span class="pre">marimo</span> <span class="pre">ノートブックをダウンロード</span></code></a> · <a class="reference internal" href="install.html#marimo"><span class="std std-ref">実行方法</span></a></p>
 <section id="first-circuit">
-<span id="id2"></span><h2>ベル状態（ベル対）をサンプリングし、期待値を求める<a class="headerlink" href="#first-circuit" title="Link to this heading">#</a></h2>
-<p>すでに QURI Parts の回路がある場合は、<code class="docutils literal notranslate"><span class="pre">circuit</span></code> を作る部分を手元の回路に置き換えられます。
-サンプラーには測定ゲートを含まない、パラメータが確定した回路を渡します。
-期待値を求める演算子も、回路にある量子ビットに合わせてください。
-例えば 1 量子ビットの回路なら、<code class="docutils literal notranslate"><span class="pre">pauli_label(&quot;Z0</span> <span class="pre">Z1&quot;)</span></code> を <code class="docutils literal notranslate"><span class="pre">pauli_label(&quot;Z0&quot;)</span></code> に変更します。</p>
-<p>以下の例は Apple Silicon 搭載 Mac で Metal を使います。CPU では <code class="docutils literal notranslate"><span class="pre">device=&quot;cpu&quot;</span></code>、<a class="reference internal" href="gpu.html#cuda"><span class="std std-ref">CUDA 対応ビルド</span></a>では <code class="docutils literal notranslate"><span class="pre">device=&quot;cuda&quot;</span></code> を指定します。</p>
+<span id="id2"></span><h2>ベル状態を測定する<a class="headerlink" href="#first-circuit" title="Link to this heading">#</a></h2>
+<p>ベル状態を 1,000 回測定し、Z₀Z₁ の期待値を求めます。</p>
+<p><a class="reference internal" href="gpu.html"><span class="std std-doc">GPU</span></a> を使う場合は、サンプラーと推定器の両方で同じデバイスを指定します。</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">quri_parts.circuit</span><span class="w"> </span><span class="kn">import</span> <span class="n">QuantumCircuit</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">quri_parts.core.operator</span><span class="w"> </span><span class="kn">import</span> <span class="n">pauli_label</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">quri_parts.core.sampling</span><span class="w"> </span><span class="kn">import</span> <span class="n">Sampler</span>
@@ -270,35 +267,30 @@
 <span class="n">circuit</span><span class="o">.</span><span class="n">add_H_gate</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
 <span class="n">circuit</span><span class="o">.</span><span class="n">add_CNOT_gate</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
 
-<span class="n">sampler</span><span class="p">:</span> <span class="n">Sampler</span> <span class="o">=</span> <span class="n">create_vector_sampler</span><span class="p">(</span><span class="n">device</span><span class="o">=</span><span class="s2">"metal"</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">7</span><span class="p">)</span>
+<span class="n">sampler</span><span class="p">:</span> <span class="n">Sampler</span> <span class="o">=</span> <span class="n">create_vector_sampler</span><span class="p">(</span><span class="n">device</span><span class="o">=</span><span class="s2">"cpu"</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">7</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">sampler</span><span class="p">(</span><span class="n">circuit</span><span class="p">,</span> <span class="mi">1000</span><span class="p">))</span>
 
 <span class="n">state</span> <span class="o">=</span> <span class="n">GeneralCircuitQuantumState</span><span class="p">(</span><span class="n">circuit</span><span class="o">.</span><span class="n">qubit_count</span><span class="p">,</span> <span class="n">circuit</span><span class="p">)</span>
-<span class="k">with</span> <span class="n">create_vector_estimator</span><span class="p">(</span><span class="n">device</span><span class="o">=</span><span class="s2">"metal"</span><span class="p">)</span> <span class="k">as</span> <span class="n">estimator</span><span class="p">:</span>
+<span class="k">with</span> <span class="n">create_vector_estimator</span><span class="p">(</span><span class="n">device</span><span class="o">=</span><span class="s2">"cpu"</span><span class="p">)</span> <span class="k">as</span> <span class="n">estimator</span><span class="p">:</span>
     <span class="n">result</span> <span class="o">=</span> <span class="n">estimator</span><span class="p">(</span><span class="n">pauli_label</span><span class="p">(</span><span class="s2">"Z0 Z1"</span><span class="p">),</span> <span class="n">state</span><span class="p">)</span>
     <span class="nb">print</span><span class="p">(</span><span class="nb">round</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">value</span><span class="o">.</span><span class="n">real</span><span class="p">,</span> <span class="mi">5</span><span class="p">))</span>
 </pre></div>
 </div>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>{0: 501, 3: 499}
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>{0: 514, 3: 486}
 1.0
 </pre></div>
 </div>
-<p><strong>サンプリング</strong>では、QURI Parts の <code class="docutils literal notranslate"><span class="pre">Sampler</span></code> として <code class="docutils literal notranslate"><span class="pre">create_vector_sampler</span></code> の戻り値を使います。
-辞書のキーは基底状態を表す整数で、量子ビット 0 が最下位ビットです。
-この例では 1,000 回のうち <code class="docutils literal notranslate"><span class="pre">00</span></code> が 501 回、<code class="docutils literal notranslate"><span class="pre">11</span></code> が 499 回出ました。理論上の確率はそれぞれ 1/2 です。</p>
+<p><code class="docutils literal notranslate"><span class="pre">00</span></code>（キー 0）と <code class="docutils literal notranslate"><span class="pre">11</span></code>（キー 3）の確率は各 1/2 です。出現回数の合計は 1,000 回です。</p>
 <p><img alt="ベル対の回路と確率分布。量子ビット 0 に H、続いて 0 から 1 に制御 X。00 と 11 が各 50%。" src="_images/bell.svg" /></p>
-<p><strong>期待値の計算</strong>では、同じ回路を <code class="docutils literal notranslate"><span class="pre">GeneralCircuitQuantumState</span></code> に渡し、推定器を呼び出します。
-<code class="docutils literal notranslate"><span class="pre">00</span></code> と <code class="docutils literal notranslate"><span class="pre">11</span></code> はどちらも Z₀Z₁ の固有値が +1 なので、期待値は 1 です。
-この推定器は状態ベクトルから直接計算するため、サンプリングのばらつきは影響しません。</p>
+<p>どちらも Z₀Z₁ の固有値は +1 です。状態ベクトルから求めた期待値は測定回数に依存しません。</p>
+</section>
+<section id="use-your-circuit">
+<h2>手元の回路を使う<a class="headerlink" href="#use-your-circuit" title="Link to this heading">#</a></h2>
+<p>パラメータを確定した回路を <code class="docutils literal notranslate"><span class="pre">circuit</span></code> に指定し、演算子を回路の幅に合わせます。測定ゲートがある場合は<a class="reference internal" href="quri.html#native-quri-shot-runner"><span class="std std-ref">ショットランナー</span></a>を使います。</p>
 </section>
 <section id="next-steps">
-<span id="id3"></span><h2>次に試すこと<a class="headerlink" href="#next-steps" title="Link to this heading">#</a></h2>
-<ul class="simple">
-<li><p><a class="reference internal" href="quri.html#migrate-from-qulacs"><span class="std std-ref">quri-parts-qulacs からの移行</span></a>では、同じベル状態の例で変更箇所を確認できます。</p></li>
-<li><p><a class="reference internal" href="gpu.html"><span class="std std-doc">GPU で実行する</span></a>では、Metal と CUDA の利用条件を確認できます。</p></li>
-<li><p><a class="reference internal" href="quri.html"><span class="std std-doc">QURI Parts のガイド</span></a>では、理想的な出現回数の計算や、測定ゲートを含む回路の実行を扱います。</p></li>
-<li><p><a class="reference internal" href="workflows.html"><span class="std std-doc">VQE とノイズの計算例</span></a>では、推定器を QURI Parts の勾配計算と組み合わせます。</p></li>
-</ul>
+<span id="id4"></span><span id="id3"></span><h2>次に試すこと<a class="headerlink" href="#next-steps" title="Link to this heading">#</a></h2>
+<p><a class="reference internal" href="quri.html#migrate-from-qulacs"><span class="std std-ref">Qulacs からの移行</span></a> · <a class="reference internal" href="gpu.html"><span class="std std-doc">GPU</span></a> · <a class="reference internal" href="quri.html"><span class="std std-doc">QURI Parts</span></a> · <a class="reference internal" href="workflows.html"><span class="std std-doc">VQE とノイズ</span></a></p>
 </section>
 </section>
 
@@ -349,7 +341,8 @@
   </div>
   <nav class="bd-toc-nav page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="visible nav section-nav flex-column">
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#first-circuit">ベル状態（ベル対）をサンプリングし、期待値を求める</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#first-circuit">ベル状態を測定する</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#use-your-circuit">手元の回路を使う</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#next-steps">次に試すこと</a></li>
 </ul>
   </nav></div>
@@ -371,6 +364,20 @@
 <script defer src="_static/scripts/pydata-sphinx-theme.js?v=e1c0171c3bc4"></script>
 
   <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item"><small><a href="../THIRD_PARTY_NOTICES.txt">
+  第三者のライセンスと著作権表示
+</a></small></div>
+      
+    </div>
+  
+  
+  
+</div>
+
   </footer>
   </body>
 </html>

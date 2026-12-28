@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.12,<3.14"
-# dependencies = ["marimo==0.26.1", "qulomb==0.1.0a2"]
+# dependencies = ["marimo", "qulomb"]
 # ///
 
 import marimo
@@ -29,7 +29,7 @@ def _(mo):
         from qulomb import CircuitBuilder, Simulator
 
         circuit = CircuitBuilder(2).h(0).cnot(0, 1).build()
-        state = Simulator(device="metal").run(circuit)
+        state = Simulator(device="cpu").run(circuit)
         print([round(float(p), 5) for p in state.probabilities()])
 
     with mo.capture_stdout() as _output:
@@ -54,7 +54,7 @@ def _(mo):
 
         builder = CircuitBuilder(2, n_clbits=2).h(0).cnot(0, 1)
         circuit = builder.measure([0, 1], [0, 1]).build()
-        counts = Simulator(device="metal").run_shots(circuit, shots=1000, seed=7)
+        counts = Simulator(device="cpu").run_shots(circuit, shots=1000, seed=7)
         print(counts.get(0, 0), counts.get(3, 0))
 
     with mo.capture_stdout() as _output:
@@ -71,7 +71,7 @@ def _(mo):
 
         builder = CircuitBuilder(2, n_clbits=2)
         circuit = builder.x(0).measure([0, 1], [1, 0]).build()
-        print(Simulator(device="metal").run_shots(circuit, shots=8, seed=7))
+        print(Simulator(device="cpu").run_shots(circuit, shots=8, seed=7))
 
     with mo.capture_stdout() as _output:
         _run()
@@ -96,7 +96,7 @@ def _(mo):
 
         initial = np.array([0, 1, 0, 0], dtype=np.complex64)
         circuit = CircuitBuilder(2).x(1).build()
-        sim = Simulator(device="metal", precision="f32")
+        sim = Simulator(device="cpu", precision="f32")
         state = sim.run(circuit, initial_state=initial)
         print(int(state.probabilities().argmax()))
 

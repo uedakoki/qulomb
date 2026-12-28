@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.12,<3.14"
-# dependencies = ["marimo==0.26.1", "qulomb[quri]==0.1.0a2", "quri-parts-core==0.28.0", "quri-parts-circuit==0.28.0", "quri-parts-rust==0.28.0"]
+# dependencies = ["marimo", "qulomb[quri]"]
 # ///
 
 import marimo
@@ -18,7 +18,7 @@ def _():
 @app.cell
 def _(mo):
     mo.md("""
-    ## Sample a QURI Parts circuit with Metal
+    ## Sample a Bell state on a GPU
     """)
     return
 
@@ -26,14 +26,21 @@ def _(mo):
 @app.cell
 def _(mo):
     def _run():
+        import os
+        import sys
+
         from quri_parts.circuit import QuantumCircuit
         from qulomb_quri import create_vector_sampler
+
+        device = "metal" if sys.platform == "darwin" else "cuda"
+        if sys.platform == "linux" and os.environ.get("QULOMB_VULKAN_ADAPTER"):
+            device = "vulkan"
 
         circuit = QuantumCircuit(2)
         circuit.add_H_gate(0)
         circuit.add_CNOT_gate(0, 1)
 
-        sampler = create_vector_sampler(device="metal", seed=7)
+        sampler = create_vector_sampler(device=device, seed=7)
         counts = sampler(circuit, 1000)
         print(counts)
 

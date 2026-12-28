@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.12,<3.14"
-# dependencies = ["marimo==0.26.1", "qulomb[quri]==0.1.0a2", "quri-parts-core==0.28.0", "quri-parts-circuit==0.28.0", "quri-parts-rust==0.28.0"]
+# dependencies = ["marimo", "qulomb[quri]"]
 # ///
 
 import marimo
@@ -32,7 +32,7 @@ def _(mo):
         circuit = QuantumCircuit(2)
         circuit.add_X_gate(0)
         circuit.add_gate(gates.MCX(1, [0]))
-        sampler = create_vector_sampler(device="metal")
+        sampler = create_vector_sampler(device="cpu")
         print(sampler(circuit, 8))
 
     with mo.capture_stdout() as _output:

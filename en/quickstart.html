@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Quickstart &#8212; Qulomb 0.1.0a2</title>
+    <title>Quickstart &#8212; Qulomb</title>
   
   
   
@@ -39,7 +39,7 @@
 <link href="_static/styles/pydata-sphinx-theme.css?digest=8878045cc6db502f8baf" rel="stylesheet" />
 
     <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=8f2a1f02" />
-    <link rel="stylesheet" type="text/css" href="_static/site.css?v=fa61c066" />
+    <link rel="stylesheet" type="text/css" href="_static/site.css?v=fa8b07a9" />
   
   <!-- So that users can add custom icons -->
   <script src="_static/scripts/fontawesome.js?digest=8878045cc6db502f8baf"></script>
@@ -47,17 +47,17 @@
   <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=8878045cc6db502f8baf" />
 <link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?v=e1c0171c3bc4" />
 
-    <script src="_static/documentation_options.js?v=1554bdd7"></script>
-    <script src="_static/doctools.js?v=9bcbadda"></script>
-    <script src="_static/sphinx_highlight.js?v=21b205211f30"></script>
+    <script src="_static/documentation_options.js?v=862d901b"></script>
+    <script src="_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="_static/sphinx_highlight.js?v=e0054d2ad844"></script>
     <script>DOCUMENTATION_OPTIONS.pagename = 'quickstart';</script>
-    <script src="_static/site.js?v=4c1524f6"></script>
+    <script src="_static/site.js?v=216b9c54"></script>
     <link rel="search" title="Search" href="search.html" />
     <link rel="next" title="Installation" href="install.html" />
     <link rel="prev" title="Qulomb" href="index.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.0a2" />
+  <meta name="docsearch:version" content="latest" />
   </head>
   
   
@@ -185,11 +185,12 @@
 <li class="toctree-l2"><a class="reference internal" href="api/qulomb.html"><code class="docutils literal notranslate"><span class="pre">qulomb</span></code></a></li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="compatibility.html">Platforms and gates</a></li>
+<li class="toctree-l1"><a class="reference internal" href="compatibility.html">Support tables</a></li>
+<li class="toctree-l1"><a class="reference internal" href="benchmarks.html">Benchmarks</a></li>
 </ul>
 
 </nav>
-<div class="guide-version">Qulomb 0.1.0a2</div></div>
+<div class="guide-version">Qulomb latest</div></div>
     </div>
   
   
@@ -246,19 +247,15 @@
                   
   <section id="quickstart">
 <span id="id1"></span><h1>Quickstart<a class="headerlink" href="#quickstart" title="Link to this heading">#</a></h1>
-<p>Use Qulomb as a QURI Parts backend to sample a Bell state and compute a Pauli expectation value.
-<a class="reference internal" href="install.html"><span class="std std-doc">Activate a virtual environment on a supported platform</span></a>, then install the <code class="docutils literal notranslate"><span class="pre">quri</span></code> extra.</p>
-<div class="highlight-sh notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span><span class="s1">'qulomb[quri]'</span>
+<p>Install Qulomb and QURI Parts in a <a class="reference internal" href="install.html"><span class="std std-doc">virtual environment</span></a>.</p>
+<div class="highlight-sh notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>--upgrade<span class="w"> </span><span class="s1">'qulomb[quri]'</span>
 </pre></div>
 </div>
 <p><a class="reference download internal" download="" href="_downloads/74061f3c16790c0f5eac86dfe3f5987d/qulomb_example_quickstart.py"><code class="xref download docutils literal notranslate"><span class="pre">Download</span> <span class="pre">the</span> <span class="pre">marimo</span> <span class="pre">notebook</span></code></a> · <a class="reference internal" href="install.html#marimo"><span class="std std-ref">How to run it</span></a></p>
 <section id="first-circuit">
-<span id="sample-a-bell-state-and-compute-an-expectation-value"></span><h2>Sample a Bell state and compute an expectation value<a class="headerlink" href="#first-circuit" title="Link to this heading">#</a></h2>
-<p>If you already have a QURI Parts circuit, substitute it for the definition of <code class="docutils literal notranslate"><span class="pre">circuit</span></code> below.
-The sampler takes a circuit with all parameters bound and no measurement gates.
-Choose an operator that acts only on qubits in your circuit.
-For a single-qubit circuit, for example, change <code class="docutils literal notranslate"><span class="pre">pauli_label(&quot;Z0</span> <span class="pre">Z1&quot;)</span></code> to <code class="docutils literal notranslate"><span class="pre">pauli_label(&quot;Z0&quot;)</span></code>.</p>
-<p>These examples use Metal on an Apple Silicon Mac. For CPU or a <a class="reference internal" href="gpu.html#cuda"><span class="std std-ref">CUDA-enabled build</span></a>, use <code class="docutils literal notranslate"><span class="pre">device=&quot;cpu&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">device=&quot;cuda&quot;</span></code>, respectively.</p>
+<span id="measure-a-bell-pair"></span><span id="sample-a-bell-state-and-compute-an-expectation-value"></span><h2>Measure a Bell pair<a class="headerlink" href="#first-circuit" title="Link to this heading">#</a></h2>
+<p>Sample the Bell state 1,000 times and compute the Z₀Z₁ expectation.</p>
+<p>To <a class="reference internal" href="gpu.html"><span class="std std-doc">use a GPU</span></a>, select the same device for the sampler and estimator.</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">quri_parts.circuit</span><span class="w"> </span><span class="kn">import</span> <span class="n">QuantumCircuit</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">quri_parts.core.operator</span><span class="w"> </span><span class="kn">import</span> <span class="n">pauli_label</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">quri_parts.core.sampling</span><span class="w"> </span><span class="kn">import</span> <span class="n">Sampler</span>
@@ -269,35 +266,30 @@ For a single-qubit circuit, for example, change <code class="docutils literal no
 <span class="n">circuit</span><span class="o">.</span><span class="n">add_H_gate</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
 <span class="n">circuit</span><span class="o">.</span><span class="n">add_CNOT_gate</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
 
-<span class="n">sampler</span><span class="p">:</span> <span class="n">Sampler</span> <span class="o">=</span> <span class="n">create_vector_sampler</span><span class="p">(</span><span class="n">device</span><span class="o">=</span><span class="s2">"metal"</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">7</span><span class="p">)</span>
+<span class="n">sampler</span><span class="p">:</span> <span class="n">Sampler</span> <span class="o">=</span> <span class="n">create_vector_sampler</span><span class="p">(</span><span class="n">device</span><span class="o">=</span><span class="s2">"cpu"</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">7</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">sampler</span><span class="p">(</span><span class="n">circuit</span><span class="p">,</span> <span class="mi">1000</span><span class="p">))</span>
 
 <span class="n">state</span> <span class="o">=</span> <span class="n">GeneralCircuitQuantumState</span><span class="p">(</span><span class="n">circuit</span><span class="o">.</span><span class="n">qubit_count</span><span class="p">,</span> <span class="n">circuit</span><span class="p">)</span>
-<span class="k">with</span> <span class="n">create_vector_estimator</span><span class="p">(</span><span class="n">device</span><span class="o">=</span><span class="s2">"metal"</span><span class="p">)</span> <span class="k">as</span> <span class="n">estimator</span><span class="p">:</span>
+<span class="k">with</span> <span class="n">create_vector_estimator</span><span class="p">(</span><span class="n">device</span><span class="o">=</span><span class="s2">"cpu"</span><span class="p">)</span> <span class="k">as</span> <span class="n">estimator</span><span class="p">:</span>
     <span class="n">result</span> <span class="o">=</span> <span class="n">estimator</span><span class="p">(</span><span class="n">pauli_label</span><span class="p">(</span><span class="s2">"Z0 Z1"</span><span class="p">),</span> <span class="n">state</span><span class="p">)</span>
     <span class="nb">print</span><span class="p">(</span><span class="nb">round</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">value</span><span class="o">.</span><span class="n">real</span><span class="p">,</span> <span class="mi">5</span><span class="p">))</span>
 </pre></div>
 </div>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>{0: 501, 3: 499}
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>{0: 514, 3: 486}
 1.0
 </pre></div>
 </div>
-<p><strong>Sampling.</strong> Use the return value of <code class="docutils literal notranslate"><span class="pre">create_vector_sampler</span></code> as a QURI Parts <code class="docutils literal notranslate"><span class="pre">Sampler</span></code>.
-The dictionary keys are integer basis indices, with qubit 0 as the least significant bit.
-This run gave 501 counts for <code class="docutils literal notranslate"><span class="pre">00</span></code> and 499 for <code class="docutils literal notranslate"><span class="pre">11</span></code> in 1,000 shots. Each outcome has probability 1/2.</p>
+<p>The outcomes <code class="docutils literal notranslate"><span class="pre">00</span></code> (key 0) and <code class="docutils literal notranslate"><span class="pre">11</span></code> (key 3) are equally likely. Their counts sum to 1,000.</p>
 <p><img alt="Bell circuit and probabilities. H on qubit 0 followed by controlled X from 0 to 1 yields 50% each for 00 and 11." src="_images/bell.svg" /></p>
-<p><strong>Expectation value.</strong> Pass the same circuit to <code class="docutils literal notranslate"><span class="pre">GeneralCircuitQuantumState</span></code> and call the estimator.
-Both <code class="docutils literal notranslate"><span class="pre">00</span></code> and <code class="docutils literal notranslate"><span class="pre">11</span></code> have eigenvalue +1 for Z₀Z₁, so the expectation value is 1.
-This estimator computes it directly from the statevector, independently of the sampled counts.</p>
+<p>Both outcomes have Z₀Z₁ eigenvalue +1. The state vector estimate is independent of the shot count.</p>
+</section>
+<section id="use-your-circuit">
+<span id="use-your-own-circuit"></span><h2>Use your own circuit<a class="headerlink" href="#use-your-circuit" title="Link to this heading">#</a></h2>
+<p>Replace <code class="docutils literal notranslate"><span class="pre">circuit</span></code> with a bound circuit and choose an operator that fits its width. For measurement gates, use the <a class="reference internal" href="quri.html#native-quri-shot-runner"><span class="std std-ref">shot runner</span></a>.</p>
 </section>
 <section id="next-steps">
 <span id="id2"></span><h2>Next steps<a class="headerlink" href="#next-steps" title="Link to this heading">#</a></h2>
-<ul class="simple">
-<li><p><a class="reference internal" href="quri.html#migrate-from-qulacs"><span class="std std-ref">Migrate from quri-parts-qulacs</span></a> with a diff for the same Bell state example.</p></li>
-<li><p>Check the <a class="reference internal" href="gpu.html"><span class="std std-doc">requirements for Metal and CUDA</span></a>.</p></li>
-<li><p><a class="reference internal" href="quri.html"><span class="std std-doc">Explore the QURI Parts guide</span></a> to compute ideal counts or run circuits with measurement gates.</p></li>
-<li><p><a class="reference internal" href="workflows.html"><span class="std std-doc">Try VQE and noise examples</span></a> to combine the estimator with QURI Parts gradient calculations.</p></li>
-</ul>
+<p><a class="reference internal" href="quri.html#migrate-from-qulacs"><span class="std std-ref">Migrate from Qulacs</span></a> · <a class="reference internal" href="gpu.html"><span class="std std-doc">GPUs</span></a> · <a class="reference internal" href="quri.html"><span class="std std-doc">QURI Parts</span></a> · <a class="reference internal" href="workflows.html"><span class="std std-doc">VQE and noise</span></a></p>
 </section>
 </section>
 
@@ -348,7 +340,8 @@ This estimator computes it directly from the statevector, independently of the s
   </div>
   <nav class="bd-toc-nav page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="visible nav section-nav flex-column">
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#first-circuit">Sample a Bell state and compute an expectation value</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#first-circuit">Measure a Bell pair</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#use-your-circuit">Use your own circuit</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#next-steps">Next steps</a></li>
 </ul>
   </nav></div>
@@ -370,6 +363,20 @@ This estimator computes it directly from the statevector, independently of the s
 <script defer src="_static/scripts/pydata-sphinx-theme.js?v=e1c0171c3bc4"></script>
 
   <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item"><small><a href="../THIRD_PARTY_NOTICES.txt">
+  Third-party licenses and notices
+</a></small></div>
+      
+    </div>
+  
+  
+  
+</div>
+
   </footer>
   </body>
 </html>

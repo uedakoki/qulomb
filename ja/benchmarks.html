@@ -1,0 +1,420 @@
+
+<!DOCTYPE html>
+
+
+<html lang="ja" data-content_root="./" data-theme="light">
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>分子計算のベンチマーク &#8212; Qulomb</title>
+  
+  
+  
+  <script data-cfasync="false">
+    const qulombOptionalStorage = (area, operation, ...args) => {
+      try {
+        return window[area][operation](...args);
+      } catch (error) {
+        if (error instanceof DOMException) return null;
+        throw error;
+      }
+    };
+    document.documentElement.dataset.mode = qulombOptionalStorage("localStorage", "getItem", "mode") || "light";
+    document.documentElement.dataset.theme = qulombOptionalStorage("localStorage", "getItem", "theme") || "light";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="_static/styles/theme.css?digest=8878045cc6db502f8baf" rel="stylesheet" />
+<link href="_static/styles/pydata-sphinx-theme.css?digest=8878045cc6db502f8baf" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="_static/site.css?v=fa8b07a9" />
+  
+  <!-- So that users can add custom icons -->
+  <script src="_static/scripts/fontawesome.js?digest=8878045cc6db502f8baf"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=8878045cc6db502f8baf" />
+<link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?v=e1c0171c3bc4" />
+
+    <script src="_static/documentation_options.js?v=ea1af262"></script>
+    <script src="_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="_static/sphinx_highlight.js?v=e0054d2ad844"></script>
+    <script src="_static/translations.js?v=4755f45a"></script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'benchmarks';</script>
+    <script src="_static/site.js?v=216b9c54"></script>
+    <link rel="search" title="検索" href="search.html" />
+    <link rel="prev" title="デバイスと QURI Parts の対応表" href="compatibility.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="docsearch:language" content="ja"/>
+  <meta name="docsearch:version" content="latest" />
+  </head>
+  
+  
+  <body data-bs-spy="scroll" data-bs-target=".bd-toc-nav" data-offset="180" data-bs-root-margin="0px 0px -60%" data-default-mode="light">
+
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">本文へスキップ</a></div>
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>トップに戻る</button>
+
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="ドキュメントを検索"
+         aria-label="ドキュメントを検索"
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="バージョン警告"></aside>
+</div>
+
+  
+    <header class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button class="pst-navbar-icon sidebar-toggle primary-toggle pst-js-only" aria-label="サイトナビゲーション" aria-haspopup="dialog">
+    <span class="fa-solid fa-bars" aria-hidden="true"></span>
+  </button>
+  <a class="site-brand" href="index.html">
+    <svg viewBox="0 0 36 36" width="34" height="34" fill="none" stroke="currentColor" stroke-width="3.8" aria-hidden="true">
+      <circle cx="16.5" cy="16.5" r="12.8"/>
+      <path d="m21 21 11 11" stroke-linecap="round"/>
+      <circle cx="16.5" cy="16.5" r="3.8" fill="currentColor" stroke="none"/>
+    </svg>Qulomb
+  </a>
+  <button class="doc-search search-button__button pst-js-only" aria-label="検索" aria-haspopup="dialog">
+    <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+    <span>ドキュメントを検索</span>
+    <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd> K</span>
+  </button>
+  <a class="repo-link" href="https://github.com/uedakoki/qulomb" aria-label="GitHub">
+    <i class="fa-brands fa-github" aria-hidden="true"></i><span>GitHub</span>
+  </a>
+  
+<a class="language-link" lang="en" hreflang="en"
+   href="../en/benchmarks.html">
+  <i class="fa-solid fa-globe" aria-hidden="true"></i>English
+</a>
+  
+
+<button class="btn btn-sm nav-link pst-navbar-icon theme-switch-button pst-js-only" aria-label="Color mode" data-bs-title="Color mode"  data-bs-placement="bottom" data-bs-toggle="tooltip">
+  <i class="theme-switch fa-solid fa-sun                fa-lg" data-mode="light" title="ライト"></i>
+  <i class="theme-switch fa-solid fa-moon               fa-lg" data-mode="dark"  title="ダーク"></i>
+  <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto"  title="System Settings"></i>
+</button>
+  
+    <details class="page-outline pst-js-only">
+      <summary>
+        <span class="outline-label">
+          <i class="fa-solid fa-list" aria-hidden="true"></i>
+          ページ内目次
+          <i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+        </span>
+        <span class="reading-position"></span>
+      </summary>
+      <div class="outline-panel bd-toc"></div>
+    </details>
+  
+</div>
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+    
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item"><nav class="guide-nav" aria-label="ドキュメント">
+  <a class="guide-home" href="index.html">Qulomb</a>
+  <p aria-level="2" class="caption" role="heading"><span class="caption-text">はじめに</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="quickstart.html">クイックスタート</a></li>
+<li class="toctree-l1"><a class="reference internal" href="install.html">インストール</a></li>
+</ul>
+<p aria-level="2" class="caption" role="heading"><span class="caption-text">ガイド</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="quri.html">QURI Parts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="gpu.html">GPU で実行</a></li>
+<li class="toctree-l1"><a class="reference internal" href="workflows.html">VQE とノイズ</a></li>
+<li class="toctree-l1"><a class="reference internal" href="guide.html">Qulomb の直接利用</a></li>
+</ul>
+<p aria-level="2" class="caption" role="heading"><span class="caption-text">リファレンス</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="api/index.html">Python API</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="api/qulomb_quri.html"><code class="docutils literal notranslate"><span class="pre">qulomb_quri</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/qulomb.html"><code class="docutils literal notranslate"><span class="pre">qulomb</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="compatibility.html">対応表（デバイス・ゲート）</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">ベンチマーク</a></li>
+</ul>
+
+</nav>
+<div class="guide-version">Qulomb 最新版</div></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="パンくずリスト" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="index.html" class="nav-link" aria-label="ホーム">
+        <i class="fa-solid fa-home"></i>
+      </a>
+    </li>
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">分子計算のベンチマーク</span></li>
+  </ul>
+</nav>
+</div>
+      
+        <div class="header-article-item"><noscript>
+  <p>
+    検索とメニューには JavaScript が必要です。
+    <a href="index.html">ガイド一覧</a> · <a href="api/index.html">API 一覧</a>
+  </p>
+</noscript></div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section id="chemistry-benchmarks">
+<span id="id1"></span><h1>分子計算のベンチマーク<a class="headerlink" href="#chemistry-benchmarks" title="Link to this heading">#</a></h1>
+<p>水素鎖と水分子のエネルギー計算時間を Qulacs と比較しました。</p>
+<section id="apple-m4">
+<span id="macbook-air-m4"></span><h2>MacBook Air M4<a class="headerlink" href="#apple-m4" title="Link to this heading">#</a></h2>
+<section id="hydrogen-timings">
+<span id="id2"></span><h3>水素鎖<a class="headerlink" href="#hydrogen-timings" title="Link to this heading">#</a></h3>
+<div class="timing-plots docutils container">
+<p><img alt="水素鎖の定常実行時間（秒）" src="_images/hydrogen.svg" /></p>
+<p><img alt="Metal f32 を基準にした水素鎖の定常実行時間比" src="_images/hydrogen-relative.svg" /></p>
+</div>
+</section>
+<section id="water-check">
+<span id="id3"></span><h3>水分子（20 量子ビット）<a class="headerlink" href="#water-check" title="Link to this heading">#</a></h3>
+<p><img alt="水分子の定常実行時間と Metal f32 に対する時間比" src="_images/water.svg" /></p>
+</section>
+</section>
+<section id="cuda-benchmarks">
+<span id="geforce-rtx-4070-super-ryzen-9-7900x3d"></span><h2>GeForce RTX 4070 SUPER / Ryzen 9 7900X3D<a class="headerlink" href="#cuda-benchmarks" title="Link to this heading">#</a></h2>
+<section id="cuda-hydrogen">
+<span id="id4"></span><h3>水素鎖<a class="headerlink" href="#cuda-hydrogen" title="Link to this heading">#</a></h3>
+<div class="timing-plots docutils container">
+<p><img alt="水素鎖の定常実行時間（秒）" src="_images/cuda-hydrogen.svg" /></p>
+<p><img alt="CUDA f64 を基準にした水素鎖の定常実行時間比" src="_images/cuda-hydrogen-relative.svg" /></p>
+</div>
+</section>
+<section id="cuda-water">
+<span id="id5"></span><h3>水分子（20 量子ビット）<a class="headerlink" href="#cuda-water" title="Link to this heading">#</a></h3>
+<p><img alt="水分子の定常実行時間と CUDA f64 に対する時間比" src="_images/cuda-water.svg" /></p>
+</section>
+</section>
+<section id="benchmark-method">
+<span id="id6"></span><h2>測定条件<a class="headerlink" href="#benchmark-method" title="Link to this heading">#</a></h2>
+<p>両機で QURI Parts 0.30.0 を使い、パラメータの設定からハミルトニアンと恒等演算子の期待値の読み出しまでを測りました。
+分子積分と回路構築は除きました。Qulacs 0.6.14 では 2 つの演算子で 1 つの状態を共有し、CPU 版は 1 スレッドで実行しました。</p>
+<p>ウォームアップを除き、各プロセスで定常区間の中央値を取りました。図にはそのプロセス間の中央値を示します。
+時間比は同じ分子の Metal f32（Mac）または CUDA f64（Linux）を 1 とします。Mac の図には異なる精度の結果を含みます。</p>
+<p>両機とも水素鎖の測定範囲は GPU が 4〜28 量子ビット、CPU が 4〜24 量子ビットです。
+Qulomb CPU は Mac ではコア数を制限せず、Linux では 2 コアを使用できる設定にしました。
+Qulacs GPU は Linux だけで測りました。</p>
+<section id="linux-measurements">
+<span id="mac-measurements"></span><span id="mac-linux"></span><h3>Mac と Linux の測定回数<a class="headerlink" href="#linux-measurements" title="Link to this heading">#</a></h3>
+<p>小さな回路では初回の後も実行時間が変化したため、20 量子ビット以下ではウォームアップの回数を増やしました。
+同じ量子ビット数では、両機の全経路で回数をそろえました。
+表のウォームアップと定常は 1 プロセスあたりの回数です。ウォームアップには初回も含めます。</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>測定対象</p></th>
+<th class="head text-right"><p>プロセス数</p></th>
+<th class="head text-right"><p>ウォームアップ</p></th>
+<th class="head text-right"><p>定常</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>4〜10 量子ビット</p></td>
+<td class="text-right"><p>5</p></td>
+<td class="text-right"><p>61</p></td>
+<td class="text-right"><p>60</p></td>
+</tr>
+<tr class="row-odd"><td><p>12・14 量子ビット</p></td>
+<td class="text-right"><p>3</p></td>
+<td class="text-right"><p>46</p></td>
+<td class="text-right"><p>6</p></td>
+</tr>
+<tr class="row-even"><td><p>16〜20 量子ビット（水分子を含む）</p></td>
+<td class="text-right"><p>3</p></td>
+<td class="text-right"><p>4</p></td>
+<td class="text-right"><p>6</p></td>
+</tr>
+<tr class="row-odd"><td><p>22〜28 量子ビット</p></td>
+<td class="text-right"><p>1</p></td>
+<td class="text-right"><p>1</p></td>
+<td class="text-right"><p>1</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>小さな回路では、ウォームアップ後もプロセスごとに実行時間がばらつきます。
+Mac で 12 量子ビットの水素鎖を Qulomb CPU f32 で測ると、3 プロセスの定常時間は 6.23〜12.03 ms でした。
+図にはその中央値の 7.40 ms を示しています。</p>
+</section>
+</section>
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="compatibility.html"
+       title="前のページ">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">前へ</p>
+        <p class="prev-next-title">デバイスと QURI Parts の対応表</p>
+      </div>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> このページでは
+  </div>
+  <nav class="bd-toc-nav page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="visible nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#apple-m4">MacBook Air M4</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#hydrogen-timings">水素鎖</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#water-check">水分子（20 量子ビット）</a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#cuda-benchmarks">GeForce RTX 4070 SUPER / Ryzen 9 7900X3D</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#cuda-hydrogen">水素鎖</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#cuda-water">水分子（20 量子ビット）</a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#benchmark-method">測定条件</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#linux-measurements">Mac と Linux の測定回数</a></li>
+</ul>
+</li>
+</ul>
+  </nav></div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="_static/scripts/bootstrap.js?digest=8878045cc6db502f8baf"></script>
+<script defer src="_static/scripts/pydata-sphinx-theme.js?v=e1c0171c3bc4"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item"><small><a href="../THIRD_PARTY_NOTICES.txt">
+  第三者のライセンスと著作権表示
+</a></small></div>
+      
+    </div>
+  
+  
+  
+</div>
+
+  </footer>
+  </body>
+</html>

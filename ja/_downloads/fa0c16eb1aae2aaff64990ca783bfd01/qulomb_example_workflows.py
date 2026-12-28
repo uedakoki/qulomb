@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.12,<3.14"
-# dependencies = ["marimo==0.26.1", "qulomb[quri]==0.1.0a2", "quri-parts-core==0.28.0", "quri-parts-circuit==0.28.0", "quri-parts-rust==0.28.0", "matplotlib==3.11.2"]
+# dependencies = ["marimo", "qulomb[quri]", "matplotlib"]
 # ///
 
 import marimo
@@ -18,7 +18,7 @@ def _():
 @app.cell
 def _(mo):
     mo.md("""
-    ## VQE で 8 回更新したときのエネルギーを追う
+    ## VQE によるエネルギーの最小化
     """)
     return
 
@@ -43,7 +43,7 @@ def _(mo):
         state = ParametricCircuitQuantumState(1, circuit)
         hamiltonian = Operator({pauli_label("Z0"): 1, pauli_label("X0"): 0.5})
         theta = pi / 4
-        with create_vector_estimator(device="metal", precision="f32") as base:
+        with create_vector_estimator(device="cpu", precision="f32") as base:
             energy = create_general_estimator_from_estimator(base)
             gradient = create_parameter_shift_gradient_estimator(energy.concurrent_parametric_estimator)
             energies = [energy(hamiltonian, state, [theta]).value.real]
@@ -94,10 +94,10 @@ def _(mo):
         circuit.add_X_gate(0)
         state = GeneralCircuitQuantumState(1, circuit)
         model = NoiseModel([BitFlipNoise(0.25)])
-        estimate = create_density_matrix_estimator(model, device="metal")
+        estimate = create_density_matrix_estimator(model, device="cpu")
         z = estimate(pauli_label("Z0"), state).value.real
         shots = 128
-        counts = create_stochastic_vector_sampler(model, device="metal", seed=7)(circuit, shots)
+        counts = create_stochastic_vector_sampler(model, device="cpu", seed=7)(circuit, shots)
         sample = [counts.get(i, 0) / shots for i in (0, 1)]
         print(z)
         print(sample[0] - sample[1])

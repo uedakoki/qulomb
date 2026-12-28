@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>VQE とノイズの計算例 &#8212; Qulomb 0.1.0a2</title>
+    <title>VQE とノイズの計算例 &#8212; Qulomb</title>
   
   
   
@@ -39,7 +39,7 @@
 <link href="_static/styles/pydata-sphinx-theme.css?digest=8878045cc6db502f8baf" rel="stylesheet" />
 
     <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=8f2a1f02" />
-    <link rel="stylesheet" type="text/css" href="_static/site.css?v=fa61c066" />
+    <link rel="stylesheet" type="text/css" href="_static/site.css?v=fa8b07a9" />
   
   <!-- So that users can add custom icons -->
   <script src="_static/scripts/fontawesome.js?digest=8878045cc6db502f8baf"></script>
@@ -47,18 +47,18 @@
   <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=8878045cc6db502f8baf" />
 <link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?v=e1c0171c3bc4" />
 
-    <script src="_static/documentation_options.js?v=7963dfae"></script>
-    <script src="_static/doctools.js?v=9bcbadda"></script>
-    <script src="_static/sphinx_highlight.js?v=21b205211f30"></script>
+    <script src="_static/documentation_options.js?v=ea1af262"></script>
+    <script src="_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="_static/sphinx_highlight.js?v=e0054d2ad844"></script>
     <script src="_static/translations.js?v=4755f45a"></script>
     <script>DOCUMENTATION_OPTIONS.pagename = 'workflows';</script>
-    <script src="_static/site.js?v=4c1524f6"></script>
+    <script src="_static/site.js?v=216b9c54"></script>
     <link rel="search" title="検索" href="search.html" />
     <link rel="next" title="Qulomb の Python API を直接使う" href="guide.html" />
     <link rel="prev" title="GPU で実行する" href="gpu.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="ja"/>
-  <meta name="docsearch:version" content="0.1.0a2" />
+  <meta name="docsearch:version" content="latest" />
   </head>
   
   
@@ -186,11 +186,12 @@
 <li class="toctree-l2"><a class="reference internal" href="api/qulomb.html"><code class="docutils literal notranslate"><span class="pre">qulomb</span></code></a></li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="compatibility.html">対応環境とゲート</a></li>
+<li class="toctree-l1"><a class="reference internal" href="compatibility.html">対応表（デバイス・ゲート）</a></li>
+<li class="toctree-l1"><a class="reference internal" href="benchmarks.html">ベンチマーク</a></li>
 </ul>
 
 </nav>
-<div class="guide-version">Qulomb 0.1.0a2</div></div>
+<div class="guide-version">Qulomb 最新版</div></div>
     </div>
   
   
@@ -247,24 +248,19 @@
                   
   <section id="small-apple-silicon-research-workflows">
 <span id="vqe"></span><h1>VQE とノイズの計算例<a class="headerlink" href="#small-apple-silicon-research-workflows" title="Link to this heading">#</a></h1>
-<p>QURI Parts と Qulomb を使って、解析解の分かる 1 量子ビットの問題を Metal で解きます。
-各例は単独で実行できます。<a class="reference internal" href="#reproduce-with-an-installed-wheel"><span class="std std-ref">CPU との比較方法</span></a>も参照してください。</p>
+<p>1 量子ビットの計算を CPU で実行し、解析解と比較します。</p>
 <p><a class="reference download internal" download="" href="_downloads/fa0c16eb1aae2aaff64990ca783bfd01/qulomb_example_workflows.py"><code class="xref download docutils literal notranslate"><span class="pre">marimo</span> <span class="pre">ノートブックをダウンロード</span></code></a> · <a class="reference internal" href="install.html#marimo"><span class="std std-ref">実行方法</span></a></p>
-<div class="highlight-sh notranslate"><div class="highlight"><pre><span></span>uvx<span class="w"> </span>--python<span class="w"> </span><span class="m">3</span>.13<span class="w"> </span>marimo@0.26.1<span class="w"> </span>edit<span class="w"> </span>--sandbox<span class="w"> </span>uv<span class="w"> </span>qulomb_example_workflows.py
+<div class="highlight-sh notranslate"><div class="highlight"><pre><span></span>uvx<span class="w"> </span>--python<span class="w"> </span><span class="m">3</span>.13<span class="w"> </span>marimo<span class="w"> </span>edit<span class="w"> </span>--sandbox<span class="w"> </span>uv<span class="w"> </span>qulomb_example_workflows.py
 </pre></div>
 </div>
-<p>Python スクリプトとして実行する場合は、<a class="reference internal" href="install.html"><span class="std std-doc">仮想環境を有効にして</span></a>次のコマンドを実行します。</p>
-<div class="highlight-sh notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span><span class="s1">'qulomb[quri]'</span><span class="w"> </span>matplotlib
+<p>Python で直接実行する場合は<a class="reference internal" href="install.html"><span class="std std-doc">仮想環境</span></a>に以下をインストールします。</p>
+<div class="highlight-sh notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>--upgrade<span class="w"> </span><span class="s1">'qulomb[quri]'</span><span class="w"> </span>matplotlib
 </pre></div>
 </div>
-<p>各例を実行すると、現在のディレクトリに <code class="docutils literal notranslate"><span class="pre">vqe.svg</span></code> または <code class="docutils literal notranslate"><span class="pre">noise.svg</span></code> を保存します。
-同名のファイルは上書きされます。ブラウザで開くと、計算結果をグラフで確認できます。</p>
+<p>実行すると作業ディレクトリの <code class="docutils literal notranslate"><span class="pre">vqe.svg</span></code> または <code class="docutils literal notranslate"><span class="pre">noise.svg</span></code> を上書きします。</p>
 <section id="repeated-vqe">
-<span id="vqe-8"></span><h2>VQE で 8 回更新したときのエネルギーを追う<a class="headerlink" href="#repeated-vqe" title="Link to this heading">#</a></h2>
-<p>変分量子固有値ソルバー（VQE）は回路のパラメータを調整し、量子状態のエネルギーを下げます。
-ここでは 0 の状態に <code class="docutils literal notranslate"><span class="pre">RY(theta)</span></code> を適用し、ハミルトニアンを <code class="docutils literal notranslate"><span class="pre">Z0</span> <span class="pre">+</span> <span class="pre">0.5</span> <span class="pre">X0</span></code> とします。
-このときのエネルギーは <code class="docutils literal notranslate"><span class="pre">cos(theta)</span> <span class="pre">+</span> <span class="pre">0.5</span> <span class="pre">sin(theta)</span></code> です。初期角度を π/4 として、
-毎回パラメータシフト法で求めた勾配の 0.4 倍を角度から引きます。</p>
+<span id="vqe-8"></span><h2>VQE によるエネルギーの最小化<a class="headerlink" href="#repeated-vqe" title="Link to this heading">#</a></h2>
+<p>ハミルトニアン <code class="docutils literal notranslate"><span class="pre">Z0</span> <span class="pre">+</span> <span class="pre">0.5</span> <span class="pre">X0</span></code> のエネルギーは <code class="docutils literal notranslate"><span class="pre">cos(theta)</span> <span class="pre">+</span> <span class="pre">0.5</span> <span class="pre">sin(theta)</span></code> です。π/4 から始め、パラメータシフト法で求めた勾配で角度を更新します。</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">contextlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">ExitStack</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">math</span><span class="w"> </span><span class="kn">import</span> <span class="n">pi</span><span class="p">,</span> <span class="n">sqrt</span>
 
@@ -282,7 +278,7 @@
 <span class="n">state</span> <span class="o">=</span> <span class="n">ParametricCircuitQuantumState</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">circuit</span><span class="p">)</span>
 <span class="n">hamiltonian</span> <span class="o">=</span> <span class="n">Operator</span><span class="p">({</span><span class="n">pauli_label</span><span class="p">(</span><span class="s2">"Z0"</span><span class="p">):</span> <span class="mi">1</span><span class="p">,</span> <span class="n">pauli_label</span><span class="p">(</span><span class="s2">"X0"</span><span class="p">):</span> <span class="mf">0.5</span><span class="p">})</span>
 <span class="n">theta</span> <span class="o">=</span> <span class="n">pi</span> <span class="o">/</span> <span class="mi">4</span>
-<span class="k">with</span> <span class="n">create_vector_estimator</span><span class="p">(</span><span class="n">device</span><span class="o">=</span><span class="s2">"metal"</span><span class="p">,</span> <span class="n">precision</span><span class="o">=</span><span class="s2">"f32"</span><span class="p">)</span> <span class="k">as</span> <span class="n">base</span><span class="p">:</span>
+<span class="k">with</span> <span class="n">create_vector_estimator</span><span class="p">(</span><span class="n">device</span><span class="o">=</span><span class="s2">"cpu"</span><span class="p">,</span> <span class="n">precision</span><span class="o">=</span><span class="s2">"f32"</span><span class="p">)</span> <span class="k">as</span> <span class="n">base</span><span class="p">:</span>
     <span class="n">energy</span> <span class="o">=</span> <span class="n">create_general_estimator_from_estimator</span><span class="p">(</span><span class="n">base</span><span class="p">)</span>
     <span class="n">gradient</span> <span class="o">=</span> <span class="n">create_parameter_shift_gradient_estimator</span><span class="p">(</span><span class="n">energy</span><span class="o">.</span><span class="n">concurrent_parametric_estimator</span><span class="p">)</span>
     <span class="n">energies</span> <span class="o">=</span> <span class="p">[</span><span class="n">energy</span><span class="p">(</span><span class="n">hamiltonian</span><span class="p">,</span> <span class="n">state</span><span class="p">,</span> <span class="p">[</span><span class="n">theta</span><span class="p">])</span><span class="o">.</span><span class="n">value</span><span class="o">.</span><span class="n">real</span><span class="p">]</span>
@@ -308,17 +304,11 @@
 </pre></div>
 </div>
 <p><img alt="VQE の更新回数とエネルギー。初回の 1.060660 から 8 回目の −1.050890 まで低下。" src="_images/vqe.svg" /></p>
-<p>初回と最終回を比べるとエネルギーは下がりましたが、8 回の更新では厳密な最小値
-<code class="docutils literal notranslate"><span class="pre">-sqrt(1.25)</span></code> には<strong>到達していません</strong>。途中の勾配も、解析的に求めた微分
-<code class="docutils literal notranslate"><span class="pre">-sin(theta)</span> <span class="pre">+</span> <span class="pre">0.5</span> <span class="pre">cos(theta)</span></code> と比較できます。</p>
+<p>8 回目のエネルギーは −1.050890 で、厳密な最小値 <code class="docutils literal notranslate"><span class="pre">-sqrt(1.25)</span></code> との差は約 0.067 です。</p>
 </section>
 <section id="noise-sampling-versus-density">
 <span id="id1"></span><h2>有限ショットの結果と密度行列を比較する<a class="headerlink" href="#noise-sampling-versus-density" title="Link to this heading">#</a></h2>
-<p>X で <code class="docutils literal notranslate"><span class="pre">1</span></code> を準備します。X の直後に確率 0.25 でビット反転すると、そのときだけ <code class="docutils literal notranslate"><span class="pre">0</span></code> に戻ります。
-Z の値は <code class="docutils literal notranslate"><span class="pre">0</span></code> なら +1、<code class="docutils literal notranslate"><span class="pre">1</span></code> なら −1 なので、期待値は <code class="docutils literal notranslate"><span class="pre">0.25</span> <span class="pre">-</span> <span class="pre">0.75</span> <span class="pre">=</span> <span class="pre">-0.5</span></code> です。
-この値をショットごとにノイズを抽選した 128 回の標本平均と比べます。
-グラフでは、密度行列から求めた Z の期待値を <code class="docutils literal notranslate"><span class="pre">z</span></code> として、<code class="docutils literal notranslate"><span class="pre">0</span></code> の確率 <code class="docutils literal notranslate"><span class="pre">(1</span> <span class="pre">+</span> <span class="pre">z)</span> <span class="pre">/</span> <span class="pre">2</span></code> と
-<code class="docutils literal notranslate"><span class="pre">1</span></code> の確率 <code class="docutils literal notranslate"><span class="pre">(1</span> <span class="pre">-</span> <span class="pre">z)</span> <span class="pre">/</span> <span class="pre">2</span></code> を、それぞれの出現割合と比べます。</p>
+<p>状態 <code class="docutils literal notranslate"><span class="pre">1</span></code> を確率 0.25 で反転すると、Z の期待値は <code class="docutils literal notranslate"><span class="pre">0.25</span> <span class="pre">−</span> <span class="pre">0.75</span> <span class="pre">=</span> <span class="pre">−0.5</span></code> です。128 ショットの標本平均と比較します。</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">contextlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">ExitStack</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">matplotlib.pyplot</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">plt</span>
@@ -332,10 +322,10 @@ Z の値は <code class="docutils literal notranslate"><span class="pre">0</span
 <span class="n">circuit</span><span class="o">.</span><span class="n">add_X_gate</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
 <span class="n">state</span> <span class="o">=</span> <span class="n">GeneralCircuitQuantumState</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">circuit</span><span class="p">)</span>
 <span class="n">model</span> <span class="o">=</span> <span class="n">NoiseModel</span><span class="p">([</span><span class="n">BitFlipNoise</span><span class="p">(</span><span class="mf">0.25</span><span class="p">)])</span>
-<span class="n">estimate</span> <span class="o">=</span> <span class="n">create_density_matrix_estimator</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="s2">"metal"</span><span class="p">)</span>
+<span class="n">estimate</span> <span class="o">=</span> <span class="n">create_density_matrix_estimator</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="s2">"cpu"</span><span class="p">)</span>
 <span class="n">z</span> <span class="o">=</span> <span class="n">estimate</span><span class="p">(</span><span class="n">pauli_label</span><span class="p">(</span><span class="s2">"Z0"</span><span class="p">),</span> <span class="n">state</span><span class="p">)</span><span class="o">.</span><span class="n">value</span><span class="o">.</span><span class="n">real</span>
 <span class="n">shots</span> <span class="o">=</span> <span class="mi">128</span>
-<span class="n">counts</span> <span class="o">=</span> <span class="n">create_stochastic_vector_sampler</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="s2">"metal"</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">7</span><span class="p">)(</span><span class="n">circuit</span><span class="p">,</span> <span class="n">shots</span><span class="p">)</span>
+<span class="n">counts</span> <span class="o">=</span> <span class="n">create_stochastic_vector_sampler</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="s2">"cpu"</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">7</span><span class="p">)(</span><span class="n">circuit</span><span class="p">,</span> <span class="n">shots</span><span class="p">)</span>
 <span class="n">sample</span> <span class="o">=</span> <span class="p">[</span><span class="n">counts</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">i</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span> <span class="o">/</span> <span class="n">shots</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">)]</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">z</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">sample</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">-</span> <span class="n">sample</span><span class="p">[</span><span class="mi">1</span><span class="p">])</span>
@@ -357,21 +347,35 @@ Z の値は <code class="docutils literal notranslate"><span class="pre">0</span
 </pre></div>
 </div>
 <p><img alt="0 と 1 の理論確率は 25% と 75%。128 回の標本では 28 回と 100 回。" src="_images/noise.svg" /></p>
-<p>1 行目は密度行列から求めた期待値です。2 行目は Metal の <code class="docutils literal notranslate"><span class="pre">f32</span></code>、シード 7 で得た標本平均です。シードを変えると値はばらつきます。
-理論上の標準誤差は <code class="docutils literal notranslate"><span class="pre">sqrt(0.75</span> <span class="pre">/</span> <span class="pre">128)</span></code>、約 0.077 です。別のバックエンドでも出現回数が同じになるとは限りません。
-ここで加えたのは<a class="reference internal" href="quri.html#measurement-noise"><span class="std std-ref">読み出しノイズ</span></a>ではなくゲートのノイズです。</p>
+<p>標本平均の標準誤差は約 0.077 です。測定時にノイズを加えるには<a class="reference internal" href="quri.html#measurement-noise"><span class="std std-ref">読み出しノイズ</span></a>を使います。</p>
 </section>
 <section id="memory-estimates-and-scope-limits">
-<span id="id2"></span><h2>規模を大きくする前にメモリを見積もる<a class="headerlink" href="#memory-estimates-and-scope-limits" title="Link to this heading">#</a></h2>
-<p>量子ビットを 1 つ増やすと、状態ベクトルの大きさは 2 倍、密度行列は 4 倍になります。
-<code class="docutils literal notranslate"><span class="pre">n</span></code> 量子ビットの <code class="docutils literal notranslate"><span class="pre">f32</span></code> では、状態ベクトルに <code class="docutils literal notranslate"><span class="pre">8</span> <span class="pre">×</span> <span class="pre">2ⁿ</span></code> バイト、密度行列に <code class="docutils literal notranslate"><span class="pre">8</span> <span class="pre">×</span> <span class="pre">4ⁿ</span></code> バイトが必要です。
-例えば 15 量子ビットではそれぞれ 256 KiB と 8 GiB です。CPU の <code class="docutils literal notranslate"><span class="pre">f64</span></code> では各容量が 2 倍になります。
-実行時には一時領域やコピーの分も見込んでください。</p>
+<span id="id3"></span><span id="id2"></span><h2>必要なメモリ<a class="headerlink" href="#memory-estimates-and-scope-limits" title="Link to this heading">#</a></h2>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p><code class="docutils literal notranslate"><span class="pre">f32</span></code></p></th>
+<th class="head"><p>n 量子ビット</p></th>
+<th class="head"><p>15 量子ビット</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>状態ベクトル</p></td>
+<td><p>8 × 2ⁿ バイト</p></td>
+<td><p>256 KiB</p></td>
+</tr>
+<tr class="row-odd"><td><p>密度行列</p></td>
+<td><p>8 × 4ⁿ バイト</p></td>
+<td><p>8 GiB</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">f64</span></code> では各容量が 2 倍になります。作業領域は別途必要です。</p>
 </section>
 <section id="reproduce-with-an-installed-wheel">
-<span id="cpu"></span><h2>CPU と比較する<a class="headerlink" href="#reproduce-with-an-installed-wheel" title="Link to this heading">#</a></h2>
-<p>CPU の基準値を得るには、各関数で <code class="docutils literal notranslate"><span class="pre">device=&quot;cpu&quot;</span></code> を指定します。VQE では <code class="docutils literal notranslate"><span class="pre">precision=&quot;f64&quot;</span></code> も選べます。
-エネルギーは解析式と比較し、標本平均は期待値からのばらつきを考慮して比較します。</p>
+<span id="gpu"></span><span id="cpu"></span><h2>GPU と比較する<a class="headerlink" href="#reproduce-with-an-installed-wheel" title="Link to this heading">#</a></h2>
+<p><a class="reference internal" href="gpu.html"><span class="std std-doc">GPU の実行環境</span></a>を用意し、各例の <code class="docutils literal notranslate"><span class="pre">device</span></code> を <code class="docutils literal notranslate"><span class="pre">&quot;metal&quot;</span></code>、<code class="docutils literal notranslate"><span class="pre">&quot;cuda&quot;</span></code>、<code class="docutils literal notranslate"><span class="pre">&quot;vulkan&quot;</span></code> のいずれかに変更します。CPU と同じ精度で比較してください。</p>
+<p><a class="reference internal" href="benchmarks.html"><span class="std std-doc">分子計算のベンチマーク</span></a></p>
 </section>
 </section>
 
@@ -422,10 +426,10 @@ Z の値は <code class="docutils literal notranslate"><span class="pre">0</span
   </div>
   <nav class="bd-toc-nav page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="visible nav section-nav flex-column">
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#repeated-vqe">VQE で 8 回更新したときのエネルギーを追う</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#repeated-vqe">VQE によるエネルギーの最小化</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#noise-sampling-versus-density">有限ショットの結果と密度行列を比較する</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#memory-estimates-and-scope-limits">規模を大きくする前にメモリを見積もる</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#reproduce-with-an-installed-wheel">CPU と比較する</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#memory-estimates-and-scope-limits">必要なメモリ</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#reproduce-with-an-installed-wheel">GPU と比較する</a></li>
 </ul>
   </nav></div>
 
@@ -446,6 +450,20 @@ Z の値は <code class="docutils literal notranslate"><span class="pre">0</span
 <script defer src="_static/scripts/pydata-sphinx-theme.js?v=e1c0171c3bc4"></script>
 
   <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item"><small><a href="../THIRD_PARTY_NOTICES.txt">
+  第三者のライセンスと著作権表示
+</a></small></div>
+      
+    </div>
+  
+  
+  
+</div>
+
   </footer>
   </body>
 </html>

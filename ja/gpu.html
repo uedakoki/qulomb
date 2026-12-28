@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>GPU で実行する &#8212; Qulomb 0.1.0a2</title>
+    <title>GPU で実行する &#8212; Qulomb</title>
   
   
   
@@ -39,7 +39,7 @@
 <link href="_static/styles/pydata-sphinx-theme.css?digest=8878045cc6db502f8baf" rel="stylesheet" />
 
     <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=8f2a1f02" />
-    <link rel="stylesheet" type="text/css" href="_static/site.css?v=fa61c066" />
+    <link rel="stylesheet" type="text/css" href="_static/site.css?v=fa8b07a9" />
   
   <!-- So that users can add custom icons -->
   <script src="_static/scripts/fontawesome.js?digest=8878045cc6db502f8baf"></script>
@@ -47,18 +47,18 @@
   <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=8878045cc6db502f8baf" />
 <link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?v=e1c0171c3bc4" />
 
-    <script src="_static/documentation_options.js?v=7963dfae"></script>
-    <script src="_static/doctools.js?v=9bcbadda"></script>
-    <script src="_static/sphinx_highlight.js?v=21b205211f30"></script>
+    <script src="_static/documentation_options.js?v=ea1af262"></script>
+    <script src="_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="_static/sphinx_highlight.js?v=e0054d2ad844"></script>
     <script src="_static/translations.js?v=4755f45a"></script>
     <script>DOCUMENTATION_OPTIONS.pagename = 'gpu';</script>
-    <script src="_static/site.js?v=4c1524f6"></script>
+    <script src="_static/site.js?v=216b9c54"></script>
     <link rel="search" title="検索" href="search.html" />
     <link rel="next" title="VQE とノイズの計算例" href="workflows.html" />
     <link rel="prev" title="Qulomb を QURI Parts のバックエンドとして使う" href="quri.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="ja"/>
-  <meta name="docsearch:version" content="0.1.0a2" />
+  <meta name="docsearch:version" content="latest" />
   </head>
   
   
@@ -186,11 +186,12 @@
 <li class="toctree-l2"><a class="reference internal" href="api/qulomb.html"><code class="docutils literal notranslate"><span class="pre">qulomb</span></code></a></li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="compatibility.html">対応環境とゲート</a></li>
+<li class="toctree-l1"><a class="reference internal" href="compatibility.html">対応表（デバイス・ゲート）</a></li>
+<li class="toctree-l1"><a class="reference internal" href="benchmarks.html">ベンチマーク</a></li>
 </ul>
 
 </nav>
-<div class="guide-version">Qulomb 0.1.0a2</div></div>
+<div class="guide-version">Qulomb 最新版</div></div>
     </div>
   
   
@@ -247,46 +248,87 @@
                   
   <section id="gpu-execution">
 <span id="gpu"></span><h1>GPU で実行する<a class="headerlink" href="#gpu-execution" title="Link to this heading">#</a></h1>
-<p>Apple Silicon 搭載 Mac（macOS 27.0 以上）では、<a class="reference internal" href="install.html"><span class="std std-doc"><code class="docutils literal notranslate"><span class="pre">qulomb[quri]</span></code></span></a> で Metal が使えます。
-利用可能な Apple GPU と Metal ランタイムが必要です。Linux の配布版は CPU 専用です。</p>
+<p><a class="reference internal" href="install.html"><span class="std std-doc">Qulomb と QURI Parts をインストール</span></a>し、Apple Silicon では Metal、Linux x86_64 では CUDA または Vulkan を使います。
+Linux の GPU 機能は 0.1.0a4 以降の wheel に含まれます。GPU ドライバーや実行ライブラリは別途必要です。</p>
 <p><a class="reference download internal" download="" href="_downloads/1747f54f835df7f0ed33d015fe5960c0/qulomb_example_gpu.py"><code class="xref download docutils literal notranslate"><span class="pre">marimo</span> <span class="pre">ノートブックをダウンロード</span></code></a> · <a class="reference internal" href="install.html#marimo"><span class="std std-ref">実行方法</span></a></p>
 <section id="metal-bell">
-<span id="quri-parts-metal"></span><h2>QURI Parts の回路を Metal でサンプリングする<a class="headerlink" href="#metal-bell" title="Link to this heading">#</a></h2>
-<p><a class="reference internal" href="quickstart.html"><span class="std std-doc">クイックスタート</span></a>と同じ回路を Metal で実行します。</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">quri_parts.circuit</span><span class="w"> </span><span class="kn">import</span> <span class="n">QuantumCircuit</span>
+<span id="quri-parts-metal"></span><h2>ベル状態を GPU でサンプリングする<a class="headerlink" href="#metal-bell" title="Link to this heading">#</a></h2>
+<p>この例は macOS では Metal を選びます。Linux では、<a class="reference internal" href="#linux-gpu"><span class="std std-ref">下の手順</span></a>で <code class="docutils literal notranslate"><span class="pre">QULOMB_VULKAN_ADAPTER</span></code> を設定すると Vulkan、未設定なら CUDA を選びます。
+選択した GPU が使えないときはエラーになります。</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">sys</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">quri_parts.circuit</span><span class="w"> </span><span class="kn">import</span> <span class="n">QuantumCircuit</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">qulomb_quri</span><span class="w"> </span><span class="kn">import</span> <span class="n">create_vector_sampler</span>
+
+<span class="n">device</span> <span class="o">=</span> <span class="s2">"metal"</span> <span class="k">if</span> <span class="n">sys</span><span class="o">.</span><span class="n">platform</span> <span class="o">==</span> <span class="s2">"darwin"</span> <span class="k">else</span> <span class="s2">"cuda"</span>
+<span class="k">if</span> <span class="n">sys</span><span class="o">.</span><span class="n">platform</span> <span class="o">==</span> <span class="s2">"linux"</span> <span class="ow">and</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"QULOMB_VULKAN_ADAPTER"</span><span class="p">):</span>
+    <span class="n">device</span> <span class="o">=</span> <span class="s2">"vulkan"</span>
 
 <span class="n">circuit</span> <span class="o">=</span> <span class="n">QuantumCircuit</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span>
 <span class="n">circuit</span><span class="o">.</span><span class="n">add_H_gate</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
 <span class="n">circuit</span><span class="o">.</span><span class="n">add_CNOT_gate</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span>
 
-<span class="n">sampler</span> <span class="o">=</span> <span class="n">create_vector_sampler</span><span class="p">(</span><span class="n">device</span><span class="o">=</span><span class="s2">"metal"</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">7</span><span class="p">)</span>
+<span class="n">sampler</span> <span class="o">=</span> <span class="n">create_vector_sampler</span><span class="p">(</span><span class="n">device</span><span class="o">=</span><span class="n">device</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">7</span><span class="p">)</span>
 <span class="n">counts</span> <span class="o">=</span> <span class="n">sampler</span><span class="p">(</span><span class="n">circuit</span><span class="p">,</span> <span class="mi">1000</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">counts</span><span class="p">)</span>
 </pre></div>
 </div>
-<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>{0: 501, 3: 499}
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>{0: 500, 3: 500}
 </pre></div>
 </div>
-<p>この実行では <code class="docutils literal notranslate"><span class="pre">00</span></code> が 501 回、<code class="docutils literal notranslate"><span class="pre">11</span></code> が 499 回出ました。同じシードでも CPU と GPU で回数が異なることがあります。
-推定器も <code class="docutils literal notranslate"><span class="pre">create_vector_estimator(device=&quot;metal&quot;)</span></code> で GPU を指定できます。</p>
-<p>Metal の精度は <code class="docutils literal notranslate"><span class="pre">f32</span></code> です。GPU を利用できない場合はエラーになり、自動で CPU に切り替わりません。
-CPU で続けるには <code class="docutils literal notranslate"><span class="pre">device=&quot;cpu&quot;</span></code> を指定します。</p>
+<p>これは Linux の CUDA と Vulkan での出力例です。シードが同じでも、デバイスによって出現回数は変わります。</p>
+<p>推定器でも <code class="docutils literal notranslate"><span class="pre">create_vector_estimator(device=device)</span></code> で同じ GPU を指定できます。</p>
 </section>
+<section id="linux-gpu">
+<span id="linux-cuda-vulkan"></span><h2>Linux で CUDA または Vulkan を使う<a class="headerlink" href="#linux-gpu" title="Link to this heading">#</a></h2>
+<p>次のどちらかを選び、ノートブックや Python を起動するシェルで設定します。
+環境変数による上の例の分岐は、このサンプル内の処理です。Qulomb の API には <code class="docutils literal notranslate"><span class="pre">device</span></code> を明示します。</p>
 <section id="cuda">
-<span id="id1"></span><h2>CUDA<a class="headerlink" href="#cuda" title="Link to this heading">#</a></h2>
-<p>Metal と同様に CUDA も <code class="docutils literal notranslate"><span class="pre">f32</span></code> を正式にサポートしています。Linux で対応する NVIDIA GPU、CUDA ランタイム、Rust のビルド環境を用意します。仮想環境を有効にし、Qulomb のリポジトリ直下で実行します。</p>
-<div class="highlight-sh notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>--reinstall-package<span class="w"> </span>qulomb<span class="w"> </span>--config-setting<span class="o">=</span>build-args<span class="o">=</span>--features<span class="o">=</span>cuda<span class="w"> </span><span class="s1">'.[quri]'</span>
+<span id="id2"></span><span id="id1"></span><h3>CUDA<a class="headerlink" href="#cuda" title="Link to this heading">#</a></h3>
+<p>実験的な CUDA バックエンドには、NVIDIA GPU、対応ドライバー、PTX JIT コンパイラ、NVRTC とその組み込みライブラリが必要です。
+この例で CUDA を選ぶには、Vulkan の設定を解除します。</p>
+<div class="highlight-sh notranslate"><div class="highlight"><pre><span></span><span class="nb">unset</span><span class="w"> </span>QULOMB_VULKAN_ADAPTER
 </pre></div>
 </div>
-<p>上の例では <code class="docutils literal notranslate"><span class="pre">create_vector_sampler(device=&quot;cuda&quot;,</span> <span class="pre">seed=7)</span></code> を使います。</p>
+</section>
+<section id="vulkan">
+<span id="id3"></span><h3>Vulkan<a class="headerlink" href="#vulkan" title="Link to this heading">#</a></h3>
+<p>Vulkan ローダーと GPU 用のドライバー（ICD）が必要です。<code class="docutils literal notranslate"><span class="pre">vulkaninfo</span> <span class="pre">--summary</span></code> で物理 GPU の <code class="docutils literal notranslate"><span class="pre">deviceName</span></code> を調べ、下の名前を完全一致する値に置き換えます。</p>
+<div class="highlight-sh notranslate"><div class="highlight"><pre><span></span><span class="nb">export</span><span class="w"> </span><span class="nv">QULOMB_VULKAN_ADAPTER</span><span class="o">=</span><span class="s1">'NVIDIA GeForce RTX 4070 SUPER'</span>
+</pre></div>
+</div>
+<p>Vulkan には SPIR-V と 64 ビット整数演算、倍精度には <code class="docutils literal notranslate"><span class="pre">shaderFloat64</span></code> が必要です。
+状態ベクトルの上限は CUDA の <code class="docutils literal notranslate"><span class="pre">f64</span></code> と Vulkan の両精度で 30 量子ビット、密度行列は GPU で 15 量子ビットです。
+利用できるメモリやデバイスの制約によっては、それより小さな回路でも実行できません。</p>
+</section>
+</section>
+<section id="gpu-errors">
+<span id="id4"></span><h2>GPU で実行できないとき<a class="headerlink" href="#gpu-errors" title="Link to this heading">#</a></h2>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>エラー</p></th>
+<th class="head"><p>確認すること</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><a class="reference internal" href="api/qulomb.html#qulomb.UnsupportedDeviceError" title="qulomb.UnsupportedDeviceError"><code class="xref py py-obj docutils literal notranslate"><span class="pre">UnsupportedDeviceError</span></code></a></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">device</span></code> のつづりを確認します。</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="api/qulomb.html#qulomb.DeviceUnavailableError" title="qulomb.DeviceUnavailableError"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DeviceUnavailableError</span></code></a></p></td>
+<td><p>実行中のプロセスから GPU とランタイムを利用できるか確認します。</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="api/qulomb.html#qulomb.UnsupportedCapabilityError" title="qulomb.UnsupportedCapabilityError"><code class="xref py py-obj docutils literal notranslate"><span class="pre">UnsupportedCapabilityError</span></code></a></p></td>
+<td><p><a class="reference internal" href="compatibility.html#device-support"><span class="std std-ref">デバイスごとの対応精度</span></a>を確認します。初期状態を渡す場合は配列の型も<a class="reference internal" href="guide.html#precision-and-initial-state"><span class="std std-ref">精度に合わせます</span></a>。</p></td>
+</tr>
+</tbody>
+</table>
+</div>
 </section>
 <section id="gpu-performance">
 <span id="cpu"></span><h2>CPU と比較する<a class="headerlink" href="#gpu-performance" title="Link to this heading">#</a></h2>
-<p>同じ回路と精度で、初回の準備時間と繰り返し実行の時間を分けて測ります。
-小さな回路では GPU の準備やデータ転送にかかる時間が計算時間を上回ることがあります。
-規模を広げる前に<a class="reference internal" href="workflows.html#memory-estimates-and-scope-limits"><span class="std std-ref">メモリ使用量</span></a>を見積もってください。</p>
-<p><a class="reference internal" href="workflows.html#reproduce-with-an-installed-wheel"><span class="std std-ref">VQE とノイズの計算例</span></a>でも CPU と Metal を比較できます。</p>
+<p>同じ回路と精度で、初回と 2 回目以降を分けて測定します。小さな回路では GPU の準備や転送に時間がかかります。</p>
+<p><a class="reference internal" href="workflows.html#reproduce-with-an-installed-wheel"><span class="std std-ref">VQE とノイズ</span></a> · <a class="reference internal" href="benchmarks.html"><span class="std std-doc">分子計算のベンチマーク</span></a></p>
 </section>
 </section>
 
@@ -337,8 +379,13 @@ CPU で続けるには <code class="docutils literal notranslate"><span class="p
   </div>
   <nav class="bd-toc-nav page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="visible nav section-nav flex-column">
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#metal-bell">QURI Parts の回路を Metal でサンプリングする</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#cuda">CUDA</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#metal-bell">ベル状態を GPU でサンプリングする</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#linux-gpu">Linux で CUDA または Vulkan を使う</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#cuda">CUDA</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#vulkan">Vulkan</a></li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#gpu-errors">GPU で実行できないとき</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#gpu-performance">CPU と比較する</a></li>
 </ul>
   </nav></div>
@@ -360,6 +407,20 @@ CPU で続けるには <code class="docutils literal notranslate"><span class="p
 <script defer src="_static/scripts/pydata-sphinx-theme.js?v=e1c0171c3bc4"></script>
 
   <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item"><small><a href="../THIRD_PARTY_NOTICES.txt">
+  第三者のライセンスと著作権表示
+</a></small></div>
+      
+    </div>
+  
+  
+  
+</div>
+
   </footer>
   </body>
 </html>

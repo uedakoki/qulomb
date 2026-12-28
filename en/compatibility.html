@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Backend and gate support &#8212; Qulomb 0.1.0a2</title>
+    <title>Device and QURI Parts support &#8212; Qulomb</title>
   
   
   
@@ -39,7 +39,7 @@
 <link href="_static/styles/pydata-sphinx-theme.css?digest=8878045cc6db502f8baf" rel="stylesheet" />
 
     <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=8f2a1f02" />
-    <link rel="stylesheet" type="text/css" href="_static/site.css?v=fa61c066" />
+    <link rel="stylesheet" type="text/css" href="_static/site.css?v=fa8b07a9" />
   
   <!-- So that users can add custom icons -->
   <script src="_static/scripts/fontawesome.js?digest=8878045cc6db502f8baf"></script>
@@ -47,16 +47,17 @@
   <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=8878045cc6db502f8baf" />
 <link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?v=e1c0171c3bc4" />
 
-    <script src="_static/documentation_options.js?v=1554bdd7"></script>
-    <script src="_static/doctools.js?v=9bcbadda"></script>
-    <script src="_static/sphinx_highlight.js?v=21b205211f30"></script>
+    <script src="_static/documentation_options.js?v=862d901b"></script>
+    <script src="_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="_static/sphinx_highlight.js?v=e0054d2ad844"></script>
     <script>DOCUMENTATION_OPTIONS.pagename = 'compatibility';</script>
-    <script src="_static/site.js?v=4c1524f6"></script>
+    <script src="_static/site.js?v=216b9c54"></script>
     <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="Molecular energy benchmarks" href="benchmarks.html" />
     <link rel="prev" title="qulomb" href="api/qulomb.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.0a2" />
+  <meta name="docsearch:version" content="latest" />
   </head>
   
   
@@ -184,11 +185,12 @@
 <li class="toctree-l2"><a class="reference internal" href="api/qulomb.html"><code class="docutils literal notranslate"><span class="pre">qulomb</span></code></a></li>
 </ul>
 </li>
-<li class="toctree-l1 current"><a class="current reference internal" href="#">Platforms and gates</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Support tables</a></li>
+<li class="toctree-l1"><a class="reference internal" href="benchmarks.html">Benchmarks</a></li>
 </ul>
 
 </nav>
-<div class="guide-version">Qulomb 0.1.0a2</div></div>
+<div class="guide-version">Qulomb latest</div></div>
     </div>
   
   
@@ -219,7 +221,7 @@
         <i class="fa-solid fa-home"></i>
       </a>
     </li>
-    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">Backend and gate support</span></li>
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">Device and QURI Parts support</span></li>
   </ul>
 </nav>
 </div>
@@ -244,75 +246,94 @@
                 <article class="bd-article">
                   
   <section id="backends">
-<span id="backend-and-gate-support"></span><h1>Backend and gate support<a class="headerlink" href="#backends" title="Link to this heading">#</a></h1>
-<p>Qulomb 0.1.0a2 exposes several device choices. The
-<a class="reference internal" href="install.html#supported-environments"><span class="std std-ref">wheel for your platform</span></a> determines which
-ones you can request without building from source.</p>
+<span id="device-and-quri-parts-support"></span><span id="backend-and-gate-support"></span><h1>Device and QURI Parts support<a class="headerlink" href="#backends" title="Link to this heading">#</a></h1>
 <p><a class="reference download internal" download="" href="_downloads/8c851f0a83334ae38b46d7dc5dccedf7/qulomb_example_compatibility.py"><code class="xref download docutils literal notranslate"><span class="pre">Download</span> <span class="pre">the</span> <span class="pre">marimo</span> <span class="pre">notebook</span></code></a> · <a class="reference internal" href="install.html#marimo"><span class="std std-ref">How to run it</span></a></p>
+<section id="device-support">
+<span id="devices-and-precision"></span><h2>Devices and precision<a class="headerlink" href="#device-support" title="Link to this heading">#</a></h2>
+<p>The default precision is <code class="docutils literal notranslate"><span class="pre">f32</span></code>. An unavailable device or precision raises an error.</p>
 <div class="pst-scrollable-table-container"><table class="table">
 <thead>
 <tr class="row-odd"><th class="head"><p>Device</p></th>
-<th class="head"><p>Precision</p></th>
-<th class="head"><p>When to use it</p></th>
+<th class="head"><p>Supported precisions</p></th>
 </tr>
 </thead>
 <tbody>
 <tr class="row-even"><td><p>CPU</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">f32</span></code></p></td>
-<td><p>Default precision. Start with this for portable examples.</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">f32</span></code>, <code class="docutils literal notranslate"><span class="pre">f64</span></code></p></td>
 </tr>
-<tr class="row-odd"><td><p>CPU</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">f64</span></code></p></td>
-<td><p>Experimental. Use <code class="docutils literal notranslate"><span class="pre">complex128</span></code> input when you need double precision.</p></td>
-</tr>
-<tr class="row-even"><td><p>Metal</p></td>
+<tr class="row-odd"><td><p>Metal (Apple Silicon)</p></td>
 <td><p><code class="docutils literal notranslate"><span class="pre">f32</span></code></p></td>
-<td><p>Apple Silicon wheel with an available Apple GPU and Metal runtime.</p></td>
 </tr>
-<tr class="row-odd"><td><p>CUDA</p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">f32</span></code></p></td>
-<td><p><a class="reference internal" href="gpu.html#cuda"><span class="std std-ref">Source build with CUDA enabled</span></a> and a compatible NVIDIA GPU and runtime. Not in a wheel.</p></td>
+<tr class="row-even"><td><p>CUDA (Linux)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">f32</span></code>, <code class="docutils literal notranslate"><span class="pre">f64</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p>Vulkan (Linux)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">f32</span></code>, <code class="docutils literal notranslate"><span class="pre">f64</span></code></p></td>
 </tr>
 </tbody>
 </table>
 </div>
-<p>Neither GPU accepts <code class="docutils literal notranslate"><span class="pre">f64</span></code>. If a backend is unavailable, the simulator
-reports an error instead of switching devices.</p>
+<p><a class="reference internal" href="gpu.html#linux-gpu"><span class="std std-ref">CUDA and Vulkan</span></a> require Linux x86_64 wheels from 0.1.0a4 or later. These precisions apply to state vectors, expectation values, standard and ideal sampling, mid-circuit measurements, density matrices, noise trajectories and QURI VM.
+Qulomb does not switch to CPU or lower the precision if the device lacks a required capability or memory.</p>
+</section>
+<section id="quri-support">
+<span id="quri-parts-features"></span><h2>QURI Parts features<a class="headerlink" href="#quri-support" title="Link to this heading">#</a></h2>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p>Feature</p></th>
+<th class="head"><p>Support</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><a class="reference internal" href="quri.html#quri-jobs"><span class="std std-ref">Circuit conversion</span></a></p></td>
+<td><p>Convert fixed circuits in either direction or append individual gates.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="quri.html#reuse-circuits"><span class="std std-ref">Circuit reuse</span></a></p></td>
+<td><p>Compile fixed and parametric circuits. Bind values in registration order.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="quri.html#standard-and-ideal"><span class="std std-ref">Sampling</span></a></p></td>
+<td><p>Counts or expected counts. Batches run in input order.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="quri.html#native-quri-shot-runner"><span class="std std-ref">Mid-circuit measurement</span></a></p></td>
+<td><p>Count classical register values. The last write to each bit wins.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="quri.html#parametric-and-sampling-helpers"><span class="std std-ref">Expectations</span></a></p></td>
+<td><p>Batch Pauli estimation. Use the base estimator for states with initial amplitudes.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="quri.html#state-evaluation-overlap-and-noise"><span class="std std-ref">State evaluation</span></a></p></td>
+<td><p>State vectors, marginal probabilities, overlaps and weighted sums of overlaps.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="workflows.html#noise-sampling-versus-density"><span class="std std-ref">Noise</span></a></p></td>
+<td><p>Density matrix averages and stochastic trajectories per shot.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="quri.html#general-samplers"><span class="std std-ref">QURI VM</span></a></p></td>
+<td><p>Install <code class="docutils literal notranslate"><span class="pre">quri-vm</span></code> to use <code class="docutils literal notranslate"><span class="pre">QulombSimulator</span></code>.</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
 <section id="quri-conversion">
 <span id="quri-parts-gate-conversion"></span><h2>QURI Parts gate conversion<a class="headerlink" href="#quri-conversion" title="Link to this heading">#</a></h2>
-<p><strong>Conversion is not a list of Python methods.</strong> The adapter can accept
-QURI <code class="docutils literal notranslate"><span class="pre">Identity</span></code> or <code class="docutils literal notranslate"><span class="pre">MCX</span></code> even though the Python builder has no <code class="docutils literal notranslate"><span class="pre">identity</span></code> or
-<code class="docutils literal notranslate"><span class="pre">mcx</span></code> method. Conversely, <code class="docutils literal notranslate"><span class="pre">global_phase</span></code> is a Qulomb extension.</p>
-<p>In this example, a single-control <code class="docutils literal notranslate"><span class="pre">MCX</span></code> flips qubit 1 because qubit 0 is set.
-All eight shots give index 3 (<code class="docutils literal notranslate"><span class="pre">11</span></code>).</p>
+<p>Qulomb converts QURI Parts <code class="docutils literal notranslate"><span class="pre">Identity</span></code> and <code class="docutils literal notranslate"><span class="pre">MCX</span></code> gates. <a class="reference internal" href="#gatekind-coverage"><span class="std std-ref">CircuitBuilder</span></a> has no methods with these names.</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">quri_parts.circuit</span><span class="w"> </span><span class="kn">import</span> <span class="n">QuantumCircuit</span><span class="p">,</span> <span class="n">gates</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">qulomb_quri</span><span class="w"> </span><span class="kn">import</span> <span class="n">create_vector_sampler</span>
 
 <span class="n">circuit</span> <span class="o">=</span> <span class="n">QuantumCircuit</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span>
 <span class="n">circuit</span><span class="o">.</span><span class="n">add_X_gate</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
 <span class="n">circuit</span><span class="o">.</span><span class="n">add_gate</span><span class="p">(</span><span class="n">gates</span><span class="o">.</span><span class="n">MCX</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="p">[</span><span class="mi">0</span><span class="p">]))</span>
-<span class="n">sampler</span> <span class="o">=</span> <span class="n">create_vector_sampler</span><span class="p">(</span><span class="n">device</span><span class="o">=</span><span class="s2">"metal"</span><span class="p">)</span>
+<span class="n">sampler</span> <span class="o">=</span> <span class="n">create_vector_sampler</span><span class="p">(</span><span class="n">device</span><span class="o">=</span><span class="s2">"cpu"</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">sampler</span><span class="p">(</span><span class="n">circuit</span><span class="p">,</span> <span class="mi">8</span><span class="p">))</span>
 </pre></div>
 </div>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>{3: 8}
 </pre></div>
 </div>
-<p>This table groups the 47 names from the
-<a class="reference external" href="https://github.com/uedakoki/qulomb/blob/22cabb90ba7c93c01d3289a107c54f41f3476047/docs/quri_gate_compatibility.md">conversion catalog for QURI Parts 0.25.1</a>.
-It is a historical conversion reference, not a claim that all gates were tested
-with the 0.28.0 dependencies in the examples. The catalog’s “Builder” names
-are not the public Python method list.</p>
-<ul class="simple">
-<li><p><strong>Convert</strong> (42 names): use <a class="reference internal" href="api/qulomb_quri.html#qulomb_quri.convert_circuit" title="qulomb_quri.convert_circuit"><code class="xref py py-obj docutils literal notranslate"><span class="pre">convert_circuit</span></code></a> for a concrete circuit.</p></li>
-<li><p><strong>Bind first</strong> (4): <a class="reference internal" href="quri.html#parametric-and-sampling-helpers"><span class="std std-ref">supply parameter values</span></a> before execution.</p></li>
-<li><p><strong>Shot runner</strong> (1): generic conversion rejects <code class="docutils literal notranslate"><span class="pre">Measurement</span></code>. Use
-<a class="reference internal" href="quri.html#native-quri-shot-runner"><span class="std std-ref">the dedicated runner</span></a>.</p></li>
-</ul>
+<!-- Generated by scripts/generate_gate_compatibility.py -->
 <div class="pst-scrollable-table-container"><table class="table">
 <thead>
 <tr class="row-odd"><th class="head"><p>QURI gate</p></th>
-<th class="head"><p>Route</p></th>
+<th class="head"><p>Usage</p></th>
 <th class="head"><p>Targets</p></th>
 <th class="head"><p>Controls</p></th>
 <th class="head"><p>Parameters</p></th>
@@ -403,19 +424,25 @@ are not the public Python method list.</p>
 <td><p>0</p></td>
 <td><p>matrix</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">ParametricRX</span></code>, <code class="docutils literal notranslate"><span class="pre">ParametricRY</span></code>, <code class="docutils literal notranslate"><span class="pre">ParametricRZ</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">Permutation</span></code></p></td>
+<td><p>State vectors only (available in QURI Parts 0.30.0)</p></td>
+<td><p>1+</p></td>
+<td><p>0+</p></td>
+<td><p>Table, phases, control values</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">ParametricRX</span></code>, <code class="docutils literal notranslate"><span class="pre">ParametricRY</span></code>, <code class="docutils literal notranslate"><span class="pre">ParametricRZ</span></code></p></td>
 <td><p>Bind first</p></td>
 <td><p>1</p></td>
 <td><p>0</p></td>
 <td><p>angle</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">ParametricPauliRotation</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">ParametricPauliRotation</span></code></p></td>
 <td><p>Bind first</p></td>
 <td><p>1+</p></td>
 <td><p>0</p></td>
 <td><p>paulis, angle</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">Measurement</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">Measurement</span></code></p></td>
 <td><p>Shot runner</p></td>
 <td><p>1+</p></td>
 <td><p>0</p></td>
@@ -424,11 +451,10 @@ are not the public Python method list.</p>
 </tbody>
 </table>
 </div>
+<!-- End generated gate table -->
 </section>
 <section id="gatekind-coverage">
 <span id="gates-in-the-python-builder"></span><h2>Gates in the Python builder<a class="headerlink" href="#gatekind-coverage" title="Link to this heading">#</a></h2>
-<p>The 0.1.0a2 wheel exposes <strong>26 gate methods</strong> on
-<a class="reference internal" href="api/qulomb.html#qulomb.CircuitBuilder" title="qulomb.CircuitBuilder"><code class="xref py py-obj docutils literal notranslate"><span class="pre">CircuitBuilder</span></code></a>:</p>
 <div class="pst-scrollable-table-container"><table class="table">
 <thead>
 <tr class="row-odd"><th class="head"><p>Gate family</p></th>
@@ -454,8 +480,6 @@ are not the public Python method list.</p>
 </tbody>
 </table>
 </div>
-<p><a class="reference internal" href="guide.html#sampling-and-measurements"><span class="std std-ref">measure</span></a> writes classical bits and
-<code class="docutils literal notranslate"><span class="pre">build</span></code> finishes the circuit. Neither is counted as a gate method.</p>
 </section>
 </section>
 
@@ -478,6 +502,15 @@ are not the public Python method list.</p>
         <p class="prev-next-title"><code class="docutils literal notranslate"><span class="pre">qulomb</span></code></p>
       </div>
     </a>
+    <a class="right-next"
+       href="benchmarks.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">Molecular energy benchmarks</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
 </div>
                 </footer>
               
@@ -497,6 +530,8 @@ are not the public Python method list.</p>
   </div>
   <nav class="bd-toc-nav page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="visible nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#device-support">Devices and precision</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#quri-support">QURI Parts features</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#quri-conversion">QURI Parts gate conversion</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#gatekind-coverage">Gates in the Python builder</a></li>
 </ul>
@@ -519,6 +554,20 @@ are not the public Python method list.</p>
 <script defer src="_static/scripts/pydata-sphinx-theme.js?v=e1c0171c3bc4"></script>
 
   <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item"><small><a href="../THIRD_PARTY_NOTICES.txt">
+  Third-party licenses and notices
+</a></small></div>
+      
+    </div>
+  
+  
+  
+</div>
+
   </footer>
   </body>
 </html>

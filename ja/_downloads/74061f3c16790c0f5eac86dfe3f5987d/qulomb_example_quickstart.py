@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.12,<3.14"
-# dependencies = ["marimo==0.26.1", "qulomb[quri]==0.1.0a2", "quri-parts-core==0.28.0", "quri-parts-circuit==0.28.0", "quri-parts-rust==0.28.0"]
+# dependencies = ["marimo", "qulomb[quri]"]
 # ///
 
 import marimo
@@ -18,7 +18,7 @@ def _():
 @app.cell
 def _(mo):
     mo.md("""
-    ## ベル状態（ベル対）をサンプリングし、期待値を求める
+    ## ベル状態を測定する
     """)
     return
 
@@ -36,11 +36,11 @@ def _(mo):
         circuit.add_H_gate(0)
         circuit.add_CNOT_gate(0, 1)
 
-        sampler: Sampler = create_vector_sampler(device="metal", seed=7)
+        sampler: Sampler = create_vector_sampler(device="cpu", seed=7)
         print(sampler(circuit, 1000))
 
         state = GeneralCircuitQuantumState(circuit.qubit_count, circuit)
-        with create_vector_estimator(device="metal") as estimator:
+        with create_vector_estimator(device="cpu") as estimator:
             result = estimator(pauli_label("Z0 Z1"), state)
             print(round(result.value.real, 5))
 

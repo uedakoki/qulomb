@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>VQE and noise examples &#8212; Qulomb 0.1.0a2</title>
+    <title>VQE and noise examples &#8212; Qulomb</title>
   
   
   
@@ -39,7 +39,7 @@
 <link href="_static/styles/pydata-sphinx-theme.css?digest=8878045cc6db502f8baf" rel="stylesheet" />
 
     <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=8f2a1f02" />
-    <link rel="stylesheet" type="text/css" href="_static/site.css?v=fa61c066" />
+    <link rel="stylesheet" type="text/css" href="_static/site.css?v=fa8b07a9" />
   
   <!-- So that users can add custom icons -->
   <script src="_static/scripts/fontawesome.js?digest=8878045cc6db502f8baf"></script>
@@ -47,17 +47,17 @@
   <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=8878045cc6db502f8baf" />
 <link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?v=e1c0171c3bc4" />
 
-    <script src="_static/documentation_options.js?v=1554bdd7"></script>
-    <script src="_static/doctools.js?v=9bcbadda"></script>
-    <script src="_static/sphinx_highlight.js?v=21b205211f30"></script>
+    <script src="_static/documentation_options.js?v=862d901b"></script>
+    <script src="_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="_static/sphinx_highlight.js?v=e0054d2ad844"></script>
     <script>DOCUMENTATION_OPTIONS.pagename = 'workflows';</script>
-    <script src="_static/site.js?v=4c1524f6"></script>
+    <script src="_static/site.js?v=216b9c54"></script>
     <link rel="search" title="Search" href="search.html" />
     <link rel="next" title="Use Qulomb’s Python API directly" href="guide.html" />
     <link rel="prev" title="Run on a GPU" href="gpu.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="0.1.0a2" />
+  <meta name="docsearch:version" content="latest" />
   </head>
   
   
@@ -185,11 +185,12 @@
 <li class="toctree-l2"><a class="reference internal" href="api/qulomb.html"><code class="docutils literal notranslate"><span class="pre">qulomb</span></code></a></li>
 </ul>
 </li>
-<li class="toctree-l1"><a class="reference internal" href="compatibility.html">Platforms and gates</a></li>
+<li class="toctree-l1"><a class="reference internal" href="compatibility.html">Support tables</a></li>
+<li class="toctree-l1"><a class="reference internal" href="benchmarks.html">Benchmarks</a></li>
 </ul>
 
 </nav>
-<div class="guide-version">Qulomb 0.1.0a2</div></div>
+<div class="guide-version">Qulomb latest</div></div>
     </div>
   
   
@@ -246,25 +247,19 @@
                   
   <section id="small-apple-silicon-research-workflows">
 <span id="vqe-and-noise-examples"></span><h1>VQE and noise examples<a class="headerlink" href="#small-apple-silicon-research-workflows" title="Link to this heading">#</a></h1>
-<p>Use QURI Parts and Qulomb to solve two one-qubit problems with known answers
-on Metal. Each example runs independently. See also <a class="reference internal" href="#reproduce-with-an-installed-wheel"><span class="std std-ref">how to compare with CPU results</span></a>.</p>
+<p>Compare single-qubit results on the CPU with analytical values.</p>
 <p><a class="reference download internal" download="" href="_downloads/fa0c16eb1aae2aaff64990ca783bfd01/qulomb_example_workflows.py"><code class="xref download docutils literal notranslate"><span class="pre">Download</span> <span class="pre">the</span> <span class="pre">marimo</span> <span class="pre">notebook</span></code></a> · <a class="reference internal" href="install.html#marimo"><span class="std std-ref">How to run it</span></a></p>
-<div class="highlight-sh notranslate"><div class="highlight"><pre><span></span>uvx<span class="w"> </span>--python<span class="w"> </span><span class="m">3</span>.13<span class="w"> </span>marimo@0.26.1<span class="w"> </span>edit<span class="w"> </span>--sandbox<span class="w"> </span>uv<span class="w"> </span>qulomb_example_workflows.py
+<div class="highlight-sh notranslate"><div class="highlight"><pre><span></span>uvx<span class="w"> </span>--python<span class="w"> </span><span class="m">3</span>.13<span class="w"> </span>marimo<span class="w"> </span>edit<span class="w"> </span>--sandbox<span class="w"> </span>uv<span class="w"> </span>qulomb_example_workflows.py
 </pre></div>
 </div>
-<p>To run the examples as Python scripts, <a class="reference internal" href="install.html"><span class="std std-doc">activate a virtual environment</span></a> and run the following command.</p>
-<div class="highlight-sh notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span><span class="s1">'qulomb[quri]'</span><span class="w"> </span>matplotlib
+<p>For Python scripts, install these packages in a <a class="reference internal" href="install.html"><span class="std std-doc">virtual environment</span></a>.</p>
+<div class="highlight-sh notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>--upgrade<span class="w"> </span><span class="s1">'qulomb[quri]'</span><span class="w"> </span>matplotlib
 </pre></div>
 </div>
-<p>Each example writes <code class="docutils literal notranslate"><span class="pre">vqe.svg</span></code> or <code class="docutils literal notranslate"><span class="pre">noise.svg</span></code> in the current directory,
-overwriting any existing file with the same name. Open the file in a browser to view the plot.</p>
+<p>Each example overwrites <code class="docutils literal notranslate"><span class="pre">vqe.svg</span></code> or <code class="docutils literal notranslate"><span class="pre">noise.svg</span></code> in the working directory.</p>
 <section id="repeated-vqe">
-<span id="follow-the-energy-through-eight-vqe-updates"></span><h2>Follow the energy through eight VQE updates<a class="headerlink" href="#repeated-vqe" title="Link to this heading">#</a></h2>
-<p>A variational quantum eigensolver (VQE) changes circuit parameters to lower
-the energy of a quantum state. Here <code class="docutils literal notranslate"><span class="pre">RY(theta)</span></code> acts on a single zero qubit,
-and the Hamiltonian is <code class="docutils literal notranslate"><span class="pre">Z0</span> <span class="pre">+</span> <span class="pre">0.5</span> <span class="pre">X0</span></code>. The energy is
-<code class="docutils literal notranslate"><span class="pre">cos(theta)</span> <span class="pre">+</span> <span class="pre">0.5</span> <span class="pre">sin(theta)</span></code>. Start at π/4 and subtract 0.4 times the
-parameter-shift gradient on each step.</p>
+<span id="energy-minimization-with-vqe"></span><span id="follow-the-energy-through-eight-vqe-updates"></span><h2>Energy minimization with VQE<a class="headerlink" href="#repeated-vqe" title="Link to this heading">#</a></h2>
+<p>For <code class="docutils literal notranslate"><span class="pre">Z0</span> <span class="pre">+</span> <span class="pre">0.5</span> <span class="pre">X0</span></code>, the energy is <code class="docutils literal notranslate"><span class="pre">cos(theta)</span> <span class="pre">+</span> <span class="pre">0.5</span> <span class="pre">sin(theta)</span></code>. Start at π/4 and update the angle using parameter-shift gradients.</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">contextlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">ExitStack</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">math</span><span class="w"> </span><span class="kn">import</span> <span class="n">pi</span><span class="p">,</span> <span class="n">sqrt</span>
 
@@ -282,7 +277,7 @@ parameter-shift gradient on each step.</p>
 <span class="n">state</span> <span class="o">=</span> <span class="n">ParametricCircuitQuantumState</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">circuit</span><span class="p">)</span>
 <span class="n">hamiltonian</span> <span class="o">=</span> <span class="n">Operator</span><span class="p">({</span><span class="n">pauli_label</span><span class="p">(</span><span class="s2">"Z0"</span><span class="p">):</span> <span class="mi">1</span><span class="p">,</span> <span class="n">pauli_label</span><span class="p">(</span><span class="s2">"X0"</span><span class="p">):</span> <span class="mf">0.5</span><span class="p">})</span>
 <span class="n">theta</span> <span class="o">=</span> <span class="n">pi</span> <span class="o">/</span> <span class="mi">4</span>
-<span class="k">with</span> <span class="n">create_vector_estimator</span><span class="p">(</span><span class="n">device</span><span class="o">=</span><span class="s2">"metal"</span><span class="p">,</span> <span class="n">precision</span><span class="o">=</span><span class="s2">"f32"</span><span class="p">)</span> <span class="k">as</span> <span class="n">base</span><span class="p">:</span>
+<span class="k">with</span> <span class="n">create_vector_estimator</span><span class="p">(</span><span class="n">device</span><span class="o">=</span><span class="s2">"cpu"</span><span class="p">,</span> <span class="n">precision</span><span class="o">=</span><span class="s2">"f32"</span><span class="p">)</span> <span class="k">as</span> <span class="n">base</span><span class="p">:</span>
     <span class="n">energy</span> <span class="o">=</span> <span class="n">create_general_estimator_from_estimator</span><span class="p">(</span><span class="n">base</span><span class="p">)</span>
     <span class="n">gradient</span> <span class="o">=</span> <span class="n">create_parameter_shift_gradient_estimator</span><span class="p">(</span><span class="n">energy</span><span class="o">.</span><span class="n">concurrent_parametric_estimator</span><span class="p">)</span>
     <span class="n">energies</span> <span class="o">=</span> <span class="p">[</span><span class="n">energy</span><span class="p">(</span><span class="n">hamiltonian</span><span class="p">,</span> <span class="n">state</span><span class="p">,</span> <span class="p">[</span><span class="n">theta</span><span class="p">])</span><span class="o">.</span><span class="n">value</span><span class="o">.</span><span class="n">real</span><span class="p">]</span>
@@ -308,17 +303,11 @@ parameter-shift gradient on each step.</p>
 </pre></div>
 </div>
 <p><img alt="Energy falls from 1.060660 to −1.050890 over eight VQE updates." src="_images/vqe.svg" /></p>
-<p>The initial and final energies show that the energy fell. Eight steps do
-<strong>not</strong> reach the exact minimum, <code class="docutils literal notranslate"><span class="pre">-sqrt(1.25)</span></code>. Compare changes along the
-way with the derivative <code class="docutils literal notranslate"><span class="pre">-sin(theta)</span> <span class="pre">+</span> <span class="pre">0.5</span> <span class="pre">cos(theta)</span></code>.</p>
+<p>After eight updates, the energy is −1.050890, about 0.067 above the exact minimum <code class="docutils literal notranslate"><span class="pre">-sqrt(1.25)</span></code>.</p>
 </section>
 <section id="noise-sampling-versus-density">
 <span id="compare-a-finite-sample-with-the-density-matrix"></span><h2>Compare a finite sample with the density matrix<a class="headerlink" href="#noise-sampling-versus-density" title="Link to this heading">#</a></h2>
-<p>Apply X to prepare <code class="docutils literal notranslate"><span class="pre">1</span></code>. A bit flip after X returns the qubit to <code class="docutils literal notranslate"><span class="pre">0</span></code> with
-probability 0.25. Since Z assigns +1 to <code class="docutils literal notranslate"><span class="pre">0</span></code> and −1 to <code class="docutils literal notranslate"><span class="pre">1</span></code>, the expected
-value is <code class="docutils literal notranslate"><span class="pre">0.25</span> <span class="pre">-</span> <span class="pre">0.75</span> <span class="pre">=</span> <span class="pre">-0.5</span></code>. Compare it with 128 independent trajectories.
-The plot compares the observed frequencies with the probabilities of <code class="docutils literal notranslate"><span class="pre">0</span></code> and <code class="docutils literal notranslate"><span class="pre">1</span></code>,
-<code class="docutils literal notranslate"><span class="pre">(1</span> <span class="pre">+</span> <span class="pre">z)</span> <span class="pre">/</span> <span class="pre">2</span></code> and <code class="docutils literal notranslate"><span class="pre">(1</span> <span class="pre">-</span> <span class="pre">z)</span> <span class="pre">/</span> <span class="pre">2</span></code>, where <code class="docutils literal notranslate"><span class="pre">z</span></code> is the density matrix estimate of Z.</p>
+<p>Flipping state <code class="docutils literal notranslate"><span class="pre">1</span></code> with probability 0.25 gives a Z expectation of <code class="docutils literal notranslate"><span class="pre">0.25</span> <span class="pre">−</span> <span class="pre">0.75</span> <span class="pre">=</span> <span class="pre">−0.5</span></code>. Compare it with the mean of 128 shots.</p>
 <div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">from</span><span class="w"> </span><span class="nn">contextlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">ExitStack</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">matplotlib.pyplot</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">plt</span>
@@ -332,10 +321,10 @@ The plot compares the observed frequencies with the probabilities of <code class
 <span class="n">circuit</span><span class="o">.</span><span class="n">add_X_gate</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
 <span class="n">state</span> <span class="o">=</span> <span class="n">GeneralCircuitQuantumState</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">circuit</span><span class="p">)</span>
 <span class="n">model</span> <span class="o">=</span> <span class="n">NoiseModel</span><span class="p">([</span><span class="n">BitFlipNoise</span><span class="p">(</span><span class="mf">0.25</span><span class="p">)])</span>
-<span class="n">estimate</span> <span class="o">=</span> <span class="n">create_density_matrix_estimator</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="s2">"metal"</span><span class="p">)</span>
+<span class="n">estimate</span> <span class="o">=</span> <span class="n">create_density_matrix_estimator</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="s2">"cpu"</span><span class="p">)</span>
 <span class="n">z</span> <span class="o">=</span> <span class="n">estimate</span><span class="p">(</span><span class="n">pauli_label</span><span class="p">(</span><span class="s2">"Z0"</span><span class="p">),</span> <span class="n">state</span><span class="p">)</span><span class="o">.</span><span class="n">value</span><span class="o">.</span><span class="n">real</span>
 <span class="n">shots</span> <span class="o">=</span> <span class="mi">128</span>
-<span class="n">counts</span> <span class="o">=</span> <span class="n">create_stochastic_vector_sampler</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="s2">"metal"</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">7</span><span class="p">)(</span><span class="n">circuit</span><span class="p">,</span> <span class="n">shots</span><span class="p">)</span>
+<span class="n">counts</span> <span class="o">=</span> <span class="n">create_stochastic_vector_sampler</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="s2">"cpu"</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">7</span><span class="p">)(</span><span class="n">circuit</span><span class="p">,</span> <span class="n">shots</span><span class="p">)</span>
 <span class="n">sample</span> <span class="o">=</span> <span class="p">[</span><span class="n">counts</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">i</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span> <span class="o">/</span> <span class="n">shots</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">)]</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">z</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">sample</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">-</span> <span class="n">sample</span><span class="p">[</span><span class="mi">1</span><span class="p">])</span>
@@ -357,23 +346,35 @@ The plot compares the observed frequencies with the probabilities of <code class
 </pre></div>
 </div>
 <p><img alt="Outcomes 0 and 1 have probabilities 25% and 75%. The sample has 28 and 100 hits in 128 shots." src="_images/noise.svg" /></p>
-<p>The first line is the density estimate. The second is a sample mean,
-shown for seed 7 on Metal at <code class="docutils literal notranslate"><span class="pre">f32</span></code>.
-It fluctuates with the seed. Its theoretical standard error is
-<code class="docutils literal notranslate"><span class="pre">sqrt(0.75</span> <span class="pre">/</span> <span class="pre">128)</span></code>, about 0.077. Do not expect identical counts across backends.
-This is gate noise, not <a class="reference internal" href="quri.html#measurement-noise"><span class="std std-ref">readout noise</span></a>.</p>
+<p>The standard error is about 0.077. For noise at measurement time, see <a class="reference internal" href="quri.html#measurement-noise"><span class="std std-ref">readout noise</span></a>.</p>
 </section>
 <section id="memory-estimates-and-scope-limits">
-<span id="estimate-memory-before-scaling-up"></span><h2>Estimate memory before scaling up<a class="headerlink" href="#memory-estimates-and-scope-limits" title="Link to this heading">#</a></h2>
-<p>Adding a qubit doubles the size of a state vector but quadruples the size
-of a density matrix. For <code class="docutils literal notranslate"><span class="pre">n</span></code> qubits at <code class="docutils literal notranslate"><span class="pre">f32</span></code>, a state vector takes <code class="docutils literal notranslate"><span class="pre">8</span> <span class="pre">×</span> <span class="pre">2ⁿ</span></code> bytes
-and a density matrix takes <code class="docutils literal notranslate"><span class="pre">8</span> <span class="pre">×</span> <span class="pre">4ⁿ</span></code> bytes. At 15 qubits these are 256 KiB and 8 GiB,
-respectively. CPU <code class="docutils literal notranslate"><span class="pre">f64</span></code> doubles both sizes. Allow extra space for temporary buffers and copies.</p>
+<span id="memory-requirements"></span><span id="estimate-memory-before-scaling-up"></span><h2>Memory requirements<a class="headerlink" href="#memory-estimates-and-scope-limits" title="Link to this heading">#</a></h2>
+<div class="pst-scrollable-table-container"><table class="table">
+<thead>
+<tr class="row-odd"><th class="head"><p><code class="docutils literal notranslate"><span class="pre">f32</span></code></p></th>
+<th class="head"><p>n qubits</p></th>
+<th class="head"><p>15 qubits</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>State vector</p></td>
+<td><p>8 × 2ⁿ bytes</p></td>
+<td><p>256 KiB</p></td>
+</tr>
+<tr class="row-odd"><td><p>Density matrix</p></td>
+<td><p>8 × 4ⁿ bytes</p></td>
+<td><p>8 GiB</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">f64</span></code> doubles these sizes. Allow additional memory for workspace.</p>
 </section>
 <section id="reproduce-with-an-installed-wheel">
-<span id="compare-with-cpu-results"></span><h2>Compare with CPU results<a class="headerlink" href="#reproduce-with-an-installed-wheel" title="Link to this heading">#</a></h2>
-<p>For a CPU reference, set <code class="docutils literal notranslate"><span class="pre">device=&quot;cpu&quot;</span></code> in each factory. You can also use <code class="docutils literal notranslate"><span class="pre">precision=&quot;f64&quot;</span></code> for VQE.
-Compare the energy with the analytic expression and the sample mean with its expected spread.</p>
+<span id="compare-with-gpu-results"></span><span id="compare-with-cpu-results"></span><h2>Compare with GPU results<a class="headerlink" href="#reproduce-with-an-installed-wheel" title="Link to this heading">#</a></h2>
+<p>After <a class="reference internal" href="gpu.html"><span class="std std-doc">setting up your GPU</span></a>, change <code class="docutils literal notranslate"><span class="pre">device</span></code> in each example to <code class="docutils literal notranslate"><span class="pre">&quot;metal&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;cuda&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;vulkan&quot;</span></code>. Use the same precision for the CPU and GPU.</p>
+<p><a class="reference internal" href="benchmarks.html"><span class="std std-doc">Molecular benchmarks</span></a></p>
 </section>
 </section>
 
@@ -424,10 +425,10 @@ Compare the energy with the analytic expression and the sample mean with its exp
   </div>
   <nav class="bd-toc-nav page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="visible nav section-nav flex-column">
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#repeated-vqe">Follow the energy through eight VQE updates</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#repeated-vqe">Energy minimization with VQE</a></li>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#noise-sampling-versus-density">Compare a finite sample with the density matrix</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#memory-estimates-and-scope-limits">Estimate memory before scaling up</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#reproduce-with-an-installed-wheel">Compare with CPU results</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#memory-estimates-and-scope-limits">Memory requirements</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#reproduce-with-an-installed-wheel">Compare with GPU results</a></li>
 </ul>
   </nav></div>
 
@@ -448,6 +449,20 @@ Compare the energy with the analytic expression and the sample mean with its exp
 <script defer src="_static/scripts/pydata-sphinx-theme.js?v=e1c0171c3bc4"></script>
 
   <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item"><small><a href="../THIRD_PARTY_NOTICES.txt">
+  Third-party licenses and notices
+</a></small></div>
+      
+    </div>
+  
+  
+  
+</div>
+
   </footer>
   </body>
 </html>

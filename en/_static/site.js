@@ -8,8 +8,10 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   const updateLanguage = () => {
+    const target = document.getElementById(location.hash.slice(1));
+    const section = target?.matches("section > span[id]:empty") && target.parentElement;
     for (const link of document.querySelectorAll(".language-link")) {
-      link.hash = location.hash;
+      link.hash = section ? section.id : location.hash;
       link.search = location.search;
     }
   };
@@ -108,9 +110,36 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     }
     const title = document.querySelector("article h1")?.firstChild?.textContent;
-    const entries = [...contents.querySelectorAll(":scope > ul > li > a")].map(link => ({
+    const entries = [...contents.querySelectorAll("li > a.nav-link")].map(link => ({
       link, target: document.getElementById(decodeURIComponent(link.hash.slice(1))),
     })).filter(entry => entry.target);
+    if (entries.length > 20 && document.querySelector(".bd-article dt.sig")) {
+      const tools = document.createElement("div");
+      tools.className = "toc-tools";
+      const filter = document.createElement("input");
+      filter.type = "search";
+      filter.className = "toc-filter";
+      filter.placeholder = ja ? "API 名で絞り込み" : "Filter by API name";
+      filter.setAttribute("aria-label", filter.placeholder);
+      const status = document.createElement("div");
+      status.setAttribute("role", "status");
+      tools.append(filter, status);
+      contents.prepend(tools);
+      filter.addEventListener("input", () => {
+        const query = filter.value.trim().toLowerCase();
+        let count = 0;
+        for (const {link} of entries) {
+          const match = link.textContent.toLowerCase().includes(query);
+          link.parentElement.hidden = !match;
+          if (match) {
+            count++;
+            const parent = link.parentElement.parentElement.closest("li");
+            if (parent) parent.hidden = false;
+          }
+        }
+        status.textContent = count ? "" : (ja ? "該当する API はありません" : "No matching APIs");
+      });
+    }
     let current;
     const updatePosition = () => {
       const edge = document.querySelector(".bd-header").getBoundingClientRect().bottom + 40;
@@ -130,7 +159,8 @@ document.addEventListener("DOMContentLoaded", () => {
       if (rail && rail.clientHeight && !rail.matches(":hover, :focus-within")) {
         const rect = entry.link.getBoundingClientRect();
         const bounds = rail.getBoundingClientRect();
-        if (rect.top < bounds.top || rect.bottom > bounds.bottom) {
+        const top = contents.querySelector(".toc-tools")?.getBoundingClientRect().bottom ?? bounds.top;
+        if (rect.top < top || rect.bottom > bounds.bottom) {
           rail.scrollTop += rect.top - bounds.top - rail.clientHeight / 3;
         }
       }
