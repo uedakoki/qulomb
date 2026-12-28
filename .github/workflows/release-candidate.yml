@@ -80,7 +80,9 @@ jobs:
     if: inputs.phase == 'prepare'
     needs: preflight
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: ${{ matrix.target == 'macos' && 60 || 180 }}
+    # macOS also builds LLVM from source and runs both Python builds serially,
+    # so use the Linux runner time budget per job.
+    timeout-minutes: 180
     strategy:
       fail-fast: false
       matrix:
