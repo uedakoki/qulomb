@@ -290,6 +290,7 @@ def test_offline_probe_reports_only_complete_success(
     device,
 ):
     wheel = candidate / release.filename("linux-cp312", release.VERSION)
+    monkeypatch.setattr(sys, "platform", "linux")
     monkeypatch.setenv("QULOMB_VULKAN_ADAPTER", "fixture")
     monkeypatch.setenv("GH_TOKEN", "fixture")
     devices = []
