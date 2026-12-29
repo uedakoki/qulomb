@@ -1,10 +1,8 @@
 from __future__ import annotations
 
 import importlib.util
-import tomllib
 from pathlib import Path
 from types import ModuleType
-from urllib.parse import urlsplit
 
 import pytest
 
@@ -27,20 +25,81 @@ def write_markdown(root: Path, relative: str, content: str) -> None:
     path.write_text(content, encoding="utf-8")
 
 
-def test_pypi_readme_links_are_absolute_and_repository_targets_exist(checker: ModuleType) -> None:
-    root = Path(__file__).resolve().parents[2]
-    project = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]
-    readme = Path(project["readme"])
-    prefixes = (
-        "https://github.com/uedakoki/qulomb/blob/main/",
-        "https://github.com/uedakoki/qulomb/tree/main/",
-        "https://raw.githubusercontent.com/uedakoki/qulomb/main/",
+@pytest.fixture
+def package_docs(tmp_path: Path, checker: ModuleType, monkeypatch: pytest.MonkeyPatch) -> Path:
+    (tmp_path / "pyproject.toml").write_text('[project]\nname = "qulomb"\nreadme = "README.md"\n')
+    monkeypatch.setattr(
+        checker,
+        "_tracked_markdown_files",
+        lambda root: [path.relative_to(root) for path in root.rglob("*.md")],
     )
-    for line, url in checker._links((root / readme).read_text(encoding="utf-8")):
-        assert urlsplit(url).scheme, f"{readme}:{line}: relative link: {url}"
-        for prefix in prefixes:
-            if url.startswith(prefix):
-                assert checker._check_link(root, readme, line, url.removeprefix(prefix)) is None
+    write_markdown(tmp_path, "README.md", "# Qulomb\n")
+    write_markdown(tmp_path, "README.ja.md", "# 日本語\n[examples](examples/)\n")
+    write_markdown(tmp_path, "examples/README.md", "# Examples\n")
+    return tmp_path
+
+
+def test_only_full_check_requires_tracked_package_readme(
+    package_docs: Path,
+    checker: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    files = [Path("README.ja.md")]
+    monkeypatch.setattr(checker, "_tracked_markdown_files", lambda root: files)
+    assert checker.check(package_docs, files) == []
+    assert checker.main(["--root", str(package_docs)]) == 1
+    assert "untracked PyPI readme: README.md" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("source", "content", "message"),
+    [
+        ("README.md", "[日本語](README.ja.md)", "relative link"),
+        (
+            "README.md",
+            "![plot](https://raw.githubusercontent.com/uedakoki/qulomb/main/missing.svg)",
+            "broken local link: missing.svg",
+        ),
+        (
+            "README.md",
+            "[guide](https://github.com/uedakoki/qulomb/blob/main/README.ja.md#missing)",
+            "broken local anchor: README.ja.md#missing",
+        ),
+        ("README.md", "uv pip install 'qulomb[quri]'", "numpy<2.6"),
+        ("README.ja.md", "pip install qulomb 'numpy<2.6'", "numpy<2.6"),
+        ("docs/site/en/install.md", "python -m pip install 'qulomb[quri]'", "numpy<2.6"),
+        ("docs/site/ja/quickstart.md", "uv pip install 'qulomb[quri]'", "numpy<2.6"),
+    ],
+)
+def test_cli_reports_invalid_package_docs(
+    package_docs: Path,
+    checker: ModuleType,
+    capsys: pytest.CaptureFixture[str],
+    source: str,
+    content: str,
+    message: str,
+) -> None:
+    write_markdown(package_docs, source, content)
+    assert checker.main(["--root", str(package_docs)]) == 1
+    error = capsys.readouterr().err
+    assert f"{source}:1:" in error
+    assert message in error
+
+
+def test_cli_accepts_package_docs_and_unrelated_guides(
+    package_docs: Path, checker: ModuleType
+) -> None:
+    write_markdown(
+        package_docs,
+        "README.md",
+        "[examples](https://github.com/uedakoki/qulomb/tree/main/examples/#examples)\n"
+        "[external](https://example.com/missing#anchor)\n"
+        "uv pip install 'qulomb[quri]' 'numpy<2.6'\n"
+        "python -m pip install qulomb\n",
+    )
+    write_markdown(package_docs, "docs/distribution.md", "pip install 'qulomb[quri]'\n")
+    assert checker.main(["--root", str(package_docs)]) == 0
 
 
 def test_links_and_anchors_accept_inline_reference_and_html_forms(
