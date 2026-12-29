@@ -4,7 +4,8 @@
 
 | 日本語 | 内容 |
 | --- | --- |
-| [README](../README.ja.md) | 配布対象と CPU での最初の例 |
+| [README](../README.ja.md) | インストール、QURI Parts の実行例、ベンチマーク |
+| [サイトの原稿](site/ja/index.md) | [プレビューの手順](../CONTRIBUTING.ja.md#利用者向けサイトのプレビュー)と日英の編集方法 |
 | [ユーザーガイド](user_guide.ja.md) | Python API、QURI Parts、GPU の実行条件 |
 | [互換性マトリクス](compatibility.md) | デバイス、精度、実行上限 |
 | [QURI ゲート対応表](quri_gate_compatibility.md) | ゲートの変換と SDK の条件 |
@@ -17,7 +18,8 @@
 
 | Entry | Purpose |
 | --- | --- |
-| [README](../README.md) | Distribution targets and CPU quickstart |
+| [README](../README.md) | Installation, QURI Parts example and benchmarks |
+| [Site sources](site/en/index.md) | [Preview the site](../CONTRIBUTING.md#preview-the-user-site) and edit both languages |
 | [User guide](user_guide.md) | Python API, QURI Parts and GPU requirements |
 | [Compatibility matrix](compatibility.md) | Devices, precision and execution limits |
 | [Formal specifications](../verification/README.md) | Definitions, theorems and verification instructions |

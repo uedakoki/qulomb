@@ -460,7 +460,25 @@ def test_markdown_content_change_is_lightweight(git_repo: GitRepo) -> None:
     }
 
 
-@pytest.mark.parametrize("path", ["README.md", "docs/user_guide.md"])
+@pytest.mark.parametrize(
+    "path",
+    [
+        "README.md",
+        "README.ja.md",
+        "docs/user_guide.md",
+        "docs/user_guide.ja.md",
+        "docs/site/ja/index.md",
+        "docs/site/en/index.md",
+        "docs/site/ja/quickstart.md",
+        "docs/site/en/quickstart.md",
+        "docs/site/ja/quri.md",
+        "docs/site/en/quri.md",
+        "docs/site/ja/guide.md",
+        "docs/site/en/guide.md",
+        "docs/site/ja/compatibility.md",
+        "docs/site/en/compatibility.md",
+    ],
+)
 def test_documentation_entry_changes_request_focused_cpu_examples(
     git_repo: GitRepo, path: str
 ) -> None:
@@ -473,9 +491,10 @@ def test_documentation_entry_changes_request_focused_cpu_examples(
     assert classified["docs_examples_required"] is True
 
 
-def test_other_markdown_changes_skip_focused_cpu_examples(git_repo: GitRepo) -> None:
+@pytest.mark.parametrize("path", ["docs/guide.md", "docs/site/ja/install.md"])
+def test_other_markdown_changes_skip_focused_cpu_examples(git_repo: GitRepo, path: str) -> None:
     base = git_repo.commit({"README.md": "# Before\n"})
-    head = git_repo.commit({"docs/guide.md": "# Note\n"})
+    head = git_repo.commit({path: "# Note\n"})
 
     classified = output(git_repo.classify(base, head))
 
@@ -525,6 +544,8 @@ def test_lean_inputs_require_the_rust_job(git_repo: GitRepo, path: str) -> None:
         ("uv.lock", "quri_matrix_required"),
         ("uv.lock", "ecosystem_audit_python_required"),
         ("python/qulomb_quri/adapter.py", "quri_matrix_required"),
+        ("tools/dependencies/matrix.py", "quri_matrix_required"),
+        ("tools/dependencies/wheel_smoke.py", "quri_matrix_required"),
     ],
 )
 def test_behavioral_tier_is_selected_by_its_dependency_boundary(

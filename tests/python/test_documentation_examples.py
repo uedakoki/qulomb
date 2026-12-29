@@ -219,12 +219,52 @@ def test_quri_sampler_helpers_example_executes_on_cpu() -> None:
     assert "sampling estimator <Z0>: value=" in output
 
 
-def test_readme_cpu_quickstart_executes_on_cpu() -> None:
-    namespace = _run_documentation_blocks(DOCUMENTATION / "README.md", (("CPU quickstart", 0),))
-    state = namespace["state"]
+@pytest.mark.parametrize(
+    "filename",
+    [
+        "README.ja.md",
+        "README.md",
+        *(
+            f"docs/site/{lang}/{article}.md"
+            for lang in ("ja", "en")
+            for article in ("index", "quickstart", "guide", "quri", "compatibility")
+        ),
+    ],
+)
+def test_documentation_examples_match_displayed_output_on_cpu(filename: str) -> None:
+    page = DOCUMENTATION / filename
+    text = page.read_text(encoding="utf-8")
+    examples = re.findall(r"```python\n(.*?)```\s*```text\n(.*?)```", text, re.DOTALL)
+    assert len(examples) == len(_python_blocks(page)) > 0
+    for source, expected in examples:
+        assert 'device="cpu"' in source
+        with redirect_stdout(StringIO()) as output:
+            exec(compile(source, filename, "exec"), {})
+        assert output.getvalue() == expected
 
-    assert state.norm() == pytest.approx(1.0, abs=1e-6)
-    assert state.probabilities().tolist() == pytest.approx([0.5, 0.0, 0.0, 0.5], abs=1e-6)
+
+def test_qulacs_migration_runs_before_and_after() -> None:
+    paths = (
+        "docs/site/en/quri.md",
+        "docs/site/ja/quri.md",
+    )
+    examples = []
+    for path in paths:
+        text = (DOCUMENTATION / path).read_text(encoding="utf-8")
+        diff = re.search(r"```diff\n(.*?)```", text, re.DOTALL)
+        assert diff is not None
+        examples.append(diff.group(1))
+    assert len(set(examples)) == 1
+
+    for excluded in ("+", "-"):
+        lines = examples[0].splitlines()
+        source = "\n".join(line[1:] for line in lines if not line.startswith(excluded))
+        namespace = {}
+        exec(compile(source, paths[0], "exec"), namespace)
+        counts = namespace["counts"]
+        assert set(counts) == {0, 3}
+        assert sum(counts.values()) == 1000
+        assert namespace["result"].value == pytest.approx(1.0 + 0.0j, abs=1e-6)
 
 
 def test_user_guide_cpu_blocks_execute_with_cumulative_setup() -> None:

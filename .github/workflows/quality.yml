@@ -175,6 +175,14 @@ jobs:
         with:
           use-flakehub: false
       - run: nix develop --command just check-docs
+      - name: Audit and build the bilingual documentation
+        run: |
+          site_requirements="$RUNNER_TEMP/site-requirements.txt"
+          nix develop --command uv pip compile --python 3.13 --generate-hashes \
+            docs/site/requirements.txt -o "$site_requirements"
+          nix develop --command pip-audit --strict --disable-pip --require-hashes \
+            -r "$site_requirements"
+          nix develop --command just build-user-site "$RUNNER_TEMP/qulomb" "$site_requirements"
       - name: Run CPU documentation examples
         if: ${{ needs.classify.outputs.docs_examples_required == 'true' }}
         run: nix develop --command uv run --locked --group test --extra quri pytest tests/python/test_documentation_examples.py -q

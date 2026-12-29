@@ -1,0 +1,57 @@
+{
+  "en/compatibility": {
+    "backend-and-gate-support": "backends"
+  },
+  "en/gpu": {
+    "sample-a-quri-parts-circuit-with-metal": "metal-bell"
+  },
+  "en/install": {
+    "install-with-uv": "install-from-pypi",
+    "standalone-installation": "install-standalone",
+    "supported-platforms": "platforms"
+  },
+  "en/quickstart": {
+    "sample-a-bell-state-and-compute-an-expectation-value": "first-circuit"
+  },
+  "en/quri": {
+    "estimate-a-pauli-observable-or-bind-parameters": "parametric-and-sampling-helpers",
+    "inspect-a-state-compare-two-states-or-add-noise": "state-evaluation-overlap-and-noise",
+    "check-which-qubits-measurementnoise-affects": "measurement-noise",
+    "try-a-small-research-workflow": "small-research-workflows",
+    "check-the-limits": "known-limitations"
+  },
+  "en/workflows": {
+    "follow-the-energy-through-eight-vqe-updates": "repeated-vqe",
+    "estimate-memory-before-scaling-up": "memory-estimates-and-scope-limits",
+    "compare-with-cpu-results": "reproduce-with-an-installed-wheel"
+  },
+  "ja/compatibility": {
+    "id1": "backends",
+    "quri-parts": "quri-conversion"
+  },
+  "ja/gpu": {
+    "quri-parts-metal": "metal-bell",
+    "id1": "cuda"
+  },
+  "ja/install": {
+    "uv": "install-from-pypi",
+    "id2": "platforms",
+    "id3": "marimo"
+  },
+  "ja/quickstart": {
+    "id3": "next-steps"
+  },
+  "ja/quri": {
+    "id2": "native-quri-shot-runner",
+    "id3": "parametric-and-sampling-helpers",
+    "id4": "state-evaluation-overlap-and-noise",
+    "id5": "small-research-workflows",
+    "id6": "known-limitations"
+  },
+  "ja/workflows": {
+    "vqe-8": "repeated-vqe",
+    "id1": "noise-sampling-versus-density",
+    "id2": "memory-estimates-and-scope-limits",
+    "cpu": "reproduce-with-an-installed-wheel"
+  }
+}

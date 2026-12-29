@@ -1,0 +1,5 @@
+{% set other = "en" if language == "ja" else "ja" %}
+<a class="language-link" lang="{{ other }}" hreflang="{{ other }}"
+   href="{{ pathto('../' ~ other ~ '/' ~ pagename ~ '.html', 1) }}">
+  <i class="fa-solid fa-globe" aria-hidden="true"></i>{{ "English" if other == "en" else "日本語" }}
+</a>

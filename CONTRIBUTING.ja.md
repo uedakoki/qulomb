@@ -95,6 +95,22 @@ MSRV と移植可能な wheel のビルド用ディレクトリは、引き続�
 worktree が不要になったら、変更と必要な wheel・研究 artifact を保護してから生成データと一緒に削除してください。
 Git の clean 状態では ignored ファイルの存在は確認できません。
 
+## 利用者向けサイトのプレビュー
+
+リポジトリのルートで次を実行し、`http://127.0.0.1:8000/qulomb/` を開きます。
+
+```bash
+preview="$(mktemp -d)"
+just build-user-site "$preview/qulomb"
+python3 -m http.server --bind 127.0.0.1 --directory "$preview" 8000
+```
+
+生成にはビルド環境と CPython 3.13 を使います。出力先には新しいディレクトリを指定してください。
+uv が一時環境に [文書用の依存関係](docs/site/requirements.txt) を導入します。
+日本語の[原稿](docs/site/ja/index.md)と[英訳](docs/site/en/index.md)を一緒に更新し、
+両言語で節の ID を揃えます。API は手元のソースから、図は `docs/site/figures/` から読み込みます。
+CSV の `build` は測定に使用したビルドの識別名です。配布バージョンを示すものではありません。
+
 ## テストと検証
 
 ```bash
@@ -122,6 +138,10 @@ uv tool run pre-commit run --all-files
 追加の任意ゲート（`just test-msrv`、`just dependency-matrix`、`just audit-dependencies`、
 `just lint-workflows`）は、cargo-deny、pip-audit、actionlint、shellcheck など、それぞれのツールを使います。
 これらは CPU ソースビルドの前提条件ではなく、毎回の `just check` にも含まれません。
+
+`just dependency-matrix` は、QURI Parts の下限版と最新版の検査で
+[導入手順](docs/site/ja/install.md)と同じ `numpy<2.6` を指定します。
+`current` は `uv.lock` に従います。Qulomb 単体にはこの上限を設けません。
 
 0.1.0a4 の公開用 CI では、2027 年 1 月 2 日 0 時（日本時間）まで、QURI 構成で
 Pillow 13.0.0 の [CVE-2026-137940](https://github.com/python-pillow/Pillow/security/advisories/GHSA-rr9w-vmjp-9cg9)

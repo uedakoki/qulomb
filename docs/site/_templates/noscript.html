@@ -1,0 +1,9 @@
+<noscript>
+  <p>{% if language == "ja" %}
+    検索とメニューには JavaScript が必要です。
+    <a href="{{ pathto('index') }}">ガイド一覧</a> · <a href="{{ pathto('api/index') }}">API 一覧</a>
+  {% else %}
+    Search and menus need JavaScript.
+    <a href="{{ pathto('index') }}">All guides</a> · <a href="{{ pathto('api/index') }}">API index</a>
+  {% endif %}</p>
+</noscript>

@@ -100,6 +100,24 @@ When a worktree is no longer needed, preserve changes and required wheel or
 research artifacts before removing it together with its generated data. Git's
 clean status does not inventory ignored files.
 
+## Preview the user site
+
+Run these commands at the repository root and open `http://127.0.0.1:8000/qulomb/`.
+
+```bash
+preview="$(mktemp -d)"
+just build-user-site "$preview/qulomb"
+python3 -m http.server --bind 127.0.0.1 --directory "$preview" 8000
+```
+
+Use the build environment and CPython 3.13. Choose an output directory that does not
+exist yet. uv installs the [documentation dependencies](docs/site/requirements.txt)
+in a temporary environment. Update the [Japanese sources](docs/site/ja/index.md)
+and [English translations](docs/site/en/index.md) together, preserving matching
+section IDs. The build reads the API from this checkout and figures from
+`docs/site/figures/`. The CSV `build` column identifies the build used for each
+measurement. It does not indicate a package release.
+
 ## Tests and checks
 
 ```bash
@@ -128,6 +146,11 @@ Additional opt-in gates (`just test-msrv`, `just dependency-matrix`,
 `just audit-dependencies`, and `just lint-workflows`) have their own tools,
 including cargo-deny, pip-audit, actionlint, and shellcheck. They are not
 prerequisites for the CPU source build or part of every `just check`.
+
+`just dependency-matrix` uses `numpy<2.6` from the
+[installation guide](docs/site/en/install.md) when testing the minimum and latest
+QURI Parts versions. The `current` check uses `uv.lock`. The standalone Qulomb
+check has no such upper bound.
 
 Until 15:00 UTC on January 1, 2027, the `quality` and `release-candidate`
 workflows for 0.1.0a4 continue with a warning if the only finding in the QURI
