@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import importlib.util
+import tomllib
 from pathlib import Path
 from types import ModuleType
+from urllib.parse import urlsplit
 
 import pytest
 
@@ -23,6 +25,22 @@ def write_markdown(root: Path, relative: str, content: str) -> None:
     path = root / relative
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(content, encoding="utf-8")
+
+
+def test_pypi_readme_links_are_absolute_and_repository_targets_exist(checker: ModuleType) -> None:
+    root = Path(__file__).resolve().parents[2]
+    project = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    readme = Path(project["readme"])
+    prefixes = (
+        "https://github.com/uedakoki/qulomb/blob/main/",
+        "https://github.com/uedakoki/qulomb/tree/main/",
+        "https://raw.githubusercontent.com/uedakoki/qulomb/main/",
+    )
+    for line, url in checker._links((root / readme).read_text(encoding="utf-8")):
+        assert urlsplit(url).scheme, f"{readme}:{line}: relative link: {url}"
+        for prefix in prefixes:
+            if url.startswith(prefix):
+                assert checker._check_link(root, readme, line, url.removeprefix(prefix)) is None
 
 
 def test_links_and_anchors_accept_inline_reference_and_html_forms(
