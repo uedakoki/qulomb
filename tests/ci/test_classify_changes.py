@@ -544,6 +544,8 @@ def test_lean_inputs_require_the_rust_job(git_repo: GitRepo, path: str) -> None:
         ("uv.lock", "quri_matrix_required"),
         ("uv.lock", "ecosystem_audit_python_required"),
         ("python/qulomb_quri/adapter.py", "quri_matrix_required"),
+        ("tools/dependencies/matrix.py", "quri_matrix_required"),
+        ("tools/dependencies/wheel_smoke.py", "quri_matrix_required"),
     ],
 )
 def test_behavioral_tier_is_selected_by_its_dependency_boundary(

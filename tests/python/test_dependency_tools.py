@@ -231,6 +231,13 @@ def test_python_resolution_retains_uv_command_failure(monkeypatch) -> None:
     assert len(calls) == 2
 
 
+@pytest.mark.parametrize("mode", ["lower", "current", "latest"])
+def test_explicit_quri_requirements_override_matrix_defaults(mode: str, tmp_path: Path) -> None:
+    explicit = ("quri-parts-core==0.29.0", "numpy==2.5.0")
+    requirements = wheel_smoke.quri_requirements(mode, project_root=tmp_path, explicit=explicit)
+    assert requirements == list(explicit)
+
+
 def test_matrix_resolves_interpreters_before_build_and_preserves_all_rows(
     monkeypatch, tmp_path: Path
 ) -> None:
@@ -247,11 +254,11 @@ def test_matrix_resolves_interpreters_before_build_and_preserves_all_rows(
         calls.append(("build", python))
         return Path(f"{python}.whl")
 
-    def requirements(mode, **kwargs):
-        if mode == "current":
-            assert kwargs["uv"] == "/configured/uv"
-            assert kwargs["python"] == paths["python3.13"]
-        return [mode]
+    def locked_requirements(project_root, *, uv, python):
+        assert project_root == tmp_path
+        assert uv == "/configured/uv"
+        assert python == paths["python3.13"]
+        return ["quri-parts-core==0.29.0", "numpy==2.5.0"]
 
     def smoke(project_root, wheel, python, **kwargs):
         assert project_root == tmp_path
@@ -261,7 +268,7 @@ def test_matrix_resolves_interpreters_before_build_and_preserves_all_rows(
 
     monkeypatch.setattr(matrix.wheel_smoke, "python_executable", resolve)
     monkeypatch.setattr(matrix.wheel_smoke, "build_wheel", build)
-    monkeypatch.setattr(matrix.wheel_smoke, "quri_requirements", requirements)
+    monkeypatch.setattr(matrix.wheel_smoke, "_locked_quri_requirements", locked_requirements)
     monkeypatch.setattr(matrix.wheel_smoke, "run_smoke", smoke)
     results = matrix.run_matrix(
         tmp_path,
@@ -281,11 +288,26 @@ def test_matrix_resolves_interpreters_before_build_and_preserves_all_rows(
         ("resolve", "python3.13"),
         ("resolve", "python3.14"),
         ("build", paths["python3.13"]),
-        ("smoke", paths["python3.13"], "python-lower", ["lower"]),
-        ("smoke", paths["python3.13"], "python-current", ["current"]),
-        ("smoke", paths["python3.13"], "python-latest", ["latest"]),
+        (
+            "smoke",
+            paths["python3.13"],
+            "python-lower",
+            [
+                "quri-parts-core==0.28.0",
+                "quri-parts-circuit==0.28.0",
+                "quri-parts-rust==0.28.0",
+                "numpy<2.6",
+            ],
+        ),
+        (
+            "smoke",
+            paths["python3.13"],
+            "python-current",
+            ["quri-parts-core==0.29.0", "numpy==2.5.0"],
+        ),
+        ("smoke", paths["python3.13"], "python-latest", ["numpy<2.6"]),
         ("build", paths["python3.14"]),
-        ("smoke", paths["python3.14"], "python-forward", ["latest"]),
+        ("smoke", paths["python3.14"], "python-forward", ["numpy<2.6"]),
     ]
 
 
