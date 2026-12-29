@@ -545,16 +545,18 @@ def quri_requirements(
     """Resolve the requested QURI matrix mode without editing the lockfile."""
     if explicit:
         return list(explicit)
+    numpy_requirement = "numpy<2.6"
     if mode == "lower":
         return [
             "quri-parts-core==0.28.0",
             "quri-parts-circuit==0.28.0",
             "quri-parts-rust==0.28.0",
+            numpy_requirement,
         ]
     if mode == "current":
         return _locked_quri_requirements(project_root, uv=uv, python=python)
     if mode == "latest":
-        return []
+        return [numpy_requirement]
     raise ValueError(f"unsupported QURI install mode: {mode}")
 
 

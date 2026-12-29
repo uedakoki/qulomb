@@ -147,6 +147,11 @@ Additional opt-in gates (`just test-msrv`, `just dependency-matrix`,
 including cargo-deny, pip-audit, actionlint, and shellcheck. They are not
 prerequisites for the CPU source build or part of every `just check`.
 
+`just dependency-matrix` uses `numpy<2.6` from the
+[installation guide](docs/site/en/install.md) when testing the minimum and latest
+QURI Parts versions. The `current` check uses `uv.lock`. The standalone Qulomb
+check has no such upper bound.
+
 Until 15:00 UTC on January 1, 2027, the `quality` and `release-candidate`
 workflows for 0.1.0a4 continue with a warning if the only finding in the QURI
 profile is [CVE-2026-137940](https://github.com/python-pillow/Pillow/security/advisories/GHSA-rr9w-vmjp-9cg9)

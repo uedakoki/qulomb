@@ -51,7 +51,12 @@ RUST_TIER_PATHS = {
     "rust-toolchain.toml",
 }
 RUST_TIER_PATH_PREFIXES = ("crates/",)
-QURI_MATRIX_PATHS = {"pyproject.toml", "uv.lock"}
+QURI_MATRIX_PATHS = {
+    "pyproject.toml",
+    "tools/dependencies/matrix.py",
+    "tools/dependencies/wheel_smoke.py",
+    "uv.lock",
+}
 QURI_MATRIX_PATH_PREFIXES = ("python/qulomb_quri/", "tests/quri/")
 DOCS_EXAMPLE_PATHS = {
     "README.md",
