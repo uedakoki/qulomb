@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate tracked Markdown links and local anchors."""
+"""Validate tracked Markdown links, anchors, and installation examples."""
 
 from __future__ import annotations
 
@@ -8,10 +8,16 @@ import os
 import re
 import subprocess
 import sys
+import tomllib
 import unicodedata
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
+_REPOSITORY_PREFIXES = (
+    "https://github.com/uedakoki/qulomb/blob/main/",
+    "https://github.com/uedakoki/qulomb/tree/main/",
+    "https://raw.githubusercontent.com/uedakoki/qulomb/main/",
+)
 _FENCE_RE = re.compile(r"^\s{0,3}(`{3,}|~{3,})")
 _INLINE_LINK_RE = re.compile(r"!?\[[^\]]*\]\(\s*(?:<([^>]+)>|([^\s)]+))(?:\s+[^)]*)?\s*\)")
 _REFERENCE_DEFINITION_RE = re.compile(r"^\s{0,3}\[([^\]]+)\]:\s*(?:<([^>]+)>|(\S+))")
@@ -161,8 +167,17 @@ def _local_target(root: Path, source: Path, destination: str) -> tuple[Path, str
     return candidate, fragment
 
 
-def _check_link(root: Path, source: Path, line_number: int, destination: str) -> str | None:
-    target = _local_target(root, source, destination)
+def _check_link(
+    root: Path, source: Path, line_number: int, destination: str, *, pypi: bool = False
+) -> str | None:
+    if pypi:
+        if not urlsplit(destination).scheme:
+            return f"{source}:{line_number}: relative link in PyPI description: {destination}"
+        for prefix in _REPOSITORY_PREFIXES:
+            if destination.startswith(prefix):
+                destination = destination.removeprefix(prefix)
+                break
+    target = _local_target(root, Path(".") if pypi else source, destination)
     if target is None:
         return None
     candidate, fragment = target
@@ -191,11 +206,41 @@ def _check_link(root: Path, source: Path, line_number: int, destination: str) ->
     return None
 
 
+def _package_readme(root: Path) -> Path | None:
+    config = root / "pyproject.toml"
+    if not config.is_file():
+        return None
+    project = tomllib.loads(config.read_text(encoding="utf-8")).get("project", {})
+    if project.get("name") != "qulomb" or not isinstance(project.get("readme"), str):
+        return None
+    return Path(project["readme"])
+
+
+def _check_install_commands(source: Path, text: str) -> list[str]:
+    if source not in (Path("README.md"), Path("README.ja.md")) and source.parent not in (
+        Path("docs/site/en"),
+        Path("docs/site/ja"),
+    ):
+        return []
+    errors = []
+    for number, line in enumerate(text.splitlines(), 1):
+        if "pip install" not in line or "qulomb" not in line:
+            continue
+        quri = "qulomb[quri]" in line
+        if ("'numpy<2.6'" in line) != quri:
+            action = "add" if quri else "remove"
+            errors.append(f"{source}:{number}: {action} 'numpy<2.6' in the install command")
+    return errors
+
+
 def check(root: Path, markdown_files: list[Path] | None = None) -> list[str]:
-    """Return local Markdown link/anchor errors for a repository."""
+    """Return Markdown errors for a repository."""
     root = root.resolve()
+    readme = _package_readme(root)
     files = _tracked_markdown_files(root) if markdown_files is None else markdown_files
     errors: list[str] = []
+    if markdown_files is None and readme is not None and readme not in files:
+        errors.append(f"pyproject.toml: untracked PyPI readme: {readme}")
     for source in files:
         source_path = root / source
         try:
@@ -203,8 +248,10 @@ def check(root: Path, markdown_files: list[Path] | None = None) -> list[str]:
         except (OSError, UnicodeDecodeError) as error:
             errors.append(f"{source}: cannot read Markdown: {error}")
             continue
+        if readme is not None:
+            errors.extend(_check_install_commands(source, text))
         for line_number, destination in _links(text):
-            if error := _check_link(root, source, line_number, destination):
+            if error := _check_link(root, source, line_number, destination, pypi=source == readme):
                 errors.append(error)
     return errors
 

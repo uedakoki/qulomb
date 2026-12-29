@@ -24,14 +24,6 @@ def test_site_preview_uses_selected_requirements(requirements: list[str]) -> Non
     assert args[-1] == "preview site"
 
 
-def test_install_commands_limit_numpy_only_with_quri() -> None:
-    root = site.SOURCE.parents[1]
-    for path in (*root.glob("README*.md"), *site.SOURCE.glob("*/*.md")):
-        for line in path.read_text(encoding="utf-8").splitlines():
-            if "pip install" in line and "qulomb" in line:
-                assert ("'numpy<2.6'" in line) == ("qulomb[quri]" in line), path
-
-
 @pytest.mark.parametrize("doc", ["quickstart", "guide"])
 def test_notebooks_limit_numpy_only_with_quri(doc: str) -> None:
     notebook = site._notebook(site._input(f"ja/{doc}.md"))
