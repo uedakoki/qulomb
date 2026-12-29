@@ -95,6 +95,22 @@ MSRV と移植可能な wheel のビルド用ディレクトリは、引き続�
 worktree が不要になったら、変更と必要な wheel・研究 artifact を保護してから生成データと一緒に削除してください。
 Git の clean 状態では ignored ファイルの存在は確認できません。
 
+## 利用者向けサイトのプレビュー
+
+リポジトリのルートで次を実行し、`http://127.0.0.1:8000/qulomb/` を開きます。
+
+```bash
+preview="$(mktemp -d)"
+just build-user-site "$preview/qulomb"
+python3 -m http.server --bind 127.0.0.1 --directory "$preview" 8000
+```
+
+生成にはビルド環境と CPython 3.13 を使います。出力先には新しいディレクトリを指定してください。
+uv が一時環境に [文書用の依存関係](docs/site/requirements.txt) を導入します。
+日本語の[原稿](docs/site/ja/index.md)と[英訳](docs/site/en/index.md)を一緒に更新し、
+両言語で節の ID を揃えます。API は手元のソースから、図は `docs/site/figures/` から読み込みます。
+CSV の `build` は測定に使用したビルドの識別名です。配布バージョンを示すものではありません。
+
 ## テストと検証
 
 ```bash

@@ -1,0 +1,5 @@
+<nav class="guide-nav" aria-label="{{ 'ドキュメント' if language == 'ja' else 'Documentation' }}">
+  <a class="guide-home{% if pagename == root_doc %} current{% endif %}" href="{{ pathto(root_doc) }}">Qulomb</a>
+  {{ toctree(includehidden=True, collapse=False, titles_only=True, maxdepth=2) }}
+</nav>
+<div class="guide-version">Qulomb {{ "最新版" if language == "ja" else "latest" }}</div>

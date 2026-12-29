@@ -1,0 +1,16 @@
+{% set ja = language == 'ja' %}
+<div class="page-toc tocsection onthispage" id="home-contents">
+  <i class="fa-solid fa-list" aria-hidden="true"></i> {{ 'このページの内容' if ja else 'On this page' }}
+</div>
+<nav class="bd-toc-nav page-toc" aria-labelledby="home-contents">
+  <ul class="visible nav section-nav flex-column">
+    {% for id, label in [
+      ('start-here', 'Qulomb'),
+      ('install-command', 'インストール' if ja else 'Install'),
+      ('sample-circuit', 'ベル状態のサンプリング' if ja else 'Sample a Bell state'),
+      ('choose-api', '目的から探す' if ja else 'Find a guide')
+    ] %}
+      <li class="nav-item toc-entry"><a class="nav-link" href="#{{ id }}">{{ label }}</a></li>
+    {% endfor %}
+  </ul>
+</nav>

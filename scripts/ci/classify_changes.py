@@ -53,7 +53,16 @@ RUST_TIER_PATHS = {
 RUST_TIER_PATH_PREFIXES = ("crates/",)
 QURI_MATRIX_PATHS = {"pyproject.toml", "uv.lock"}
 QURI_MATRIX_PATH_PREFIXES = ("python/qulomb_quri/", "tests/quri/")
-DOCS_EXAMPLE_PATHS = {"README.md", "docs/user_guide.md"}
+DOCS_EXAMPLE_PATHS = {
+    "README.md",
+    "README.ja.md",
+    "docs/user_guide.md",
+    "docs/user_guide.ja.md",
+} | {
+    f"docs/site/{lang}/{article}.md"
+    for lang in ("ja", "en")
+    for article in ("index", "quickstart", "quri", "guide", "compatibility")
+}
 NULL_MODE = "000000"
 REGULAR_MODE = "100644"
 SYMLINK_MODE = "120000"

@@ -1,0 +1,183 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 390 432" width="390" height="432">
+<title>Hydrogen chains · Steady state · Time relative to CUDA f64</title>
+<rect width="100%" height="100%" fill="white"/>
+<g font-family="Helvetica Neue,Arial,sans-serif" font-size="16" fill="#34353a">
+<text x="195" y="15" font-size="13" fill="#535961" text-anchor="middle">Steady state</text>
+<text x="195" y="35" font-weight="600" text-anchor="middle">Time relative to CUDA f64</text>
+<path d="M56 268.09H375" stroke="#e2e4e6" stroke-width=".6"/>
+<path d="M56 257.61H375" stroke="#e2e4e6" stroke-width=".6"/>
+<path d="M56 250.18H375" stroke="#e2e4e6" stroke-width=".6"/>
+<path d="M56 244.41H375" stroke="#e2e4e6" stroke-width=".6"/>
+<path d="M56 239.70H375" stroke="#e2e4e6" stroke-width=".6"/>
+<path d="M56 235.72H375" stroke="#e2e4e6" stroke-width=".6"/>
+<path d="M56 232.27H375" stroke="#e2e4e6" stroke-width=".6"/>
+<path d="M56 229.22H375" stroke="#e2e4e6" stroke-width=".6"/>
+<path d="M56 208.59H375" stroke="#e2e4e6" stroke-width=".6"/>
+<path d="M56 198.11H375" stroke="#e2e4e6" stroke-width=".6"/>
+<path d="M56 190.68H375" stroke="#e2e4e6" stroke-width=".6"/>
+<path d="M56 184.91H375" stroke="#e2e4e6" stroke-width=".6"/>
+<path d="M56 180.20H375" stroke="#e2e4e6" stroke-width=".6"/>
+<path d="M56 176.22H375" stroke="#e2e4e6" stroke-width=".6"/>
+<path d="M56 172.77H375" stroke="#e2e4e6" stroke-width=".6"/>
+<path d="M56 169.72H375" stroke="#e2e4e6" stroke-width=".6"/>
+<path d="M56 149.09H375" stroke="#e2e4e6" stroke-width=".6"/>
+<path d="M56 138.61H375" stroke="#e2e4e6" stroke-width=".6"/>
+<path d="M56 131.18H375" stroke="#e2e4e6" stroke-width=".6"/>
+<path d="M56 125.41H375" stroke="#e2e4e6" stroke-width=".6"/>
+<path d="M56 120.70H375" stroke="#e2e4e6" stroke-width=".6"/>
+<path d="M56 116.72H375" stroke="#e2e4e6" stroke-width=".6"/>
+<path d="M56 113.27H375" stroke="#e2e4e6" stroke-width=".6"/>
+<path d="M56 110.22H375" stroke="#e2e4e6" stroke-width=".6"/>
+<path d="M56 89.59H375" stroke="#e2e4e6" stroke-width=".6"/>
+<path d="M56 79.11H375" stroke="#e2e4e6" stroke-width=".6"/>
+<path d="M56 71.68H375" stroke="#e2e4e6" stroke-width=".6"/>
+<path d="M56 65.91H375" stroke="#e2e4e6" stroke-width=".6"/>
+<path d="M56 61.20H375" stroke="#e2e4e6" stroke-width=".6"/>
+<path d="M56 57.22H375" stroke="#e2e4e6" stroke-width=".6"/>
+<path d="M56 53.77H375" stroke="#e2e4e6" stroke-width=".6"/>
+<path d="M56 50.72H375" stroke="#e2e4e6" stroke-width=".6"/>
+<path d="M56 48V286 M52 268.09H56 M52 257.61H56 M52 250.18H56 M52 244.41H56 M52 239.70H56 M52 235.72H56 M52 232.27H56 M52 229.22H56 M52 208.59H56 M52 198.11H56 M52 190.68H56 M52 184.91H56 M52 180.20H56 M52 176.22H56 M52 172.77H56 M52 169.72H56 M52 149.09H56 M52 138.61H56 M52 131.18H56 M52 125.41H56 M52 120.70H56 M52 116.72H56 M52 113.27H56 M52 110.22H56 M52 89.59H56 M52 79.11H56 M52 71.68H56 M52 65.91H56 M52 61.20H56 M52 57.22H56 M52 53.77H56 M52 50.72H56" stroke="#80868b" stroke-width=".8"/>
+<path d="M50 286H56" stroke="#656b70"/>
+<path d="M56 286H375" stroke="#cdd2d6"/>
+<text x="45" y="291" text-anchor="end">0.01</text>
+<path d="M50 226.5H56" stroke="#656b70"/>
+<path d="M56 226.5H375" stroke="#cdd2d6"/>
+<text x="45" y="231.5" text-anchor="end">0.1</text>
+<path d="M50 167H56" stroke="#656b70"/>
+<path d="M56 167H375" stroke="#cdd2d6"/>
+<text x="45" y="172" text-anchor="end">1</text>
+<path d="M50 107.5H56" stroke="#656b70"/>
+<path d="M56 107.5H375" stroke="#cdd2d6"/>
+<text x="45" y="112.5" text-anchor="end">10</text>
+<path d="M50 48H56" stroke="#656b70"/>
+<path d="M56 48H375" stroke="#cdd2d6"/>
+<text x="45" y="53" text-anchor="end">100</text>
+<path d="M66 48V286" stroke="#e2e4e6"/>
+<text x="66" y="309" text-anchor="middle">4</text>
+<path d="M91 48V286" stroke="#e2e4e6"/>
+<text x="91" y="309" text-anchor="middle">6</text>
+<path d="M116 48V286" stroke="#e2e4e6"/>
+<text x="116" y="309" text-anchor="middle">8</text>
+<path d="M141 48V286" stroke="#e2e4e6"/>
+<text x="141" y="309" text-anchor="middle">10</text>
+<path d="M166 48V286" stroke="#e2e4e6"/>
+<text x="166" y="309" text-anchor="middle">12</text>
+<path d="M191 48V286" stroke="#e2e4e6"/>
+<text x="191" y="309" text-anchor="middle">14</text>
+<path d="M216 48V286" stroke="#e2e4e6"/>
+<text x="216" y="309" text-anchor="middle">16</text>
+<path d="M241 48V286" stroke="#e2e4e6"/>
+<text x="241" y="309" text-anchor="middle">18</text>
+<path d="M266 48V286" stroke="#e2e4e6"/>
+<text x="266" y="309" text-anchor="middle">20</text>
+<path d="M291 48V286" stroke="#e2e4e6"/>
+<text x="291" y="309" text-anchor="middle">22</text>
+<path d="M316 48V286" stroke="#e2e4e6"/>
+<text x="316" y="309" text-anchor="middle">24</text>
+<path d="M341 48V286" stroke="#e2e4e6"/>
+<text x="341" y="309" text-anchor="middle">26</text>
+<path d="M366 48V286" stroke="#e2e4e6"/>
+<text x="366" y="309" text-anchor="middle">28</text>
+<text x="215" y="333" text-anchor="middle">Number of qubits</text>
+<text x="47" y="368" font-size="15">Qulomb CUDA f64</text>
+<g stroke="#62278c" fill="#62278c">
+<g fill="none" stroke-width="1.5">
+<path d="M9 363h30"/>
+<polyline points="66,167.00 91,167.00 116,167.00 141,167.00 166,167.00 191,167.00 216,167.00 241,167.00 266,167.00 291,167.00 316,167.00 341,167.00 366,167.00"/>
+</g>
+<g transform="translate(24 363.00)"><circle r="2.8" fill="white" stroke-width="1.4"/></g>
+<g transform="translate(66 167.00)"><circle r="2.8" fill="white" stroke-width="1.4"/></g>
+<g transform="translate(91 167.00)"><circle r="2.8" fill="white" stroke-width="1.4"/></g>
+<g transform="translate(116 167.00)"><circle r="2.8" fill="white" stroke-width="1.4"/></g>
+<g transform="translate(141 167.00)"><circle r="2.8" fill="white" stroke-width="1.4"/></g>
+<g transform="translate(166 167.00)"><circle r="2.8" fill="white" stroke-width="1.4"/></g>
+<g transform="translate(191 167.00)"><circle r="2.8" fill="white" stroke-width="1.4"/></g>
+<g transform="translate(216 167.00)"><circle r="2.8" fill="white" stroke-width="1.4"/></g>
+<g transform="translate(241 167.00)"><circle r="2.8" fill="white" stroke-width="1.4"/></g>
+<g transform="translate(266 167.00)"><circle r="2.8" fill="white" stroke-width="1.4"/></g>
+<g transform="translate(291 167.00)"><circle r="2.8" fill="white" stroke-width="1.4"/></g>
+<g transform="translate(316 167.00)"><circle r="2.8" fill="white" stroke-width="1.4"/></g>
+<g transform="translate(341 167.00)"><circle r="2.8" fill="white" stroke-width="1.4"/></g>
+<g transform="translate(366 167.00)"><circle r="2.8" fill="white" stroke-width="1.4"/></g>
+</g>
+<text x="47" y="394" font-size="15">Qulomb Vulkan f64</text>
+<g stroke="#b62e65" fill="#b62e65">
+<g fill="none" stroke-width="1.5">
+<path d="M9 389h30"/>
+<polyline points="66,152.15 91,152.31 116,157.82 141,155.25 166,157.46 191,153.70 216,162.95 241,165.38 266,165.31 291,166.50 316,166.87 341,167.51 366,167.08"/>
+</g>
+<g transform="translate(24 389.00)"><path d="M-3 -3L3 3M-3 3L3 -3" stroke-width="1.6"/></g>
+<g transform="translate(66 152.15)"><path d="M-3 -3L3 3M-3 3L3 -3" stroke-width="1.6"/></g>
+<g transform="translate(91 152.31)"><path d="M-3 -3L3 3M-3 3L3 -3" stroke-width="1.6"/></g>
+<g transform="translate(116 157.82)"><path d="M-3 -3L3 3M-3 3L3 -3" stroke-width="1.6"/></g>
+<g transform="translate(141 155.25)"><path d="M-3 -3L3 3M-3 3L3 -3" stroke-width="1.6"/></g>
+<g transform="translate(166 157.46)"><path d="M-3 -3L3 3M-3 3L3 -3" stroke-width="1.6"/></g>
+<g transform="translate(191 153.70)"><path d="M-3 -3L3 3M-3 3L3 -3" stroke-width="1.6"/></g>
+<g transform="translate(216 162.95)"><path d="M-3 -3L3 3M-3 3L3 -3" stroke-width="1.6"/></g>
+<g transform="translate(241 165.38)"><path d="M-3 -3L3 3M-3 3L3 -3" stroke-width="1.6"/></g>
+<g transform="translate(266 165.31)"><path d="M-3 -3L3 3M-3 3L3 -3" stroke-width="1.6"/></g>
+<g transform="translate(291 166.50)"><path d="M-3 -3L3 3M-3 3L3 -3" stroke-width="1.6"/></g>
+<g transform="translate(316 166.87)"><path d="M-3 -3L3 3M-3 3L3 -3" stroke-width="1.6"/></g>
+<g transform="translate(341 167.51)"><path d="M-3 -3L3 3M-3 3L3 -3" stroke-width="1.6"/></g>
+<g transform="translate(366 167.08)"><path d="M-3 -3L3 3M-3 3L3 -3" stroke-width="1.6"/></g>
+</g>
+<text x="47" y="420" font-size="15">Qulomb CPU f64</text>
+<g stroke="#53649e" fill="#53649e">
+<g fill="none" stroke-width="1.5">
+<path d="M9 415h30"/>
+<polyline points="66,169.22 91,170.65 116,164.05 141,163.20 166,153.94 191,132.21 216,110.69 241,91.64 266,80.92 291,77.62 316,61.55"/>
+</g>
+<g transform="translate(24 415.00)"><rect x="-2.5" y="-2.5" width="5" height="5" fill="white" stroke-width="1.3"/></g>
+<g transform="translate(66 169.22)"><rect x="-2.5" y="-2.5" width="5" height="5" fill="white" stroke-width="1.3"/></g>
+<g transform="translate(91 170.65)"><rect x="-2.5" y="-2.5" width="5" height="5" fill="white" stroke-width="1.3"/></g>
+<g transform="translate(116 164.05)"><rect x="-2.5" y="-2.5" width="5" height="5" fill="white" stroke-width="1.3"/></g>
+<g transform="translate(141 163.20)"><rect x="-2.5" y="-2.5" width="5" height="5" fill="white" stroke-width="1.3"/></g>
+<g transform="translate(166 153.94)"><rect x="-2.5" y="-2.5" width="5" height="5" fill="white" stroke-width="1.3"/></g>
+<g transform="translate(191 132.21)"><rect x="-2.5" y="-2.5" width="5" height="5" fill="white" stroke-width="1.3"/></g>
+<g transform="translate(216 110.69)"><rect x="-2.5" y="-2.5" width="5" height="5" fill="white" stroke-width="1.3"/></g>
+<g transform="translate(241 91.64)"><rect x="-2.5" y="-2.5" width="5" height="5" fill="white" stroke-width="1.3"/></g>
+<g transform="translate(266 80.92)"><rect x="-2.5" y="-2.5" width="5" height="5" fill="white" stroke-width="1.3"/></g>
+<g transform="translate(291 77.62)"><rect x="-2.5" y="-2.5" width="5" height="5" fill="white" stroke-width="1.3"/></g>
+<g transform="translate(316 61.55)"><rect x="-2.5" y="-2.5" width="5" height="5" fill="white" stroke-width="1.3"/></g>
+</g>
+<text x="248" y="368" font-size="15">Qulacs GPU f64</text>
+<g stroke="#df7800" fill="#df7800">
+<g fill="none" stroke-width="1.5" stroke-dasharray="5 3">
+<path d="M210 363h30"/>
+<polyline points="66,150.17 91,146.71 116,142.38 141,138.06 166,135.05 191,122.59 216,121.69 241,106.46 266,119.96 291,136.96 316,155.42 341,160.58 366,162.13"/>
+</g>
+<g transform="translate(225 363.00)"><path d="M0 3L3 -2H-3Z" stroke="none"/></g>
+<g transform="translate(66 150.17)"><path d="M0 3L3 -2H-3Z" stroke="none"/></g>
+<g transform="translate(91 146.71)"><path d="M0 3L3 -2H-3Z" stroke="none"/></g>
+<g transform="translate(116 142.38)"><path d="M0 3L3 -2H-3Z" stroke="none"/></g>
+<g transform="translate(141 138.06)"><path d="M0 3L3 -2H-3Z" stroke="none"/></g>
+<g transform="translate(166 135.05)"><path d="M0 3L3 -2H-3Z" stroke="none"/></g>
+<g transform="translate(191 122.59)"><path d="M0 3L3 -2H-3Z" stroke="none"/></g>
+<g transform="translate(216 121.69)"><path d="M0 3L3 -2H-3Z" stroke="none"/></g>
+<g transform="translate(241 106.46)"><path d="M0 3L3 -2H-3Z" stroke="none"/></g>
+<g transform="translate(266 119.96)"><path d="M0 3L3 -2H-3Z" stroke="none"/></g>
+<g transform="translate(291 136.96)"><path d="M0 3L3 -2H-3Z" stroke="none"/></g>
+<g transform="translate(316 155.42)"><path d="M0 3L3 -2H-3Z" stroke="none"/></g>
+<g transform="translate(341 160.58)"><path d="M0 3L3 -2H-3Z" stroke="none"/></g>
+<g transform="translate(366 162.13)"><path d="M0 3L3 -2H-3Z" stroke="none"/></g>
+</g>
+<text x="248" y="394" font-size="15">Qulacs CPU f64</text>
+<g stroke="#ad4200" fill="#ad4200">
+<g fill="none" stroke-width="1.5" stroke-dasharray="5 3">
+<path d="M210 389h30"/>
+<polyline points="66,194.42 91,190.54 116,186.56 141,175.16 166,153.37 191,122.54 216,97.87 241,77.66 266,66.66 291,63.32 316,60.17"/>
+</g>
+<g transform="translate(225 389.00)"><path d="M0 -2.9L2.7 2H-2.7Z" stroke="none"/></g>
+<g transform="translate(66 194.42)"><path d="M0 -2.9L2.7 2H-2.7Z" stroke="none"/></g>
+<g transform="translate(91 190.54)"><path d="M0 -2.9L2.7 2H-2.7Z" stroke="none"/></g>
+<g transform="translate(116 186.56)"><path d="M0 -2.9L2.7 2H-2.7Z" stroke="none"/></g>
+<g transform="translate(141 175.16)"><path d="M0 -2.9L2.7 2H-2.7Z" stroke="none"/></g>
+<g transform="translate(166 153.37)"><path d="M0 -2.9L2.7 2H-2.7Z" stroke="none"/></g>
+<g transform="translate(191 122.54)"><path d="M0 -2.9L2.7 2H-2.7Z" stroke="none"/></g>
+<g transform="translate(216 97.87)"><path d="M0 -2.9L2.7 2H-2.7Z" stroke="none"/></g>
+<g transform="translate(241 77.66)"><path d="M0 -2.9L2.7 2H-2.7Z" stroke="none"/></g>
+<g transform="translate(266 66.66)"><path d="M0 -2.9L2.7 2H-2.7Z" stroke="none"/></g>
+<g transform="translate(291 63.32)"><path d="M0 -2.9L2.7 2H-2.7Z" stroke="none"/></g>
+<g transform="translate(316 60.17)"><path d="M0 -2.9L2.7 2H-2.7Z" stroke="none"/></g>
+</g>
+</g></svg>

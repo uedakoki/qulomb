@@ -64,6 +64,11 @@ check-docs:
 build-api-docs:
     uv run --locked --group docs --extra quri python -W error::UserWarning -m pdoc --docformat google --no-show-source -o build/api qulomb qulomb_quri '!^qulomb\.' '!^qulomb_quri\.'
 
+build-user-site output requirements="docs/site/requirements.txt":
+    uv run --locked --isolated --extra quri --python 3.13 \
+      --with-requirements {{quote(requirements)}} \
+      python -m scripts.ci.build_user_site {{quote(output)}}
+
 test-metal:
     uv run --locked --no-sync python -m tools.diagnostics test-metal
 
