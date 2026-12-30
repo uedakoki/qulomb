@@ -177,6 +177,9 @@ jobs:
   metadata-build:
     if: inputs.phase == 'metadata'
     needs: preflight
+    permissions:
+      contents: read
+      actions: read
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:

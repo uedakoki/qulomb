@@ -947,7 +947,12 @@ def test_workflow_security_boundaries():
     assert "QULOMB_RELEASE_AUDIT" not in promotion + periodic
     assert "nix develop --command just audit-dependencies" in preflight
     assert "continue-on-error" not in preflight
-    assert builds.count("needs: preflight") == 2
+    metadata_build = builds.split("\n  metadata-build:\n")[1].split("\n  metadata-test:\n")[0]
+    assert "needs: preflight" in metadata_build
+    assert "permissions:\n      contents: read\n      actions: read" in metadata_build
+    assert "needs: [preflight, metadata-test]" in builds
+    assert "inputs.phase == 'metadata' && needs.metadata-test.result == 'success'" in builds
+    assert "inputs.phase == 'finalize' && needs.metadata-test.result == 'skipped'" in builds
     assert 'uv python find --no-project --managed-python "$minor"' in builds
     assert "LINUX_RECEIPT: ${{ inputs.linux_receipt }}" in candidate
     assert "options: [0.1.0a5]" in candidate
