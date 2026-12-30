@@ -23,7 +23,21 @@ from http.client import HTTPMessage
 from pathlib import Path
 from typing import Any, BinaryIO
 
-VERSION = "0.1.0a4"
+VERSION = "0.1.0a5"
+BASELINE = {
+    "source": "e9e207b59d65bd7209be1b75043ced35e46ed3c1",
+    "manifest_sha256": "3528850df57ab4885071a632f53af0a514446fea16864c5c0de6364d497a068d",
+    "version": "0.1.0a4",
+    "artifact_id": 18162483717,
+}
+METADATA_CHECKS = ("base", "uv-quri", "pip-quri")
+# Digests cover the reviewed member names, modes and bytes, independent of compression.
+PAYLOADS = {
+    "macos-cp312": "0439b7487e3795eb4b4ddb73ee2af1cd56e0d76024da46f7c809801e092175b6",
+    "macos-cp313": "dfb601f98b4f3c48c0a44f7c7bacedf2995ce2569db04e0f55338d48ef2657ac",
+    "linux-cp312": "df5b3cf7a4b759c59378f01e0c580c6fb95e855b69439f55cdc819fe34d449b3",
+    "linux-cp313": "18796be821fc426ea646fa19347a8b8f09c24c4dbe8d49df70603d384ad6e841",
+}
 PILLOW_VERSION = "13.0.0"
 PILLOW_ADVISORY = "CVE-2026-137940"
 PILLOW_DEADLINE = datetime(2027, 1, 1, 15, tzinfo=UTC)
@@ -120,7 +134,7 @@ def preflight() -> None:
     )
     cargo = tomllib.loads(Path("Cargo.toml").read_text())
     python = tomllib.loads(Path("pyproject.toml").read_text())
-    require(cargo["workspace"]["package"]["version"] == "0.1.0-alpha.4", "Cargo version mismatch")
+    require(cargo["workspace"]["package"]["version"] == "0.1.0-alpha.5", "Cargo version mismatch")
     require(
         python["project"]["name"] == "qulomb" and python["project"]["dynamic"] == ["version"],
         "Python version must be owned by Cargo",
@@ -378,10 +392,61 @@ def gpu_evidence(digest: str) -> dict[str, Any]:
     }
 
 
+def payload_digest(wheel: Path) -> str:
+    """Bind every uncompressed file including METADATA, RECORD and legal files."""
+    with zipfile.ZipFile(wheel) as archive:
+        members = [
+            (item.filename, item.external_attr, sha256(archive.read(item)))
+            for item in archive.infolist()
+        ]
+    return sha256(json.dumps(members, separators=(",", ":")).encode())
+
+
+def check_payload(wheel: Path, target: str) -> None:
+    """Reject any unreviewed content or version in the metadata-only path."""
+    require(
+        VERSION == "0.1.0a5" and payload_digest(wheel) == PAYLOADS[target],
+        "unreviewed metadata-only wheel",
+    )
+
+
+def validate_candidate_record(
+    record: dict[str, Any], target: str, identity: dict[str, str], custody: dict[str, Any]
+) -> None:
+    """Distinguish newly executed consumer checks from historical GPU evidence."""
+    if "metadata_only" not in custody:
+        validate_record(record, target, identity)
+        return
+    require(
+        custody == {"metadata_only": BASELINE}
+        and identity["version"] == "0.1.0a5"
+        and set(record) == {"wheel", "identity", "target", "checks", "resolved_dependencies"}
+        and record["identity"] == identity
+        and record["target"] == target
+        and record["wheel"]["filename"] == filename(target, VERSION)
+        and record["checks"] == list(METADATA_CHECKS)
+        and set(record["resolved_dependencies"]) == set(METADATA_CHECKS),
+        "invalid metadata-only evidence",
+    )
+    for mode, versions in record["resolved_dependencies"].items():
+        validate_dependency_versions(versions)
+        require(f"qulomb=={VERSION}" in versions, "wrong installed version")
+        if mode != "base":
+            require(any(v.startswith("quri-parts-core==") for v in versions), "missing QURI")
+
+
 def validate_custody(
     custody: dict[str, Any], records: dict[str, Any], identity: dict[str, str]
 ) -> None:
     """Bind each GPU result to the original prepare run, artifact and wheel."""
+    if "metadata_only" in custody:
+        require(
+            custody == {"metadata_only": BASELINE}
+            and set(records) == set(TARGETS)
+            and identity["version"] == "0.1.0a5",
+            "invalid metadata-only custody",
+        )
+        return
     require(
         set(custody) == {"origin", "artifacts", "source_metal", "linux_gpu"}
         and custody["source_metal"] == ["suite", "large-state"],
@@ -423,7 +488,9 @@ def freeze(directory: Path, output: Path, *, custody: dict[str, Any]) -> None:
         wheel = directory / filename(target, identity["version"])
         evidence = directory / f"{target}.json"
         record = json.loads(evidence.read_text())
-        validate_record(record, target, identity)
+        validate_candidate_record(record, target, identity, custody)
+        if "metadata_only" in custody:
+            check_payload(wheel, target)
         require(
             record["wheel"] == wheel_record(wheel, target, Path.cwd()),
             "test evidence wheel hash mismatch",
@@ -554,10 +621,12 @@ def promote(output: Path) -> None:
             for target in TARGETS:
                 name = filename(target, identity["version"])
                 record = manifest["wheels"][target]
-                validate_record(record, target, candidate_identity)
+                validate_candidate_record(record, target, candidate_identity, manifest["custody"])
                 content = archive.read(name)
                 require(sha256(content) == record["wheel"]["sha256"], "wheel digest mismatch")
                 (staged / name).write_bytes(content)
+                if "metadata_only" in manifest["custody"]:
+                    check_payload(staged / name, target)
             require(expires > datetime.now(UTC), "manifest expired")
             staged.rename(output)
 

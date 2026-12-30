@@ -145,10 +145,7 @@ def _input(relative: str) -> str:
 
 def _notebook(article: str) -> str:
     """Turn independent Python examples into independent marimo cells."""
-    if "qulomb_quri" in article:
-        dependencies = ["marimo", "qulomb[quri]", "numpy<2.6"]
-    else:
-        dependencies = ["marimo", "qulomb"]
+    dependencies = ["marimo", "qulomb[quri]"] if "qulomb_quri" in article else ["marimo", "qulomb"]
     if "import matplotlib" in article:
         dependencies.append("matplotlib")
     parts = [

@@ -4,7 +4,7 @@
 Install Qulomb and QURI Parts in a [virtual environment](install.md).
 
 ```sh
-uv pip install --upgrade 'qulomb[quri]' 'numpy<2.6'
+uv pip install --upgrade 'qulomb[quri]'
 ```
 
 {download}`Download the marimo notebook <qulomb_example_quickstart.py>` · {ref}`How to run it <marimo>`

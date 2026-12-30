@@ -226,10 +226,8 @@ def _check_install_commands(source: Path, text: str) -> list[str]:
     for number, line in enumerate(text.splitlines(), 1):
         if "pip install" not in line or "qulomb" not in line:
             continue
-        quri = "qulomb[quri]" in line
-        if ("'numpy<2.6'" in line) != quri:
-            action = "add" if quri else "remove"
-            errors.append(f"{source}:{number}: {action} 'numpy<2.6' in the install command")
+        if "numpy<2.6" in line:
+            errors.append(f"{source}:{number}: remove 'numpy<2.6' from the install command")
     return errors
 
 

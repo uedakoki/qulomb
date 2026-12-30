@@ -12,7 +12,7 @@ Qulomb は [QURI Parts](https://quri-sdk.qunasys.com/docs/tutorials/quri-parts/)
 [仮想環境](install.md)で QURI Parts と一緒にインストールします。
 
 ```sh
-uv pip install --upgrade 'qulomb[quri]' 'numpy<2.6'
+uv pip install --upgrade 'qulomb[quri]'
 ```
 
 {download}`marimo ノートブックをダウンロード <qulomb_example_index.py>` · {ref}`実行方法 <marimo>`

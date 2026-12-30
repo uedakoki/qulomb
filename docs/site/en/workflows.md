@@ -12,7 +12,7 @@ uvx --python 3.13 marimo edit --sandbox uv qulomb_example_workflows.py
 For Python scripts, install these packages in a [virtual environment](install.md).
 
 ```sh
-uv pip install --upgrade 'qulomb[quri]' 'numpy<2.6' matplotlib
+uv pip install --upgrade 'qulomb[quri]' matplotlib
 ```
 
 Each example overwrites `vqe.svg` or `noise.svg` in the working directory.

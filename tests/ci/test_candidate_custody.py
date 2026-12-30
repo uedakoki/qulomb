@@ -331,7 +331,7 @@ def test_installed_probe_checks_amplitudes_and_expectation(tmp_path, monkeypatch
 
     monkeypatch.setattr(sys, "prefix", str(tmp_path))
     abi = f"cp{sys.version_info.major}{sys.version_info.minor}"
-    wheel = tmp_path / f"qulomb-0.1.0a4-{abi}-{abi}-manylinux_2_28_x86_64.whl"
+    wheel = tmp_path / f"qulomb-0.1.0a5-{abi}-{abi}-manylinux_2_28_x86_64.whl"
     runtime, adapter = Mock(), Mock()
     with zipfile.ZipFile(wheel, "w") as archive:
         for name, module in (("qulomb", runtime), ("qulomb_quri", adapter)):

@@ -1082,6 +1082,7 @@ dependencies = [
 
 [package.optional-dependencies]
 quri = [
+    { name = "numpy" },
     { name = "quri-parts-circuit" },
     { name = "quri-parts-core" },
     { name = "quri-parts-rust" },
@@ -1106,6 +1107,7 @@ test = [
 [package.metadata]
 requires-dist = [
     { name = "numpy", specifier = ">=2.0" },
+    { name = "numpy", marker = "extra == 'quri'", specifier = "<2.6" },
     { name = "qulacs", marker = "extra == 'reference'" },
     { name = "quri-parts-circuit", marker = "extra == 'quri'", specifier = ">=0.28.0" },
     { name = "quri-parts-core", marker = "extra == 'quri'", specifier = ">=0.28.0" },
