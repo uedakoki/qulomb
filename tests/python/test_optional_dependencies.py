@@ -95,8 +95,10 @@ def _dependency_names(package: dict[str, Any]) -> set[str]:
 
 
 def _assert_dependency_contract(project: dict[str, Any], lock: dict[str, Any]) -> None:
+    assert project["project"]["dependencies"] == ["numpy>=2.0"]
     expected_optional = {
         "quri": {
+            _Requirement("numpy", "<2.6"),
             _Requirement("quri-parts-core", ">=0.28.0"),
             _Requirement("quri-parts-circuit", ">=0.28.0"),
             _Requirement("quri-parts-rust", ">=0.28.0"),
@@ -115,7 +117,7 @@ def _assert_dependency_contract(project: dict[str, Any], lock: dict[str, Any]) -
         extra: {dependency["name"].lower().replace("_", "-") for dependency in dependencies}
         for extra, dependencies in local_edges.items()
     } == {
-        "quri": {"quri-parts-core", "quri-parts-circuit", "quri-parts-rust"},
+        "quri": {"numpy", "quri-parts-core", "quri-parts-circuit", "quri-parts-rust"},
         "reference": {"qulacs"},
     }
     assert "qulacs" not in {
@@ -128,6 +130,7 @@ def _assert_dependency_contract(project: dict[str, Any], lock: dict[str, Any]) -
     }
     expected_requires = {
         _Requirement("numpy", ">=2.0"),
+        _Requirement("numpy", "<2.6", "extra==quri"),
         _Requirement("quri-parts-core", ">=0.28.0", "extra==quri"),
         _Requirement("quri-parts-circuit", ">=0.28.0", "extra==quri"),
         _Requirement("quri-parts-rust", ">=0.28.0", "extra==quri"),

@@ -147,10 +147,10 @@ Additional opt-in gates (`just test-msrv`, `just dependency-matrix`,
 including cargo-deny, pip-audit, actionlint, and shellcheck. They are not
 prerequisites for the CPU source build or part of every `just check`.
 
-`just dependency-matrix` uses `numpy<2.6` from the
-[installation guide](docs/site/en/install.md) when testing the minimum and latest
-QURI Parts versions. The `current` check uses `uv.lock`. The standalone Qulomb
-check has no such upper bound.
+The wheel declares `numpy<2.6` only for the `quri` extra. When testing the minimum
+and latest QURI Parts versions, `just dependency-matrix` relies on the wheel for
+this constraint. The `current` check uses `uv.lock`. Standalone Qulomb has no such
+upper bound.
 
 Until 15:00 UTC on January 1, 2027, the `quality` and `release-candidate`
 workflows for 0.1.0a4 continue with a warning if the only finding in the QURI

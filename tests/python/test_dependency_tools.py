@@ -296,7 +296,6 @@ def test_matrix_resolves_interpreters_before_build_and_preserves_all_rows(
                 "quri-parts-core==0.28.0",
                 "quri-parts-circuit==0.28.0",
                 "quri-parts-rust==0.28.0",
-                "numpy<2.6",
             ],
         ),
         (
@@ -305,9 +304,9 @@ def test_matrix_resolves_interpreters_before_build_and_preserves_all_rows(
             "python-current",
             ["quri-parts-core==0.29.0", "numpy==2.5.0"],
         ),
-        ("smoke", paths["python3.13"], "python-latest", ["numpy<2.6"]),
+        ("smoke", paths["python3.13"], "python-latest", []),
         ("build", paths["python3.14"]),
-        ("smoke", paths["python3.14"], "python-forward", ["numpy<2.6"]),
+        ("smoke", paths["python3.14"], "python-forward", []),
     ]
 
 

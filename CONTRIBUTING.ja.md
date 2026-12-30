@@ -139,9 +139,9 @@ uv tool run pre-commit run --all-files
 `just lint-workflows`）は、cargo-deny、pip-audit、actionlint、shellcheck など、それぞれのツールを使います。
 これらは CPU ソースビルドの前提条件ではなく、毎回の `just check` にも含まれません。
 
-`just dependency-matrix` は、QURI Parts の下限版と最新版の検査で
-[導入手順](docs/site/ja/install.md)と同じ `numpy<2.6` を指定します。
-`current` は `uv.lock` に従います。Qulomb 単体にはこの上限を設けません。
+NumPy の上限 `numpy<2.6` は wheel の `quri` extra で宣言します。
+`just dependency-matrix` は QURI Parts の下限版と最新版の検査で NumPy の版を
+別途指定せず、`current` では `uv.lock` に従います。Qulomb 単体にはこの上限を設けません。
 
 0.1.0a4 の公開用 CI では、2027 年 1 月 2 日 0 時（日本時間）まで、QURI 構成で
 Pillow 13.0.0 の [CVE-2026-137940](https://github.com/python-pillow/Pillow/security/advisories/GHSA-rr9w-vmjp-9cg9)
