@@ -20,11 +20,11 @@ CPU execution requires no GPU driver.
 ```sh
 uv venv --python 3.13
 . .venv/bin/activate
-uv pip install --upgrade 'qulomb[quri]' 'numpy<2.6'
+uv pip install --upgrade 'qulomb[quri]'
 ```
 
-With NumPy 2.6, uv may select an older Numba release that does not support Python 3.12 or 3.13.
-With pip, use `python -m pip install --upgrade 'qulomb[quri]' 'numpy<2.6'`.
+From 0.1.0a5 onward, the QURI extra selects a compatible NumPy version.
+With pip, use `python -m pip install --upgrade 'qulomb[quri]'`.
 
 (install-standalone)=
 ## Install Qulomb on its own

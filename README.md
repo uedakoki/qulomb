@@ -18,11 +18,11 @@ CPU, CUDA and Vulkan support `f32` and `f64`. Metal supports `f32`.
 ```sh
 uv venv --python 3.13
 . .venv/bin/activate
-uv pip install 'qulomb[quri]' 'numpy<2.6'
+uv pip install 'qulomb[quri]'
 ```
 
-With NumPy 2.6, uv may select an older Numba release that does not support Python 3.12 or 3.13.
-For pip, use `python -m pip install 'qulomb[quri]' 'numpy<2.6'`.
+From 0.1.0a5 onward, the QURI extra selects a compatible NumPy version.
+For pip, use `python -m pip install 'qulomb[quri]'`.
 
 For standalone use without QURI Parts, run `uv pip install qulomb`.
 

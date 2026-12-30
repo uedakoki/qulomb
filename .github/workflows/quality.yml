@@ -354,7 +354,7 @@ jobs:
           use-flakehub: false
       - run: nix develop --command just audit-dependencies python
         env:
-          QULOMB_RELEASE_AUDIT: '0.1.0a4'
+          QULOMB_RELEASE_AUDIT: '0.1.0a5'
 
   latest_rust:
     needs: classify

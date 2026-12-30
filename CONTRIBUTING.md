@@ -153,7 +153,7 @@ this constraint. The `current` check uses `uv.lock`. Standalone Qulomb has no su
 upper bound.
 
 Until 15:00 UTC on January 1, 2027, the `quality` and `release-candidate`
-workflows for 0.1.0a4 continue with a warning if the only finding in the QURI
+workflows for 0.1.0a5 continue with a warning if the only finding in the QURI
 profile is [CVE-2026-137940](https://github.com/python-pillow/Pillow/security/advisories/GHSA-rr9w-vmjp-9cg9)
 in Pillow 13.0.0. Qulomb and its examples do not call the affected `ImageMath`
 operations directly. Release candidates that lock this version of Pillow expire

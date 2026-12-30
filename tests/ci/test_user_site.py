@@ -25,10 +25,11 @@ def test_site_preview_uses_selected_requirements(requirements: list[str]) -> Non
 
 
 @pytest.mark.parametrize("doc", ["quickstart", "guide"])
-def test_notebooks_limit_numpy_only_with_quri(doc: str) -> None:
+def test_notebooks_rely_on_wheel_for_numpy(doc: str) -> None:
     notebook = site._notebook(site._input(f"ja/{doc}.md"))
     dependencies = json.loads(notebook.split("# dependencies = ")[1].splitlines()[0])
-    assert ("numpy<2.6" in dependencies) == (doc == "quickstart")
+    assert "numpy<2.6" not in dependencies
+    assert ("qulomb[quri]" in dependencies) == (doc == "quickstart")
 
 
 def test_api_docstrings_link_to_the_local_guide() -> None:

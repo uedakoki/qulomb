@@ -67,7 +67,7 @@ def test_release_python_audit(monkeypatch, clock, capsys, case, status):
     monkeypatch.delenv("QULOMB_RELEASE_AUDIT", raising=False)
     if case not in {"disabled", "normal-clean"}:
         monkeypatch.setenv(
-            "QULOMB_RELEASE_AUDIT", "0.1.0a5" if case == "other-release" else "0.1.0a4"
+            "QULOMB_RELEASE_AUDIT", "0.1.0a6" if case == "other-release" else "0.1.0a5"
         )
     if case in {"at", "after"}:
         clock.instant = DEADLINE + timedelta(seconds=case == "after")
@@ -149,7 +149,7 @@ def test_release_python_audit(monkeypatch, clock, capsys, case, status):
 def identity(monkeypatch):
     env = {
         "SOURCE_SHA": "a" * 40,
-        "EXPECTED_VERSION": "0.1.0a4",
+        "EXPECTED_VERSION": "0.1.0a5",
         "CANDIDATE_ID": "fixture",
         "CANDIDATE_MATRIX": release.MATRIX,
         "GITHUB_REPOSITORY": "example/qulomb",
@@ -164,12 +164,12 @@ def identity(monkeypatch):
 
 
 def make_wheel(
-    root, target, *, version="0.1.0a4", extra=None, native=b"fixture bytes; not executed"
+    root, target, *, version="0.1.0a5", extra=None, native=b"fixture bytes; not executed"
 ):
-    name = release.filename(target, "0.1.0a4")
+    name = release.filename(target, "0.1.0a5")
     wheel = root / name
-    info = "qulomb-0.1.0a4.dist-info"
-    tag = name.removeprefix("qulomb-0.1.0a4-").removesuffix(".whl")
+    info = "qulomb-0.1.0a5.dist-info"
+    tag = name.removeprefix("qulomb-0.1.0a5-").removesuffix(".whl")
     with zipfile.ZipFile(wheel, "w") as archive:
         archive.writestr("qulomb/_native.so", native)
         archive.writestr("qulomb/py.typed", "")
@@ -324,8 +324,8 @@ def candidate(identity, monkeypatch, tmp_path):
         if mac:
             record["metal"] = {
                 "wheel_sha256": record["wheel"]["sha256"],
-                "base": {"device": "metal", "qulomb": "0.1.0a4"},
-                "quri": {"device": "metal", "qulomb": "0.1.0a4"},
+                "base": {"device": "metal", "qulomb": "0.1.0a5"},
+                "quri": {"device": "metal", "qulomb": "0.1.0a5"},
             }
         (validated / f"{target}.json").write_text(json.dumps(record))
     for name in release.LEGAL:
@@ -385,13 +385,13 @@ def test_freeze_exact_bytes_and_matrix(candidate, tmp_path):
     )
     assert len(list((tmp_path / "frozen").iterdir())) == 5
     for target in release.TARGETS:
-        name = release.filename(target, "0.1.0a4")
+        name = release.filename(target, "0.1.0a5")
         assert (candidate / name).read_bytes() == (tmp_path / "frozen" / name).read_bytes()
 
 
 @pytest.mark.parametrize("defect", ["missing", "changed", "extra", "no-metal", "wrong-attempt"])
 def test_freeze_rejects_incomplete_or_mutated_evidence(candidate, tmp_path, defect):
-    wheel = candidate / release.filename("macos-cp312", "0.1.0a4")
+    wheel = candidate / release.filename("macos-cp312", "0.1.0a5")
     evidence = candidate / "macos-cp312.json"
     if defect == "missing":
         wheel.unlink()
@@ -503,7 +503,7 @@ def prepare_promotion(candidate, tmp_path, monkeypatch, identity):
         "environments/pypi": {
             "protection_rules": [{"type": "required_reviewers", "reviewers": [{"id": 1}]}]
         },
-        "git/ref/tags/v0.1.0a4": {"object": {"type": "commit", "sha": identity["source"]}},
+        "git/ref/tags/v0.1.0a5": {"object": {"type": "commit", "sha": identity["source"]}},
         "actions/runs/500": run,
         "actions/artifacts/700": artifact,
         f"git/commits/{identity['source']}": {"tree": {"sha": "b" * 40}},
@@ -645,7 +645,7 @@ def test_promotion_rejects_untrusted_metadata(promotion, tmp_path, monkeypatch, 
         monkeypatch.setenv("MANIFEST_SHA256", "0" * 64)
         monkeypatch.setenv("RELEASE_APPROVED_MANIFEST_SHA256", "0" * 64)
     elif defect == "tag":
-        promotion["git/ref/tags/v0.1.0a4"]["object"]["sha"] = "c" * 40
+        promotion["git/ref/tags/v0.1.0a5"]["object"]["sha"] = "c" * 40
     else:
         promotion["git/commits/" + "a" * 40]["tree"]["sha"] = "c" * 40
     with pytest.raises(ValueError):
@@ -716,8 +716,8 @@ def test_candidate_consumer_metal_failure_produces_no_evidence(
     monkeypatch.setenv("TARGET", "macos-cp312")
     built = tmp_path / "built"
     built.mkdir()
-    (built / release.filename("macos-cp312", "0.1.0a4")).write_bytes(
-        (candidate / release.filename("macos-cp312", "0.1.0a4")).read_bytes()
+    (built / release.filename("macos-cp312", "0.1.0a5")).write_bytes(
+        (candidate / release.filename("macos-cp312", "0.1.0a5")).read_bytes()
     )
     toolchain = json.loads((candidate / "macos-cp312.json").read_text())["toolchain"]
     (built / "toolchain.json").write_text(json.dumps(toolchain))
@@ -770,7 +770,7 @@ def test_candidate_hides_consumer_output_when_validation_fails(
     monkeypatch.setattr(release, "qualify_mac", lambda: {})
     smoke = candidate_check.wheel_smoke
     monkeypatch.setattr(smoke.sys, "platform", "darwin")
-    monkeypatch.setattr(smoke, "_assert_wheel_contents", lambda _: "qulomb-0.1.0a4.dist-info")
+    monkeypatch.setattr(smoke, "_assert_wheel_contents", lambda _: "qulomb-0.1.0a5.dist-info")
     private_path = "/Users/fixture/private-build"
     wheel_url = wheel.as_uri()
     steps = {"base": "base", "quri": "QURI", "venv": "example"}
@@ -936,7 +936,7 @@ def test_workflow_security_boundaries():
     assert "environment:\n      name: pypi" in promotion
     assert "quality_run" not in candidate
     preflight, builds = candidate.split("\n  build:\n")
-    opt_in = "QULOMB_RELEASE_AUDIT: '0.1.0a4'"
+    opt_in = "QULOMB_RELEASE_AUDIT: '0.1.0a5'"
     for workflow, command in (
         (quality, "nix develop --command just audit-dependencies python"),
         (candidate, "nix develop --command just audit-dependencies\n"),
@@ -950,8 +950,8 @@ def test_workflow_security_boundaries():
     assert builds.count("needs: preflight") == 2
     assert 'uv python find --no-project --managed-python "$minor"' in builds
     assert "LINUX_RECEIPT: ${{ inputs.linux_receipt }}" in candidate
-    assert "options: [0.1.0a4]" in candidate
-    assert "EXPECTED_VERSION: 0.1.0a4" in promotion
+    assert "options: [0.1.0a5]" in candidate
+    assert "EXPECTED_VERSION: 0.1.0a5" in promotion
     assert "name: release-candidate\n\non:\n  workflow_dispatch:" in candidate
     assert "name: release\n\non:\n  workflow_dispatch:" in promotion
     publisher = promotion.split("  publish:\n")[1]
@@ -981,7 +981,7 @@ def test_workflow_security_boundaries():
 def test_promotion_rejects_changed_archive_and_evidence(promotion, tmp_path, monkeypatch, defect):
     with zipfile.ZipFile(io.BytesIO(promotion["_archive"])) as archive:
         members = {name: archive.read(name) for name in archive.namelist()}
-    name = release.filename("macos-cp312", "0.1.0a4")
+    name = release.filename("macos-cp312", "0.1.0a5")
     manifest = json.loads(members["manifest.json"])
     record = manifest["wheels"]["macos-cp312"]
     if defect == "extra-file":
@@ -1031,7 +1031,7 @@ def test_preflight_requires_exact_source_and_successful_main_quality(
     monkeypatch.chdir(tmp_path)
     for name in (*release.LEGAL, "Cargo.lock", "uv.lock"):
         (tmp_path / name).write_text("fixture")
-    (tmp_path / "Cargo.toml").write_text('[workspace.package]\nversion = "0.1.0-alpha.4"\n')
+    (tmp_path / "Cargo.toml").write_text('[workspace.package]\nversion = "0.1.0-alpha.5"\n')
     (tmp_path / "pyproject.toml").write_text('[project]\nname = "qulomb"\ndynamic = ["version"]\n')
     dirty = False
     monkeypatch.setattr(
@@ -1081,3 +1081,87 @@ def test_preflight_requires_exact_source_and_successful_main_quality(
     dirty = True
     with pytest.raises(ValueError, match="clean"):
         release.preflight()
+
+
+@pytest.mark.parametrize(
+    "path", ["python/qulomb/api.py", "crates/core/lib.rs", "build.rs", ".cargo/config.toml"]
+)
+def test_metadata_release_rejects_runtime_changes(monkeypatch, path):
+    from scripts.ci import metadata_release
+
+    monkeypatch.setattr(
+        release,
+        "git",
+        lambda cmd, *_: release.BASELINE["source"] if cmd == "merge-base" else path + "\0",
+    )
+    with pytest.raises(ValueError, match="full release required"):
+        metadata_release.check_source()
+
+
+def test_metadata_repack_preserves_runtime_and_rebuilds_record(tmp_path, monkeypatch):
+    from scripts.ci import metadata_release
+
+    monkeypatch.chdir(tmp_path)
+    Path("README.md").write_bytes(b"new readme")
+    original = io.BytesIO()
+    with zipfile.ZipFile(original, "w") as old:
+        old.writestr("qulomb/_native.so", b"native")
+        old.writestr("qulomb/__init__.py", b"python")
+        old.writestr(
+            "qulomb-0.1.0a4.dist-info/METADATA",
+            b"Version: 0.1.0a4\nRequires-Dist: numpy>=2.0\nName: qulomb\n\nold",
+        )
+        old.writestr("qulomb-0.1.0a4.dist-info/RECORD", b"old")
+    wheel = tmp_path / "new.whl"
+    metadata_release.repack(original.getvalue(), wheel)
+    with zipfile.ZipFile(wheel) as result:
+        assert result.read("qulomb/_native.so") == b"native"
+        assert result.read("qulomb/__init__.py") == b"python"
+        header = result.read("qulomb-0.1.0a5.dist-info/METADATA")
+        assert b"Requires-Dist: numpy<2.6 ; extra == 'quri'\n" in header
+        assert header.endswith(b"\n\nnew readme")
+        assert b"qulomb-0.1.0a5.dist-info/METADATA,sha256=" in result.read(
+            "qulomb-0.1.0a5.dist-info/RECORD"
+        )
+
+
+@pytest.mark.parametrize(
+    "defect",
+    ["none", "extra", "missing-pip", "wrong-source", "wrong-version", "no-quri", "wrong-baseline"],
+)
+def test_metadata_only_freeze(candidate, identity, tmp_path, monkeypatch, defect):
+    custody = {"metadata_only": dict(release.BASELINE)}
+    for target in release.TARGETS:
+        path = candidate / f"{target}.json"
+        record = json.loads(path.read_text())
+        wheel = candidate / record["wheel"]["filename"]
+        monkeypatch.setitem(release.PAYLOADS, target, release.payload_digest(wheel))
+        evidence = {k: record[k] for k in ("identity", "target", "wheel")}
+        evidence["checks"] = list(release.METADATA_CHECKS)
+        evidence["resolved_dependencies"] = {
+            mode: ["qulomb==0.1.0a5", "quri-parts-core==0.30.0"] for mode in release.METADATA_CHECKS
+        }
+        if target == "linux-cp312":
+            if defect == "extra":
+                with zipfile.ZipFile(wheel, "a") as archive:
+                    archive.writestr("qulomb/extra.py", b"changed")
+            elif defect == "missing-pip":
+                del evidence["resolved_dependencies"]["pip-quri"]
+            elif defect == "wrong-source":
+                evidence["identity"]["source"] = "f" * 40
+            elif defect == "wrong-version":
+                evidence["resolved_dependencies"]["base"] = ["qulomb==0.1.0a4"]
+            elif defect == "no-quri":
+                evidence["resolved_dependencies"]["uv-quri"] = ["qulomb==0.1.0a5"]
+            elif defect == "wrong-baseline":
+                custody["metadata_only"]["source"] = "f" * 40
+        path.write_text(json.dumps(evidence))
+    if defect != "none":
+        with pytest.raises(ValueError):
+            release.freeze(candidate, tmp_path / "frozen", custody=custody)
+        return
+    release.freeze(candidate, tmp_path / "frozen", custody=custody)
+    manifest = json.loads((tmp_path / "frozen/manifest.json").read_text())
+    assert manifest["custody"] == custody
+    assert manifest["identity"] == identity
+    assert all("metal" not in r for r in manifest["wheels"].values())

@@ -102,3 +102,18 @@ See [Contributing](../CONTRIBUTING.md) for source builds and the
 [Apple Silicon workflows](apple_silicon_workflows.md#reproduce-with-an-installed-wheel) for examples.
 
 ライセンス / Licensing · [LICENSE](../LICENSE) · [NOTICE](../NOTICE) · [Third-party notices](../THIRD_PARTY_NOTICES.txt)
+
+## 0.1.0a5 の配布方法
+
+0.1.0a5 は、0.1.0a4 で実機検証した4本の wheel から、版番号、QURI 連携の依存宣言、
+説明文とファイル一覧を更新します。Python コード、ネイティブ拡張、ライセンスは同一です。
+CI は各ファイルの内容と属性を照合し、両 OS の Python 3.12・3.13 で新しい wheel を
+インストールして CPU 上で QURI Parts の回路を実行します。GPU の検証記録は 0.1.0a4 のものです。
+
+## How 0.1.0a5 is packaged
+
+Version 0.1.0a5 updates the version, QURI dependency declaration, description and file
+records of the four GPU-tested 0.1.0a4 wheels. Python code, native extensions and licenses
+are unchanged. CI verifies file contents and modes, installs each new wheel on Python
+3.12 and 3.13 on both platforms, and runs a QURI Parts circuit on the CPU. GPU test
+evidence comes from 0.1.0a4.

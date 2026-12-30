@@ -4,7 +4,7 @@
 [仮想環境](install.md)に Qulomb と QURI Parts をインストールします。
 
 ```sh
-uv pip install --upgrade 'qulomb[quri]' 'numpy<2.6'
+uv pip install --upgrade 'qulomb[quri]'
 ```
 
 {download}`marimo ノートブックをダウンロード <qulomb_example_quickstart.py>` · {ref}`実行方法 <marimo>`

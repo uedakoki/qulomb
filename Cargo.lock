@@ -3249,7 +3249,7 @@ dependencies = [
 
 [[package]]
 name = "qulomb-core"
-version = "0.1.0-alpha.4"
+version = "0.1.0-alpha.5"
 dependencies = [
  "cubecl",
  "cubecl-common",
@@ -3262,7 +3262,7 @@ dependencies = [
 
 [[package]]
 name = "qulomb-python"
-version = "0.1.0-alpha.4"
+version = "0.1.0-alpha.5"
 dependencies = [
  "num-complex",
  "numpy",

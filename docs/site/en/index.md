@@ -12,7 +12,7 @@ Qulomb’s compute kernels, implemented with [CubeCL](https://burn.dev/books/cub
 Install Qulomb with QURI Parts in a [virtual environment](install.md).
 
 ```sh
-uv pip install --upgrade 'qulomb[quri]' 'numpy<2.6'
+uv pip install --upgrade 'qulomb[quri]'
 ```
 
 {download}`Download the marimo notebook <qulomb_example_index.py>` · {ref}`How to run it <marimo>`

@@ -66,10 +66,14 @@ def test_only_full_check_requires_tracked_package_readme(
             "[guide](https://github.com/uedakoki/qulomb/blob/main/README.ja.md#missing)",
             "broken local anchor: README.ja.md#missing",
         ),
-        ("README.md", "uv pip install 'qulomb[quri]'", "numpy<2.6"),
+        ("README.md", "uv pip install 'qulomb[quri]' 'numpy<2.6'", "numpy<2.6"),
         ("README.ja.md", "pip install qulomb 'numpy<2.6'", "numpy<2.6"),
-        ("docs/site/en/install.md", "python -m pip install 'qulomb[quri]'", "numpy<2.6"),
-        ("docs/site/ja/quickstart.md", "uv pip install 'qulomb[quri]'", "numpy<2.6"),
+        (
+            "docs/site/en/install.md",
+            "python -m pip install 'qulomb[quri]' 'numpy<2.6'",
+            "numpy<2.6",
+        ),
+        ("docs/site/ja/quickstart.md", "uv pip install 'qulomb[quri]' 'numpy<2.6'", "numpy<2.6"),
     ],
 )
 def test_cli_reports_invalid_package_docs(
@@ -95,7 +99,7 @@ def test_cli_accepts_package_docs_and_unrelated_guides(
         "README.md",
         "[examples](https://github.com/uedakoki/qulomb/tree/main/examples/#examples)\n"
         "[external](https://example.com/missing#anchor)\n"
-        "uv pip install 'qulomb[quri]' 'numpy<2.6'\n"
+        "uv pip install 'qulomb[quri]'\n"
         "python -m pip install qulomb\n",
     )
     write_markdown(package_docs, "docs/distribution.md", "pip install 'qulomb[quri]'\n")
