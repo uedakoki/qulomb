@@ -277,10 +277,11 @@ CPU で実行する場合、GPU ドライバーは不要です。</p>
 <span id="quri-parts"></span><span id="uv"></span><h2>QURI Parts と一緒に使う<a class="headerlink" href="#install-from-pypi" title="Link to this heading">#</a></h2>
 <div class="highlight-sh notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>venv<span class="w"> </span>--python<span class="w"> </span><span class="m">3</span>.13
 .<span class="w"> </span>.venv/bin/activate
-uv<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>--upgrade<span class="w"> </span><span class="s1">'qulomb[quri]'</span>
+uv<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>--upgrade<span class="w"> </span><span class="s1">'qulomb[quri]'</span><span class="w"> </span><span class="s1">'numpy&lt;2.6'</span>
 </pre></div>
 </div>
-<p>pip の場合は <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">pip</span> <span class="pre">install</span> <span class="pre">--upgrade</span> <span class="pre">'qulomb[quri]'</span></code> を使います。</p>
+<p>NumPy 2.6 では、uv が Python 3.12 と 3.13 に未対応の古い Numba を選ぶことがあります。
+pip の場合は <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">pip</span> <span class="pre">install</span> <span class="pre">--upgrade</span> <span class="pre">'qulomb[quri]'</span> <span class="pre">'numpy&lt;2.6'</span></code> を使います。</p>
 </section>
 <section id="install-standalone">
 <span id="qulomb"></span><h2>Qulomb を単体で使う<a class="headerlink" href="#install-standalone" title="Link to this heading">#</a></h2>

@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.12,<3.14"
-# dependencies = ["marimo", "qulomb[quri]"]
+# dependencies = ["marimo", "qulomb[quri]", "numpy<2.6"]
 # ///
 
 import marimo

@@ -276,10 +276,11 @@ CPU execution requires no GPU driver.</p>
 <span id="install-with-quri-parts"></span><span id="install-with-uv"></span><h2>Install with QURI Parts<a class="headerlink" href="#install-from-pypi" title="Link to this heading">#</a></h2>
 <div class="highlight-sh notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>venv<span class="w"> </span>--python<span class="w"> </span><span class="m">3</span>.13
 .<span class="w"> </span>.venv/bin/activate
-uv<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>--upgrade<span class="w"> </span><span class="s1">'qulomb[quri]'</span>
+uv<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>--upgrade<span class="w"> </span><span class="s1">'qulomb[quri]'</span><span class="w"> </span><span class="s1">'numpy&lt;2.6'</span>
 </pre></div>
 </div>
-<p>With pip, use <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">pip</span> <span class="pre">install</span> <span class="pre">--upgrade</span> <span class="pre">'qulomb[quri]'</span></code>.</p>
+<p>With NumPy 2.6, uv may select an older Numba release that does not support Python 3.12 or 3.13.
+With pip, use <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">pip</span> <span class="pre">install</span> <span class="pre">--upgrade</span> <span class="pre">'qulomb[quri]'</span> <span class="pre">'numpy&lt;2.6'</span></code>.</p>
 </section>
 <section id="install-standalone">
 <span id="install-qulomb-on-its-own"></span><span id="standalone-installation"></span><h2>Install Qulomb on its own<a class="headerlink" href="#install-standalone" title="Link to this heading">#</a></h2>
